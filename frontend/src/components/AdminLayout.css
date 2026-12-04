@@ -1,0 +1,22 @@
+/* Arevei admin shell (AdminCoupons / AdminPricing boards). */
+.sm.al { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; }
+.al-side { background: var(--sm-bg-secondary); border-right: 1px solid var(--sm-border); padding: 20px 14px; display: flex; flex-direction: column; gap: 20px; }
+.al-brand { padding: 4px 8px; }
+.al-brand > span { display: block; margin-top: 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.1em; color: var(--sm-solar-amber); }
+.al-nav { display: flex; flex-direction: column; gap: 2px; font-size: 14px; font-weight: 500; }
+.sm .al-nav :is(a, span) { display: flex; align-items: center; height: 40px; padding: 0 12px; border-radius: var(--sm-radius-button); text-decoration: none; color: var(--sm-text-secondary); }
+.sm .al-nav a:hover { background: var(--sm-surface); color: var(--sm-warm-ivory); }
+.sm .al-nav a[aria-current="page"] { background: var(--sm-surface-hover); color: var(--sm-warm-ivory); }
+.al-nav span { color: var(--sm-text-muted); cursor: default; }
+.sm .al-back { margin-top: auto; padding: 0 12px; font-size: 13px; color: var(--sm-text-secondary); text-decoration: none; }
+.al-pad { padding: 24px 28px; display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.al-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.al-head h1 { margin: 0; font-size: 26px; font-weight: 700; }
+.al-head p { margin: 0; font-size: 14px; color: var(--sm-text-secondary); }
+.al-actions { display: flex; gap: 10px; }
+.sm .al-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: var(--sm-radius-button); border: 1px solid var(--sm-text-muted); background: var(--sm-surface); color: var(--sm-warm-ivory); font: 500 14px/18px var(--sm-font); cursor: pointer; text-decoration: none; }
+.sm .al-btn:hover:not(:disabled) { background: var(--sm-surface-hover); }
+.sm .al-btn[data-kind="primary"] { border: 0; background: var(--sm-mars-orange); color: var(--sm-on-primary); font-weight: 600; }
+.sm .al-btn[data-kind="primary"]:hover:not(:disabled) { background: var(--sm-mars-orange-hover); }
+.sm .al-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+@media (max-width: 760px) { .sm.al { grid-template-columns: 1fr; } .al-side { display: none; } .al-pad { padding: 16px; } }

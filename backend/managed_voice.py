@@ -45,6 +45,7 @@ PAYLOAD_MODE = "managed_v1"
 MASTER, DEDICATED = "master", "dedicated"
 AGENT_TYPES = (MASTER, DEDICATED)
 TRIAL_DAYS = 14
+TRIAL_CALLS = 5  # free calls on the master agent; the trial ends at 5 calls or 14 days, whichever is first
 DEDICATED_REQUIRED = ("organization_id", "workspace_id", "app_id", "app_version", "connection_id", "agent_phone_number")
 # Call-start inputs of the master agent, in addition to lead_name / lead_phone / lead_context.
 PROFILE_VARIABLES = [
@@ -103,16 +104,34 @@ def utcnow():
     return datetime.now(timezone.utc)
 
 
-def trial_state(doc, now=None):
+def trial_state(doc, now=None, calls_used=0):
+    """Trial status. It ends when the 14 days run out or the free calls are used, whichever is first."""
     now = now or utcnow()
     doc = doc or {}
+    calls_used = min(TRIAL_CALLS, max(0, int(calls_used or 0)))
+    calls = {"calls_total": TRIAL_CALLS, "calls_used": calls_used, "calls_left": TRIAL_CALLS - calls_used}
     if not doc.get("trial_started_at"):
-        return {"status": "available" if managed_enabled() else "unavailable", "started_at": None, "expires_at": None, "days_left": None}
+        return {"status": "available" if managed_enabled() else "unavailable", "started_at": None, "expires_at": None,
+                "days_left": None, "ended_by": None, **calls}
     expires = datetime.fromisoformat(doc["trial_expires_at"])
-    active = now < expires
-    days_left = max(0, math.ceil((expires - now).total_seconds() / 86400)) if active else 0
+    in_time = now < expires
+    active = in_time and calls["calls_left"] > 0
+    days_left = max(0, math.ceil((expires - now).total_seconds() / 86400)) if in_time else 0
     return {"status": "active" if active else "expired", "started_at": doc["trial_started_at"],
-            "expires_at": doc["trial_expires_at"], "days_left": days_left}
+            "expires_at": doc["trial_expires_at"], "days_left": days_left,
+            "ended_by": None if active else ("time" if not in_time else "calls"), **calls}
+
+
+async def trial_calls_used(db, ws_id):
+    """Calls placed on the master agent. A call that never reached the provider does not use up a free call."""
+    return await db.plivo_call_sessions.count_documents(
+        {"workspace_id": str(ws_id), "agent_snapshot.voice_agent_type": MASTER, "status": {"$ne": "failed"}})
+
+
+async def workspace_trial(db, ws_id, doc=None):
+    doc = doc if doc is not None else await workspace_agent(db, ws_id)
+    used = await trial_calls_used(db, ws_id) if (doc or {}).get("trial_started_at") else 0
+    return trial_state(doc, calls_used=used)
 
 
 async def workspace_agent(db, ws_id):
@@ -170,8 +189,10 @@ async def master_configuration(db, ws_id, agent):
 
     if not agent.get("enabled"):
         raise HTTPException(409, "Voice calling is paused for this workspace")
-    trial = trial_state(agent)
+    trial = await workspace_trial(db, ws_id, agent)
     if trial["status"] != "active":
+        if trial["ended_by"] == "calls":
+            raise HTTPException(409, f"The free trial has ended: all {TRIAL_CALLS} free AI calls are used. Choose a plan and connect your own agent to keep calling.")
         raise HTTPException(409, "The free trial has ended. Connect your own agent to keep calling.")
     platform = managed_config()
     if not platform:
@@ -286,7 +307,7 @@ async def activate_trial(db, ws_id, user, profile_fields):
 async def switch_agent(db, ws_id, user, agent_type):
     doc = await workspace_agent(db, ws_id)
     if agent_type == MASTER:
-        if trial_state(doc)["status"] != "active":
+        if (await workspace_trial(db, ws_id, doc))["status"] != "active":
             raise HTTPException(409, "The free trial is not active for this workspace")
         if not managed_enabled():
             raise HTTPException(409, "The trial voice agent is not available right now")
@@ -306,7 +327,7 @@ async def switch_agent(db, ws_id, user, agent_type):
 async def on_dedicated_connected(db, ws_id):
     """After the builder connects a dedicated agent: select it unless the master trial is handling calls."""
     doc = await workspace_agent(db, ws_id)
-    if doc and doc.get("agent_type") == MASTER and doc.get("enabled") and trial_state(doc)["status"] == "active":
+    if doc and doc.get("agent_type") == MASTER and doc.get("enabled") and (await workspace_trial(db, ws_id, doc))["status"] == "active":
         return  # the user confirms the switch explicitly
     await upsert_agent(db, ws_id, {"agent_type": DEDICATED, "enabled": True})
 
@@ -379,7 +400,7 @@ async def voice_agent_state(db, ws_id):
         "calling_enabled": calling_enabled,
         "profile": {key: (doc or {}).get(key) or "" for key in PROFILE_KEYS} if doc else None,
         "defaults": {"agent_name": "Priya", "business_name": default_business_name(workspace, brain)},
-        "trial": {**trial_state(doc), "days": TRIAL_DAYS,
+        "trial": {**await workspace_trial(db, ws_id, doc), "days": TRIAL_DAYS,
                   "calling_number": (platform or {}).get("agent_phone_number")},
         "dedicated": {key: dedicated[key] for key in ("configured", "status", "last_verified_at", "calling_number", "agent_name")},
     }
@@ -423,7 +444,7 @@ async def set_calling(ws_id: str, request: Request, body: CallingBody):
     current = await active_type(db, ws_id, await workspace_agent(db, ws_id))
     if not current:
         raise HTTPException(409, "Set up a voice agent first")
-    if body.enabled and current == MASTER and trial_state(await workspace_agent(db, ws_id))["status"] != "active":
+    if body.enabled and current == MASTER and (await workspace_trial(db, ws_id))["status"] != "active":
         raise HTTPException(409, "The free trial has ended. Connect your own agent to keep calling.")
     await upsert_agent(db, ws_id, {"agent_type": current, "enabled": body.enabled}, user)
     return await voice_agent_state(db, ws_id)

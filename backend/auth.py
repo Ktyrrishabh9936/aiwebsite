@@ -30,7 +30,7 @@ def onboarding_out(user):
 
 
 def new_onboarding_state():
-    return {"step": "about", "started_at": datetime.now(timezone.utc).isoformat()}
+    return {"step": "company", "started_at": datetime.now(timezone.utc).isoformat()}
 RESET_TOKEN_MINUTES = 30
 logger = logging.getLogger("auth")
 
@@ -86,6 +86,42 @@ class RegisterInput(BaseModel):
 class LoginInput(BaseModel):
     email: EmailStr
     password: str
+
+
+class GoogleInput(BaseModel):
+    access_token: str = Field(min_length=20, max_length=4096)
+
+
+def google_client_id():
+    return os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+
+
+async def google_identity(access_token: str) -> dict:
+    """Verify a Google access token was issued to this app and return the verified profile."""
+    import httpx
+    client_id = google_client_id()
+    if not client_id:
+        raise HTTPException(status_code=503, detail="Google sign-in is not set up")
+    failed = HTTPException(status_code=401, detail="Google sign-in failed. Please try again.")
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            info = await client.get("https://oauth2.googleapis.com/tokeninfo", params={"access_token": access_token})
+            if info.status_code != 200:
+                raise failed
+            token = info.json()
+            # The token must have been issued to this application, not to another site.
+            if client_id not in (token.get("aud"), token.get("azp")):
+                raise failed
+            profile = await client.get("https://www.googleapis.com/oauth2/v3/userinfo", headers={"Authorization": f"Bearer {access_token}"})
+            if profile.status_code != 200:
+                raise failed
+            data = profile.json()
+    except httpx.HTTPError:
+        raise HTTPException(status_code=503, detail="Could not reach Google. Please try again.")
+    email = str(data.get("email") or "").lower()
+    if not email or data.get("email_verified") not in (True, "true"):
+        raise HTTPException(status_code=401, detail="Your Google email is not verified")
+    return {"email": email, "name": data.get("name") or email.split("@")[0], "sub": data.get("sub")}
 
 
 class ForgotPasswordInput(BaseModel):
@@ -149,8 +185,30 @@ def build_auth_router(db):
     async def login(body: LoginInput, response: Response):
         email = body.email.lower()
         user = await db.users.find_one({"email": email})
-        if not user or not await verify_password_async(body.password, user["password_hash"]):
+        # Accounts created with Google have no password until one is set through "Forgot password".
+        if not user or not user.get("password_hash") or not await verify_password_async(body.password, user["password_hash"]):
             raise HTTPException(status_code=401, detail="Invalid email or password")
+        return await _issue(user, response)
+
+    @router.get("/config")
+    async def auth_config():
+        """Public sign-in options the web app needs before anyone is signed in."""
+        return {"google_client_id": google_client_id()}
+
+    @router.post("/google")
+    async def google_sign_in(body: GoogleInput, response: Response):
+        """Sign in, or create the account on first use, with a verified Google email."""
+        identity = await google_identity(body.access_token)
+        user = await db.users.find_one({"email": identity["email"]})
+        if not user:
+            user = {"name": identity["name"], "email": identity["email"], "google_sub": identity["sub"], "role": "user",
+                    "created_at": datetime.now(timezone.utc).isoformat(), "onboarding": new_onboarding_state()}
+            res = await db.users.insert_one(user)
+            user["_id"] = res.inserted_id
+            send_email_best_effort(identity["email"], "Welcome to Arevei", welcome_email(identity["name"]))
+            send_email_best_effort(admin_notify_email(), "New Arevei account created", admin_new_user_email(user))
+        elif not user.get("google_sub"):
+            await db.users.update_one({"_id": user["_id"]}, {"$set": {"google_sub": identity["sub"]}})
         return await _issue(user, response)
 
     @router.post("/logout")

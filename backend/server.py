@@ -335,6 +335,8 @@ async def update_workspace(ws_id: str, request: Request, body: dict = Body(...))
     user = await require_user(request)
     await owned_workspace(ws_id, user)
     updates = {k: v for k, v in body.items() if k in ("model_id", "name", "ai_qualification_config")}
+    if isinstance(body.get("website_url"), str) and body["website_url"].strip():
+        updates["website_url"] = body["website_url"].strip()[:500]
     if "modules" in body:
         from workspace_modules import clean_modules
         updates["modules"] = clean_modules(body["modules"])
@@ -1307,6 +1309,8 @@ api.include_router(catalog_router)
 api.include_router(sales_modules_router)
 api.include_router(ai_usage_router)
 api.include_router(billing_router)
+from plans import router as plans_router
+api.include_router(plans_router)
 api.include_router(push_router)
 api.include_router(manager_agent_router)
 api.include_router(sales_router)

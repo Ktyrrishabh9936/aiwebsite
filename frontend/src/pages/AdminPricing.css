@@ -1,0 +1,28 @@
+/* Arevei admin — region pricing (AdminPricing board). */
+.ad-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.ad-info { margin: 0; padding: 14px 18px; border-radius: var(--sm-radius-card); background: var(--sm-surface); border: 1px solid var(--sm-border); font-size: 13px; line-height: 20px; color: var(--sm-text-secondary); }
+.ad-info[data-tone="warn"] { border-color: var(--sm-warning); color: var(--sm-warning); }
+.ad-scroll { overflow-x: auto; border-radius: var(--sm-radius-panel); border: 1px solid var(--sm-border); background: var(--sm-surface); }
+.ad-table { width: 100%; min-width: 860px; border-collapse: collapse; font-size: 14px; line-height: 20px; }
+.ad-table thead th { padding: 12px 16px; text-align: left; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; color: var(--sm-text-secondary); border-bottom: 1px solid var(--sm-border); }
+.ad-table tbody :is(th, td) { padding: 14px 16px; text-align: left; border-bottom: 1px solid var(--sm-surface-hover); font-variant-numeric: tabular-nums; }
+.ad-table tbody tr:last-child :is(th, td) { border-bottom: 0; }
+.ad-table tbody th { font-weight: 600; }
+.ad-table tr[data-off] :is(th, td) { color: var(--sm-text-muted); }
+.ad-tag { margin-left: 8px; padding: 2px 8px; border-radius: var(--sm-radius-pill); border: 1px solid var(--sm-text-muted); font-size: 11px; font-weight: 500; }
+.ad-edit { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--sm-border); background: transparent; color: var(--sm-text-secondary); font: 500 12px var(--sm-font); cursor: pointer; }
+.ad-edit:hover { background: var(--sm-surface-hover); color: var(--sm-warm-ivory); }
+
+.sm.ad-veil { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(16, 8, 6, 0.7); overflow-y: auto; }
+.ad-dialog { width: 100%; max-width: 620px; padding: 28px; border-radius: var(--sm-radius-feature); background: var(--sm-surface-elevated); border: 1px solid var(--sm-border); box-shadow: 0 40px 100px rgba(0, 0, 0, 0.6); display: flex; flex-direction: column; gap: 16px; }
+.ad-dialog h2 { margin: 0; font-size: 22px; line-height: 30px; font-weight: 700; }
+.ad-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.sm .ad-dialog .sm-input { height: 44px; }
+.ad-note { margin: 0; font-size: 13px; line-height: 19px; color: var(--sm-text-secondary); }
+.ad-check { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--sm-text-secondary); }
+.ad-check input { margin-top: 2px; width: 16px; height: 16px; accent-color: var(--sm-mars-orange); }
+.ad-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.sm .ad-actions :is(.sm-pri, .sm-sec) { width: auto; height: 44px; }
+@media (max-width: 700px) { .ad-wrap { padding: 16px; } .ad-fields { grid-template-columns: 1fr; } }
+.ad-info b { color: var(--sm-warm-ivory); }
+.ad-foot { margin: 0; font-size: 13px; line-height: 20px; color: var(--sm-text-secondary); }

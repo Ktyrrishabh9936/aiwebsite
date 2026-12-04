@@ -60,7 +60,7 @@ function StatusChip({ state }) {
   const [text, tone] = !type ? ["Not set up", "bg-muted text-muted-foreground"]
     : type === "master" && trial?.status === "expired" ? ["Trial ended", "bg-destructive/10 text-destructive"]
     : !on ? ["Paused", "bg-amber-500/10 text-amber-700 dark:text-amber-400"]
-    : type === "master" ? [`Free trial · ${trial.days_left} day${trial.days_left === 1 ? "" : "s"} left`, "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"]
+    : type === "master" ? [`Free trial · ${trial.days_left} day${trial.days_left === 1 ? "" : "s"} left${trial.calls_total ? ` · ${trial.calls_left} of ${trial.calls_total} AI calls left` : ""}`, "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"]
     : ["Your own agent · active", "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"];
   return <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${tone}`}>{text}</span>;
 }
@@ -194,7 +194,7 @@ export default function VoiceAgentSetup({ workspaceId, onSaved }) {
         </div>
         {choice && profileFields}
         {choice === "trial" && <>
-          <p className="text-xs text-muted-foreground">The trial runs for {trial.days} days from today{trial.calling_number ? ` and calls come from ${trial.calling_number}` : ""}. Editing your agent later never restarts it.</p>
+          <p className="text-xs text-muted-foreground">{trial.calls_total ? `The trial gives you ${trial.calls_total} free AI calls and runs for ${trial.days} days from today, whichever ends first` : `The trial runs for ${trial.days} days from today`}{trial.calling_number ? ` and calls come from ${trial.calling_number}` : ""}. Editing your agent later never restarts it.</p>
           <button type="button" disabled={!!busy || !valid} onClick={startTrial} className="rounded-lg bg-primary text-primary-foreground px-4 py-2 text-sm font-semibold disabled:opacity-50">{busy === "trial" ? "Starting…" : `Start ${trial.days}-day free trial`}</button>
         </>}
         {choice === "dedicated" && <>

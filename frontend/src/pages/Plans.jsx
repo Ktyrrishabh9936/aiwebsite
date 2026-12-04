@@ -1,0 +1,234 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Loader2 } from "lucide-react";
+import api, { formatError } from "../lib/api";
+import { money, startCheckout, taxNote } from "../lib/checkout";
+import { SalesMarsLogo } from "../components/AuthLayout";
+import LimitPrompt from "../components/LimitPrompt";
+import "../styles/salesmars.css";
+import "./Plans.css";
+
+const soon = <span className="pl-soon">· coming soon</span>;
+const FEATURES = {
+  free: [["AI Manager chat and daily plan"], ["CRM pipeline and lead records"], ["1 workspace (1 campaign)"], ["Phone app (PWA)"], ["No AI calls, SMS, WhatsApp or email sending", "off"]],
+  growth: [["Everything in Free"], ["Lead qualification within 5 minutes"], ["AI Chat with your AI Manager"], ["Connect your own voice agent"], ["3 team members · 500 leads a month"], ["AI and SMS credits included"], ["Email and WhatsApp follow-ups"], ["Offers on partner products from Arevei and others"]],
+  growth_pro: [["Everything in Growth"], ["Sales Superintelligence Pipelines"], ["AI Manager runs your pipeline (AI-assisted sales)"], ["Conversion assistance"], ["7 team members · 900 leads a month"], ["Multiple workspaces within your team"], ["More AI and SMS credits every month"], ["Duplicate a workspace", "soon"], ["AI Insights", "soon"], ["AI Manager phone line", "soon"], ["Better partner offers"]],
+  custom: [["Everything in Growth Pro"], ["As many workspaces as you need"], ["Custom integrations"], ["Dedicated support"]],
+};
+const CARDS = [
+  { id: "free", level: "LEVEL 1 · SIMPLE", name: "Free", blurb: "Keep your CRM and AI Manager after the trial." },
+  { id: "growth", level: "LEVEL 2 · GROWTH", name: "Growth", blurb: "For owners ready to let the AI call and follow up." },
+  { id: "growth_pro", level: "LEVEL 3 · PRO", name: "Growth Pro", blurb: "The full sales brain, for several campaigns.", recommended: true },
+  { id: "custom", level: "LEVEL 3 · TAILORED", name: "Custom", blurb: "For agencies and larger sales teams." },
+];
+const COUNTRIES = [["IN", "India"], ["US", "United States"], ["GB", "United Kingdom"], ["AE", "United Arab Emirates"],
+  ...[["AU", "Australia"], ["AT", "Austria"], ["BH", "Bahrain"], ["BD", "Bangladesh"], ["BE", "Belgium"], ["BR", "Brazil"], ["CA", "Canada"], ["DK", "Denmark"], ["EG", "Egypt"], ["FI", "Finland"],
+    ["FR", "France"], ["DE", "Germany"], ["HK", "Hong Kong"], ["ID", "Indonesia"], ["IE", "Ireland"], ["IL", "Israel"], ["IT", "Italy"], ["JP", "Japan"], ["KE", "Kenya"], ["KW", "Kuwait"],
+    ["MY", "Malaysia"], ["MX", "Mexico"], ["NP", "Nepal"], ["NL", "Netherlands"], ["NZ", "New Zealand"], ["NG", "Nigeria"], ["NO", "Norway"], ["OM", "Oman"], ["PH", "Philippines"], ["PL", "Poland"],
+    ["PT", "Portugal"], ["QA", "Qatar"], ["SA", "Saudi Arabia"], ["SG", "Singapore"], ["ZA", "South Africa"], ["KR", "South Korea"], ["ES", "Spain"], ["LK", "Sri Lanka"], ["SE", "Sweden"],
+    ["CH", "Switzerland"], ["TH", "Thailand"], ["TR", "Türkiye"], ["VN", "Vietnam"]], ["ZZ", "Another country"]];
+const shortDate = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+
+function Features({ plan }) {
+  return <ul className="pl-list">{FEATURES[plan].map(([text, flag]) => <li key={text} data-off={flag === "off" || undefined}>{flag === "off" ? "—" : "✓"} {text} {flag === "soon" && soon}</li>)}</ul>;
+}
+
+function WorkspaceSwitch({ workspaces, current, onPick }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (event) => { if (event.key === "Escape" || (event.type === "mousedown" && !box.current?.contains(event.target))) setOpen(false); };
+    document.addEventListener("mousedown", close); document.addEventListener("keydown", close);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
+  }, [open]);
+  if (!current) return null;
+  return <div className="pl-switch" ref={box}>
+    <button type="button" className="pl-ws" aria-label="Switch workspace" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <span className="pl-ws-mark">{(current.name || "W").trim().charAt(0).toUpperCase()}</span>
+      <span className="pl-ws-text"><span>Workspace · 1 campaign</span>{current.name}</span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B9A99C" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+    </button>
+    {open && <div className="pl-menu" role="menu">{workspaces.map((ws) => <button key={ws.id} type="button" role="menuitemradio" aria-checked={ws.id === current.id} onClick={() => { onPick(ws.id); setOpen(false); }}>{ws.name}</button>)}</div>}
+  </div>;
+}
+
+function TrialBanner({ data }) {
+  const { trial, current, region } = data;
+  if (current.plan !== "free") {
+    return <section className="pl-trial" aria-label="Your plan">
+      <div className="pl-trial-main"><PhoneMark /><div>
+        <p className="pl-trial-title">{current.name} · {money(region, current.price)}/month{taxNote(region)}</p>
+        <p className="pl-trial-sub">Renews {shortDate(current.period_end)} · {region.name} pricing. AI calls run on your own connected voice agent.</p>
+      </div></div>
+    </section>;
+  }
+  if (!trial || trial.status === "unavailable") return null;
+  const ended = trial.status === "expired";
+  return <section className="pl-trial" aria-label="Your trial">
+    <div className="pl-trial-main"><PhoneMark /><div>
+      <p className="pl-trial-title">{ended ? "Your free trial has ended" : `Free trial · ${trial.calls_left} of ${trial.calls_total} AI calls left`}</p>
+      <p className="pl-trial-sub">{ended ? "You’re on the Free plan — your leads and settings stay. Choose a plan and connect your own voice agent to keep calling."
+        : `Calls use Arevei’s voice agent. When your trial ends you move to the Free plan — your leads and settings stay.${trial.status === "active" ? ` ${trial.days_left} day${trial.days_left === 1 ? "" : "s"} left to use them.` : ""}`}</p>
+    </div></div>
+    <div className="pl-pips" role="img" aria-label={`${trial.calls_used} of ${trial.calls_total} calls used`}>{Array.from({ length: trial.calls_total }, (_, i) => <span key={i} data-used={i < trial.calls_used || undefined} />)}</div>
+  </section>;
+}
+
+function PhoneMark() {
+  return <div className="pl-phone"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FF9A30" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z" /></svg></div>;
+}
+
+/** Confirms the billing country before paying; the price shown is the one that will be charged. */
+function BillingDialog({ item, data, onClose, onPay }) {
+  const [country, setCountry] = useState(data.billing_country || "ZZ");
+  // A country outside the short list (from the visitor's IP or a saved choice) is still offered by name.
+  const countries = COUNTRIES.some(([code]) => code === country) ? COUNTRIES
+    : [[country, new Intl.DisplayNames(["en"], { type: "region" }).of(country) || country], ...COUNTRIES];
+  const [quote, setQuote] = useState(data);
+  useEffect(() => {
+    let live = true;
+    api.get("/plans", { params: { country } }).then(({ data: next }) => { if (live) setQuote(next); }).catch(() => {});
+    return () => { live = false; };
+  }, [country]);
+  const row = item.plan ? quote.plans.find((plan) => plan.id === item.plan) : quote.addons.find((addon) => addon.id === item.addon);
+  const { region } = quote;
+  const total = row.price * (1 + region.tax_rate / 100);
+  return <div className="sm pl-veil" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <form className="pl-dialog" role="dialog" aria-modal="true" aria-labelledby="pl-bill" onSubmit={(event) => { event.preventDefault(); onPay(country); }}>
+      <div><h2 id="pl-bill">Confirm your billing country</h2><p>Prices and tax depend on where your business is billed.</p></div>
+      <label className="sm-field" htmlFor="pl-country">Billing country
+        <select id="pl-country" className="sm-input" value={country} onChange={(event) => setCountry(event.target.value)}>{countries.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>
+      <dl className="pl-quote">
+        <div><dt>{row.name || row.label.replace("+", "Extra ")}</dt><dd>{money(region, row.price)} / month</dd></div>
+        {region.tax_rate > 0 && <div><dt>{region.tax_name} {region.tax_rate}%</dt><dd>{money(region, total - row.price)}</dd></div>}
+        <div data-total><dt>To pay now</dt><dd>{money(region, total)}</dd></div>
+      </dl>
+      <p className="pl-dialog-note">{quote.coupon ? `Your code ${quote.coupon.code} is taken off at payment. ` : ""}This pays for one month. We email you 3 days before it ends so you can renew.</p>
+      <div className="pl-dialog-actions"><button type="button" className="pl-btn" onClick={onClose}>Cancel</button><button type="submit" className="pl-btn" data-kind="primary">Continue to payment</button></div>
+    </form>
+  </div>;
+}
+
+export default function Plans() {
+  const [params, setParams] = useSearchParams();
+  const [workspaces, setWorkspaces] = useState([]);
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  const [notice, setNotice] = useState(null); // { tone, text, request? }
+  const [code, setCode] = useState("");
+  const [couponError, setCouponError] = useState("");
+  const [paying, setPaying] = useState(null); // the plan or add-on waiting for its billing country
+  const wsId = params.get("ws") || workspaces[0]?.id || "";
+  const current = workspaces.find((ws) => ws.id === wsId);
+
+  useEffect(() => {
+    const previous = document.title;
+    document.title = "SalesMars — Plans";
+    api.get("/workspaces").then(({ data: rows }) => setWorkspaces((rows || []).filter((ws) => !ws.access_role || ws.access_role === "owner"))).catch(() => {});
+    return () => { document.title = previous; };
+  }, []);
+  const load = useCallback(() => api.get("/plans", { params: wsId ? { workspace_id: wsId } : {} })
+    .then(({ data: state }) => setData(state)).catch((e) => setError(formatError(e.response?.data?.detail || e.message))), [wsId]);
+  useEffect(() => { load(); }, [load]);
+
+  const sendRequest = async (kind, plan) => {
+    setBusy(`request:${kind}`);
+    try {
+      await api.post("/plans/requests", { kind, plan: plan || null, workspace_id: wsId || null });
+      setNotice({ tone: "ok", text: kind === "upgrade" ? "Request sent. The Arevei team will contact you to switch on your plan." : "Request sent. The Arevei team will contact you with a quote." });
+    } catch (e) { setNotice({ tone: "error", text: formatError(e.response?.data?.detail || e.message) }); }
+    finally { setBusy(""); }
+  };
+  const buy = (item) => { setNotice(null); setPaying(item); };
+  const pay = async (country) => {
+    const item = paying;
+    setPaying(null); setBusy(item.plan || item.addon);
+    try {
+      const result = await startCheckout(item, country);
+      if (result.status === "active") { setData(result.plan); load(); setNotice({ tone: "ok", text: item.plan ? `You’re on ${result.plan.current.name}. Connect your own voice agent in Settings to start calling.` : "Added to your plan." }); }
+      else if (result.status === "unavailable") setNotice({ tone: "info", text: result.message, request: item.plan || data.current.plan });
+    } catch (e) { setNotice({ tone: "error", text: e.message }); }
+    finally { setBusy(""); }
+  };
+  const applyCoupon = async (event) => {
+    event.preventDefault();
+    if (!code.trim()) return;
+    setBusy("coupon"); setCouponError("");
+    try { await api.post("/plans/coupon", { code: code.trim() }); setCode(""); await load(); }
+    catch (e) { setCouponError(formatError(e.response?.data?.detail || e.message)); }
+    finally { setBusy(""); }
+  };
+
+  if (!data) return <div className="sm pl"><div className="pl-wrap"><p role={error ? "alert" : "status"} className={error ? "sm-alert" : "pl-loading"}>{error || "Loading plans…"}</p></div></div>;
+  const { region, addons } = data;
+  const price = (id) => data.plans.find((plan) => plan.id === id)?.price;
+  const addon = (id) => { const row = addons.find((a) => a.id === id); return `${row.label.replace(/^(\+\d+) team /, "$1 ")} ${money(region, row.price)}/month`; };
+  const onPlan = data.current.plan;
+  const inTrial = onPlan === "free" && data.trial && data.trial.status !== "expired";
+  const action = (id) => {
+    if (id === "free") return <button type="button" className="pl-btn" disabled>{onPlan !== "free" ? "Included" : inTrial ? "Your plan after trial" : "Your current plan"}</button>;
+    if (id === "custom") return <button type="button" className="pl-btn" onClick={() => sendRequest("custom")} disabled={busy === "request:custom"}>Talk to us</button>;
+    const name = CARDS.find((card) => card.id === id).name;
+    return <button type="button" className="pl-btn" data-kind={id === "growth_pro" ? "primary" : "accent"} onClick={() => buy({ plan: id })} disabled={Boolean(busy)}>
+      {busy === id ? <><Loader2 size={16} className="sm-spin" />Starting…</> : onPlan === id ? `Renew ${name}` : `Choose ${name}`}</button>;
+  };
+
+  return <div className="sm pl"><div className="pl-wrap">
+    <header className="pl-top">
+      <div className="pl-top-left"><SalesMarsLogo to="/app" /><WorkspaceSwitch workspaces={workspaces} current={current} onPick={(id) => setParams({ ws: id })} /></div>
+      <div className="pl-top-right">
+        <span className="pl-region"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></svg>{[region.name, region.symbol.trim(), region.zone].filter(Boolean).join(" · ")}</span>
+        <Link className="pl-back" to={wsId ? `/app/w/${wsId}` : "/app"}>Back to AI Manager</Link>
+      </div>
+    </header>
+
+    <TrialBanner data={data} />
+    {notice && <div className="pl-notice" data-tone={notice.tone} role={notice.tone === "error" ? "alert" : "status"}>
+      <p>{notice.text}</p>
+      {notice.request && <button type="button" className="pl-btn" data-kind="accent" onClick={() => sendRequest("upgrade", notice.request === "free" ? null : notice.request)} disabled={busy === "request:upgrade"}>Send request</button>}
+    </div>}
+
+    <div className="pl-head"><h1>Pick the plan that fits your campaigns</h1><p>Each workspace runs one campaign with its own AI agent. The app unlocks more as you grow.</p></div>
+
+    <div className="pl-grid">{CARDS.map((card) => <article key={card.id} className="pl-card" data-recommended={card.recommended || undefined} data-current={onPlan === card.id || undefined}>
+      {card.recommended && <span className="pl-badge">Recommended</span>}
+      <div><p className="pl-level">{card.level}</p><h2>{card.name}</h2><p className="pl-blurb">{card.blurb}</p></div>
+      <p className="pl-price">{card.id === "custom" ? <b>Quote</b> : <><b>{money(region, price(card.id))}</b><span> / month{card.id === "free" ? "" : taxNote(region)}</span></>}</p>
+      {action(card.id)}
+      <Features plan={card.id} />
+    </article>)}</div>
+
+    <section className="pl-panel" aria-labelledby="addons">
+      <div className="pl-panel-head"><h2 id="addons">Team and lead limits</h2><p>Go over your lead limit and you get a {data.grace_days}-day grace period to add more or upgrade.{region.tax_rate ? ` All prices + ${region.tax_rate}% ${region.tax_name}.` : ""}</p></div>
+      <div className="pl-scroll"><table className="pl-table">
+        <thead><tr><th scope="col" /><th scope="col">GROWTH</th><th scope="col" data-pro>GROWTH PRO</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Team members included</th><td>3</td><td>7</td></tr>
+          <tr><th scope="row">Extra team members</th><td>{addon("member_1")}<br />{addon("member_3")}</td><td>{addon("member_2")}<br />{addon("member_5")}</td></tr>
+          <tr><th scope="row">Leads included</th><td>500 a month</td><td>900 a month</td></tr>
+          <tr><th scope="row">Extra leads</th><td>{addon("leads_100")}<br />{addon("leads_200")}</td><td>Add any amount, up to 5,000 leads a month<br />{money(region, data.extra_lead_price)} per lead</td></tr>
+          <tr><th scope="row">Need more?</th><td><button type="button" className="sm-link pl-strong" onClick={() => buy({ plan: "growth_pro" })}>Upgrade to Growth Pro</button></td><td><button type="button" className="sm-link pl-strong" onClick={() => sendRequest("custom")}>Get a Custom quote</button></td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <div className="pl-extra">
+      <section className="pl-panel pl-dfy" aria-labelledby="dfy">
+        <div><p className="pl-eyebrow">OFFICIAL PARTNER · AREVEI</p><h2 id="dfy">Done-for-you setup</h2><p>Arevei sets up your campaign end to end: lead sources, AI agent, questions, follow-ups and testing. Priced per campaign — and it costs less on higher plans.</p></div>
+        <button type="button" className="pl-btn" data-kind="accent" onClick={() => sendRequest("setup_quote")} disabled={busy === "request:setup_quote"}>Get a quote</button>
+      </section>
+      <section className="pl-panel pl-coupon" aria-labelledby="cp">
+        <h2 id="cp">Have a coupon or partner code?</h2>
+        <form onSubmit={applyCoupon}><label><span className="pl-hidden">Coupon or partner code</span><input type="text" placeholder="Enter code" value={code} onChange={(event) => setCode(event.target.value)} autoComplete="off" /></label>
+          <button type="submit" className="pl-btn" data-kind="apply" disabled={busy === "coupon" || !code.trim()}>Apply</button></form>
+        {couponError ? <p className="pl-coupon-msg" data-tone="error" role="alert">{couponError}</p> : data.coupon && <p className="pl-coupon-msg">✓ {data.coupon.code} applied · {data.coupon.label}</p>}
+      </section>
+    </div>
+
+    <p className="pl-foot">Prices shown for your country. On paid plans, AI calls run on your own connected voice agent and are billed by your provider. AI and SMS use beyond your plan’s credits is billed by use. See {wsId ? <Link to={`/app/w/${wsId}/settings#billing`}>Settings › Usage</Link> : "Settings › Usage"}.</p>
+  </div>
+  <LimitPrompt data={data} onBuy={buy} />
+  {paying && <BillingDialog item={paying} data={data} onClose={() => setPaying(null)} onPay={pay} />}</div>;
+}

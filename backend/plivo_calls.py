@@ -2347,6 +2347,8 @@ async def _start_qualification_call(db, ws_id, lead_id, request: Request, auto=F
     provider = get_provider("sarvam" if voice_agent else profile.voice_provider)
     try:
         public_base()
+        from plans import require_calls_allowed
+        await require_calls_allowed(db, workspace, lead, voice_agent)
         agent_config = await provider.configuration(db, ws_id, agent_config_id)
         if voice_agent:
             # Users see their own agent's name, never the calling platform.

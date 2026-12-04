@@ -1,0 +1,118 @@
+/*
+ * SalesMars design system — tokens and shared primitives.
+ * Source of truth: the "SalesMars App Redesign" design boards (ds/salesmars/tokens.json).
+ * One theme: dark. Everything is scoped under .sm so screens that are not yet
+ * redesigned keep their current look until their part is migrated.
+ */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+:root {
+  /* colour */
+  --sm-deep-space: #100806;
+  --sm-bg-secondary: #17110F;
+  --sm-surface: #1D1411;
+  --sm-surface-elevated: #24120D;
+  --sm-surface-hover: #2C1B15;
+  --sm-mars-orange: #FF5A1F;
+  --sm-mars-orange-hover: #FF7A45;
+  --sm-solar-amber: #FF9A30;
+  --sm-warm-ivory: #F5F0E8;
+  --sm-text-secondary: #B9A99C;
+  --sm-text-muted: #817268;
+  --sm-success: #47C78A;
+  --sm-warning: #F4B44D;
+  --sm-error: #FF5B52;
+  --sm-info: #64A9FF;
+  --sm-border: #3A2A23;
+  --sm-on-primary: #100806;
+  /* radius */
+  --sm-radius-sm: 4px;
+  --sm-radius-control: 6px;
+  --sm-radius-button: 10px;
+  --sm-radius-card: 14px;
+  --sm-radius-panel: 18px;
+  --sm-radius-feature: 24px;
+  --sm-radius-pill: 999px;
+  /* type */
+  --sm-font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.sm {
+  font-family: var(--sm-font);
+  color: var(--sm-warm-ivory);
+  background-color: var(--sm-deep-space);
+  -webkit-font-smoothing: antialiased;
+}
+.sm *, .sm *::before, .sm *::after { box-sizing: border-box; }
+.sm :is(h1, h2, h3, h4) { font-family: inherit; letter-spacing: normal; }
+.sm a { color: var(--sm-solar-amber); text-decoration: underline; }
+.sm a:hover { color: var(--sm-warm-ivory); }
+.sm :is(a, button, input, textarea, select):focus-visible {
+  outline: 2px solid var(--sm-mars-orange);
+  outline-offset: 2px;
+}
+
+/* Logo lockup */
+.sm .sm-logo {
+  display: inline-flex; align-items: center; gap: 10px;
+  font-size: 18px; font-weight: 700; color: var(--sm-warm-ivory); text-decoration: none;
+}
+
+/* Buttons */
+.sm .sm-pri {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 48px; padding: 0 22px; width: 100%;
+  border-radius: var(--sm-radius-button); border: 0;
+  background: var(--sm-mars-orange); color: var(--sm-on-primary);
+  font: 600 15px/22px var(--sm-font); cursor: pointer; text-decoration: none;
+}
+.sm .sm-pri:hover:not(:disabled) { background: var(--sm-mars-orange-hover); color: var(--sm-on-primary); }
+.sm .sm-pri:disabled { opacity: 0.6; cursor: not-allowed; }
+.sm .sm-sec {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 48px; padding: 0 20px;
+  border-radius: var(--sm-radius-button); border: 1px solid var(--sm-text-muted);
+  background: var(--sm-surface); color: var(--sm-warm-ivory);
+  font: 500 15px/22px var(--sm-font); cursor: pointer; text-decoration: none;
+}
+.sm .sm-sec:hover { background: var(--sm-surface-hover); color: var(--sm-warm-ivory); }
+.sm .sm-link {
+  padding: 0; border: 0; background: none; cursor: pointer;
+  color: var(--sm-solar-amber); font: inherit; text-decoration: underline;
+}
+.sm .sm-link:hover { color: var(--sm-warm-ivory); }
+
+/* Form fields */
+.sm .sm-field {
+  display: flex; flex-direction: column; gap: 6px;
+  font-size: 13px; line-height: 18px; font-weight: 500; color: var(--sm-text-secondary);
+}
+.sm .sm-field-row { display: flex; justify-content: space-between; }
+.sm .sm-field-row a { font-weight: 500; }
+.sm .sm-field-hint { font-weight: 400; }
+.sm .sm-input {
+  height: 48px; padding: 0 14px; width: 100%;
+  border-radius: var(--sm-radius-button); border: 1px solid var(--sm-text-muted);
+  background: var(--sm-deep-space); color: var(--sm-warm-ivory);
+  font: 400 15px/22px var(--sm-font);
+}
+.sm .sm-input::placeholder { color: var(--sm-text-muted); opacity: 1; }
+.sm .sm-input[readonly] { color: var(--sm-text-secondary); }
+.sm .sm-input:-webkit-autofill {
+  -webkit-text-fill-color: var(--sm-warm-ivory);
+  box-shadow: 0 0 0 1000px var(--sm-deep-space) inset;
+  caret-color: var(--sm-warm-ivory);
+}
+.sm .sm-password { position: relative; display: block; }
+.sm .sm-password .sm-input { padding-right: 46px; }
+.sm .sm-password button {
+  position: absolute; top: 4px; right: 4px; width: 40px; height: 40px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 8px; background: transparent; color: var(--sm-text-secondary); cursor: pointer;
+}
+.sm .sm-password button:hover { color: var(--sm-warm-ivory); }
+
+.sm .sm-alert { margin: 0; font-size: 13px; line-height: 18px; color: var(--sm-error); }
+.sm .sm-spin { animation: sm-spin 0.8s linear infinite; }
+@keyframes sm-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .sm .sm-spin { animation: none; } }

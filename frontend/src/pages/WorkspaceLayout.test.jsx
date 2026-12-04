@@ -1,0 +1,90 @@
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import WorkspaceLayout, { activeKey, mainNavigation } from "./WorkspaceLayout";
+import api from "../lib/api";
+
+let mockLocation = { pathname: "/app/w/w1", search: "" };
+const mockNavigate = jest.fn();
+jest.mock("react-router-dom", () => ({
+  useParams: () => ({ wsId: "w1" }), useNavigate: () => mockNavigate, useLocation: () => mockLocation, Outlet: () => <div data-testid="page" />,
+  Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a>,
+}), { virtual: true });
+jest.mock("@tanstack/react-query", () => {
+  const client = { fetchQuery: ({ queryFn }) => queryFn(), setQueryData: () => {}, invalidateQueries: () => {}, clear: () => {} };
+  return { useQueryClient: () => client };
+});
+jest.mock("../context/AuthContext", () => ({ useAuth: () => ({ user: { id: "u1", name: "Sarah Mitchell", email: "sarah@example.com", onboarding: { timezone: "Asia/Kolkata" } }, logout: jest.fn() }) }));
+jest.mock("../components/ModelPicker", () => ({ ModelPicker: () => null }));
+jest.mock("../components/ProductUpdates", () => () => null);
+jest.mock("../components/ManagerChatWidget", () => ({ ManagerChatWidget: () => <div data-testid="chat-widget" /> }));
+jest.mock("../components/AgentWorkspace", () => ({ AgentWorkspace: () => <div data-testid="ai-mode" /> }));
+jest.mock("../hooks/useReminderNotifications", () => () => {});
+jest.mock("./SalesPortal", () => () => <div data-testid="sales-portal" />);
+jest.mock("../lib/checkout", () => ({ startCheckout: jest.fn(), money: (region, value) => `₹${value}`, taxNote: () => "" }));
+jest.mock("../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), post: jest.fn(), patch: jest.fn() } }));
+jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
+
+const WORKSPACE = { id: "w1", name: "Website leads", access_role: "owner", model_id: "model", modules: { real_estate: false, agency: true } };
+const PLAN = { current: { plan: "free", name: "Free" }, trial: { status: "active", calls_total: 5, calls_used: 2, calls_left: 3 }, usage: { leads: 38 }, limits: { leads: null }, grace: null };
+let root, container;
+const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
+const serve = (workspace = WORKSPACE, list = [workspace, { id: "w2", name: "Second campaign", access_role: "owner" }]) => api.get.mockImplementation((url) => Promise.resolve({ data:
+  url.endsWith("/bootstrap") ? { workspace, workspaces: list, notifications: [{ id: "n1", title: "Lead qualified", kind: "success" }] } : url === "/workspaces" ? list
+  : url.endsWith("/analytics/overview") ? { totals: { leads: 38 } } : url.endsWith("/crm/reminders") ? { total: 5, items: [] } : url === "/plans" ? PLAN : [] }));
+
+beforeEach(() => {
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  mockLocation = { pathname: "/app/w/w1", search: "" };
+  container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
+});
+afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMocks(); });
+
+test("navigation has the seven destinations and names the catalogue for the workspace", () => {
+  expect(mainNavigation({ agency: true }).map((item) => item.label)).toEqual(["AI Manager", "Business brain", "Leads", "Follow-ups", "AI crew", "Projects", "Reports"]);
+  expect(mainNavigation({ real_estate: true })[5]).toEqual({ key: "catalog", label: "Properties", to: "properties" });
+  expect(activeKey("crm", "?tab=reminders")).toBe("followups");
+  expect(activeKey("crm", "")).toBe("leads");
+  expect(activeKey("", "")).toBe("manager");
+});
+
+test("the shell shows the sidebar, counts, trial card and switches workspace", async () => {
+  serve();
+  await act(async () => root.render(<WorkspaceLayout />));
+  await flush();
+  const side = container.querySelector('[aria-label="Sidebar"]');
+  expect([...side.querySelectorAll("nav a")].map((link) => link.textContent)).toEqual(["AI Manager", "Business brain", "Leads38", "Follow-ups5", "AI crew", "Projects", "Reports"]);
+  expect(side.querySelector('[aria-current="page"]').textContent).toBe("AI Manager");
+  expect(side.querySelector('[data-testid="nav-followups"]').getAttribute("href")).toBe("/app/w/w1/crm?tab=reminders");
+  expect(side.textContent).toContain("FREE TRIAL3 of 5 AI calls left");
+  expect(side.querySelector(".sh-plan").getAttribute("href")).toBe("/app/plans?ws=w1");
+  expect(container.querySelector("h1").textContent).toBe("AI Manager");
+  expect(container.querySelector(".sh-top-title").textContent).toMatch(/· IST$/);
+  expect(container.querySelector(".sh-free").textContent).toBe("3 free calls");
+  expect(container.querySelector('[data-testid="chat-widget"]')).toBeNull();
+  expect(container.querySelector('[aria-label="Notifications, 1 new"]')).not.toBeNull();
+
+  await act(async () => side.querySelector('[aria-label="Switch workspace"]').click());
+  await act(async () => [...side.querySelectorAll('[role="menuitemradio"]')].find((node) => node.textContent.includes("Second campaign")).click());
+  expect(mockNavigate).toHaveBeenCalledWith("/app/w/w2");
+
+  await act(async () => [...container.querySelectorAll("button")].find((node) => node.textContent === "AI mode").click());
+  expect(container.querySelector('[data-testid="ai-mode"]')).not.toBeNull();
+  expect(container.querySelector("main").hidden).toBe(true);
+});
+
+test("other pages keep the floating chat and team members get their own portal", async () => {
+  mockLocation = { pathname: "/app/w/w1/crm", search: "?tab=reminders" };
+  serve();
+  await act(async () => root.render(<WorkspaceLayout />));
+  await flush();
+  expect(container.querySelector('[aria-label="Sidebar"] [aria-current="page"]').textContent).toBe("Follow-ups5");
+  expect(container.querySelector(".sh-h1").textContent).toBe("Follow-ups");
+  expect(container.querySelector('[data-testid="chat-widget"]')).not.toBeNull();
+
+  act(() => root.unmount()); root = createRoot(container); api.get.mockClear();
+  serve({ ...WORKSPACE, access_role: "sales_agent" });
+  await act(async () => root.render(<WorkspaceLayout />));
+  await flush();
+  expect(container.querySelector('[data-testid="sales-portal"]')).not.toBeNull();
+  expect(api.get).not.toHaveBeenCalledWith("/plans", expect.anything());
+});

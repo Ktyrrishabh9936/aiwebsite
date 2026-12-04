@@ -1177,6 +1177,11 @@ async def tick(db, now=None, budget_seconds=20):
     deadline = time.monotonic() + budget_seconds
     scope = workspace_scope()
     summary = {"runs_started": 0, "actions": 0, "calls_processed": 0}
+    try:
+        from plans import renewal_reminders
+        summary["renewal_reminders"] = await renewal_reminders(db, now)
+    except Exception:
+        logger.exception("renewal reminders failed")
     due = {"ai_ops.enabled": True, "ai_ops.next_run_at": {"$lte": now.isoformat()}}
     if scope:
         due["_id"] = {"$in": [ObjectId(value) for value in scope if ObjectId.is_valid(value)]}

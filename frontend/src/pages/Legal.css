@@ -1,0 +1,16 @@
+/* Terms and Privacy pages, in the SalesMars system. */
+.lg {
+  min-height: 100vh; min-height: 100dvh;
+  background-image: radial-gradient(ellipse 60% 40% at 50% 0%, rgba(255, 90, 31, 0.10), rgba(16, 8, 6, 0) 70%);
+}
+.lg-top {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 20px 32px; border-bottom: 1px solid var(--sm-surface-hover); font-size: 14px; font-weight: 500;
+}
+.lg-main { max-width: 760px; margin: 0 auto; padding: 48px 24px 64px; }
+.lg-eyebrow { margin: 0 0 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.1em; color: var(--sm-solar-amber); }
+.lg-main h1 { margin: 0 0 32px; font-size: 32px; line-height: 40px; font-weight: 800; letter-spacing: -0.02em; }
+.lg-main h2 { margin: 32px 0 8px; font-size: 20px; line-height: 28px; font-weight: 600; }
+.lg-main p { margin: 0 0 12px; font-size: 16px; line-height: 24px; color: var(--sm-text-secondary); }
+.lg-other { margin-top: 40px !important; padding-top: 24px; border-top: 1px solid var(--sm-surface-hover); font-size: 14px !important; }
+@media (max-width: 760px) { .lg-top { padding: 16px; } }

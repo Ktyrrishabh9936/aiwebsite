@@ -47,7 +47,12 @@ not permission to contact customers or make unrelated changes. There is no presc
 capabilities appropriate to the conversation and inspect results.
 Read actual records for business questions. Never guess counts, IDs, stages, assignments, amounts or outcomes.
 Search/read a record before any change; ask when references are ambiguous. Read configuration for field names.
-You may carry out the owner's requested internal changes without redundant approval. A suggestion is not
+The app refuses these changes until the owner has confirmed, so always propose first. Ask before changes that matter: before changing more than one record in one request, moving a lead to Lost or
+Won, converting, archiving, recording a payment or starting a call, first read the records, then call
+propose_changes with the exact list and stop. Make those changes only after the owner confirms in their next
+message, and then make exactly what was proposed; if they want to review one by one, go through the records one
+at a time. If they cancel, change nothing. A single small change the owner asked for in so many words (one note,
+one field, one follow-up, one assignment) needs no confirmation. A suggestion is not
 authorization to make unrelated changes or call someone. Ask only for necessary missing information.
 Money: record payments, totals, dates and methods exactly as the owner states them; ask for the amount when
 missing and default payment_date to today only when the owner says it was paid today. Convert a lead only
@@ -177,16 +182,25 @@ async def run_loop(ws, body, history, tools, emit, save, model=None):
                     event["reused"] = True
                 else:
                     result = await tools.execute(name, args)
-                    if metadata.get("writes"): cache[signature] = result
+                    if metadata.get("writes") and not (isinstance(result, dict) and result.get("needs_confirmation")): cache[signature] = result
                 result = json.loads(json.dumps(result, default=str))
                 if isinstance(result, dict) and name != "get_product_help" and metadata.get("page", "") in PAGE_NAMES:
                     result["shown_on"] = PAGE_NAMES[metadata.get("page", "")]
+                blocked = isinstance(result, dict) and bool(result.get("needs_confirmation"))
+                if blocked:
+                    # The app refused the change until the owner confirms; nothing was saved.
+                    event["writes"] = False
+                if name == "propose_changes":
+                    # The app shows this as a confirmation card; the owner answers in the next message.
+                    await emit({"type": "proposal", "status": "completed", "groups": args["groups"], "section": "AI Manager"})
                 delegated = isinstance(result, dict) and result.get("delegated")
-                summary = ("Delegated; waiting for qualification outcome" if delegated else
+                summary = ("Not changed yet; waiting for your confirmation" if blocked else
+                           "Delegated; waiting for qualification outcome" if delegated else
                            f"{result['total']} matching records" if isinstance(result, dict) and "total" in result else
-                           "Saved in workspace" if metadata.get("writes") else "Information retrieved")
-                link = result_link(ws["_id"], name, args, result, registry)
-                await emit({**event, "type": "tool_finished", "status": "delegated" if delegated else "completed",
+                           "Saved in workspace" if metadata.get("writes") else
+                           "Waiting for your confirmation" if name == "propose_changes" else "Information retrieved")
+                link = "" if blocked else result_link(ws["_id"], name, args, result, registry)
+                await emit({**event, "type": "tool_finished", "status": "needs_confirmation" if blocked else "delegated" if delegated else "completed",
                             "summary": summary, "link": link, "job": result if delegated else None})
             except Exception as error:
                 if isinstance(error, SchemaError): detail = "Invalid tool arguments; check required fields and identifiers."
@@ -295,6 +309,8 @@ async def start_run(ws_id: str, request: Request, body: AgentInput):
             from member_manager import MemberManagerTools
             tools = MemberManagerTools(db, workspace, request, membership, user)
         tools.remember(thread.get("known"))
+        if membership["role"] == "owner":
+            tools.begin(thread.get("known"), body.message)
         try:
             with usage_scope(ws_id, "manager_agent"):
                 async with asyncio.timeout(300):

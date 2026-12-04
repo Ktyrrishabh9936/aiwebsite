@@ -99,7 +99,10 @@ async def invitation_info(token: str, request: Request):
     workspace = await db.workspaces.find_one({"_id": ObjectId(doc["workspace_id"])})
     if not workspace:
         raise HTTPException(410, "Workspace is unavailable")
-    return {"workspace_name": workspace.get("name", "Workspace"), "email": doc["email"], "role": doc["role"], "name": person["name"]}
+    owner_id = workspace.get("user_id")
+    owner = await db.users.find_one({"_id": ObjectId(owner_id)}) if owner_id and ObjectId.is_valid(str(owner_id)) else None
+    return {"workspace_name": workspace.get("name", "Workspace"), "email": doc["email"], "role": doc["role"], "name": person["name"],
+            "invited_by": (owner or {}).get("name") or "", "expires_at": doc["expires_at"]}
 
 
 @invite_router.post("/{token}/accept")

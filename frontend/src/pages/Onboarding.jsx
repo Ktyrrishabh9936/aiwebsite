@@ -1,371 +1,559 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import {
-  ArrowLeft, ArrowRight, Bot, Briefcase, Building2, CalendarClock, Check, CheckCircle2, Clock, Globe, Headphones, Home, Loader2,
-  Megaphone, MessageCircle, Mic, Rocket, Search, Share2, Sparkles, Store, UserRound, Users, Wand2,
-} from "lucide-react";
-import { toast } from "sonner";
+import { Loader2 } from "lucide-react";
 import api, { formatError } from "../lib/api";
-import { Logo } from "../components/Logo";
-import { ThemeToggle } from "../components/ThemeToggle";
 import { useAuth } from "../context/AuthContext";
-import SetupHelpCard, { AREVEI_CONTACT } from "../components/onboarding/SetupHelpCard";
-import InterviewChat from "../components/onboarding/InterviewChat";
-import ChannelsStep from "../components/onboarding/ChannelsStep";
-import SetupChecklist from "../components/onboarding/SetupChecklist";
-import DailyAiSettings from "../components/DailyAiSettings";
+import { SalesMarsLogo } from "../components/AuthLayout";
+import { DEFAULTS as AI_DEFAULTS, FIELDS as AI_FIELDS } from "../components/DailyAiSettings";
+import { canCall } from "../components/VoiceAgentSetup";
+import { COUNTRIES, countryByIso } from "../lib/countries";
+import { getAppTimezone, saveTimezonePreference, systemTimezone } from "../lib/timezone";
+import "../styles/salesmars.css";
+import "./Onboarding.css";
 
+/* ------------------------------------------------------------------ data */
+const STEPS = [["company", "Company"], ["about", "About you"], ["business", "Your business"], ["source", "Lead source"], ["call", "Test call"]];
+const STEP_KEYS = STEPS.map(([key]) => key);
+// Step names saved by the earlier onboarding flow.
+const LEGACY = { schedule: "about", setup: "business", interview: "business", channels: "call" };
+
+const icon = (children) => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FF9A30" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
 const ROLES = [
-  { value: "founder", label: "Founder / Owner", icon: Rocket },
-  { value: "marketer", label: "Marketer", icon: Megaphone },
-  { value: "real_estate_broker", label: "Real Estate Broker", icon: Home },
-  { value: "sales_leader", label: "Sales Leader", icon: Users },
-  { value: "agency", label: "Agency", icon: Briefcase },
-  { value: "other", label: "Other", icon: UserRound },
+  { value: "founder", label: "Founder / Owner", sub: "You run the business and the sales", title: "Founder", icon: icon(<><circle cx="12" cy="7" r="4" /><path d="M4 21c0-4 4-6 8-6s8 2 8 6" /></>) },
+  { value: "agency", label: "Agency", sub: "Turns on the Agency module: products and services", title: "Agency owner", icon: icon(<><rect x="3" y="4" width="18" height="14" rx="2" /><path d="M8 21h8M12 18v3" /></>) },
+  { value: "real_estate_broker", label: "Real estate broker", sub: "Turns on the Real Estate module: properties and units", title: "Broker", icon: icon(<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />) },
+  { value: "sales_leader", label: "Sales leader", sub: "You run a sales team", title: "Sales leader", icon: icon(<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />) },
+  { value: "marketer", label: "Marketer", sub: "You bring in the leads", title: "Marketer", icon: icon(<path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8" />) },
+  { value: "other", label: "Other", sub: "Tell the AI Manager in the next steps", title: "Your role", icon: icon(<><circle cx="5" cy="12" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="19" cy="12" r="1.5" /></>) },
 ];
+const HEARD = [["social_media", "Social media"], ["chatgpt_ai", "ChatGPT / AI tools"], ["whatsapp", "WhatsApp"], ["google_search", "Google search"], ["referral", "Friend / referral"], ["event", "Event / office visit"]];
+const srcIcon = (children) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FF9A30" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
 const SOURCES = [
-  { value: "social_media", label: "Social media", icon: Share2 },
-  { value: "chatgpt_ai", label: "ChatGPT / AI tools", icon: Sparkles },
-  { value: "whatsapp", label: "WhatsApp", icon: MessageCircle },
-  { value: "google_search", label: "Google search", icon: Search },
-  { value: "referral", label: "Friend / referral", icon: Users },
-  { value: "event", label: "Event / office visit", icon: Store },
-  { value: "other", label: "Other", icon: Globe },
+  { value: "ads_to_crm", label: "Ads to CRM", short: "Meta lead ads", sub: "Meta / Facebook lead ads, synced through our Google Sheet connector", tag: "Recommended", tone: "ai", path: "/workflows/ads-to-crm", icon: srcIcon(<path d="M2 15c2-8 5-9 7-4s3 7 5 4 4-8 8 0" />) },
+  { value: "landing_forms", label: "Landing page forms", short: "Landing page forms", sub: "Connect your landing page form, with country codes and UTM tracking", tag: "5 min", path: "/workflows/landing-forms", icon: srcIcon(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></>) },
+  { value: "google_forms", label: "Google Forms", short: "Google Forms", sub: "New form responses become CRM leads", tag: "Coming soon", disabled: true, icon: srcIcon(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M4 9h16M4 15h16M10 3v18" /></>) },
+  { value: "manual", label: "Add leads yourself", short: "Added by you", sub: "Create a lead in the CRM; the AI calls it automatically", tag: "Now", path: "/crm", icon: srcIcon(<path d="M12 5v14M5 12h14" />) },
 ];
-const SUBSTEPS = [
-  { key: "interview", label: "Business & strategy" },
-  { key: "channels", label: "Voice & SMS" },
-  { key: "done", label: "Ready" },
-];
-const ORDER = ["about", "schedule", "setup", "interview", "channels", "done"];
-const MOBILE_INDEX = { about: 0, schedule: 1, setup: 2, interview: 2, channels: 3, done: 4 };
+const DEFAULT_QUESTIONS = {
+  real_estate: ["What budget do you have in mind?", "Which location or project are you interested in?", "When are you planning to buy or move in?", "Is this for your own use or an investment?"],
+  general: ["What’s your budget for this?", "When do you want to start?", "Who else is involved in the decision?", "What made you reach out now?"],
+};
+const TZ_COUNTRY = {
+  "Asia/Kolkata": "India", "Asia/Calcutta": "India", "Asia/Dubai": "United Arab Emirates", "Asia/Riyadh": "Saudi Arabia", "Asia/Qatar": "Qatar",
+  "Asia/Singapore": "Singapore", "Europe/London": "United Kingdom", "America/New_York": "United States", "America/Chicago": "United States",
+  "America/Denver": "United States", "America/Los_Angeles": "United States", "America/Toronto": "Canada", "Australia/Sydney": "Australia",
+};
+const TZ_ISO = { India: "IN", "United Arab Emirates": "AE", "Saudi Arabia": "SA", Qatar: "QA", Singapore: "SG", "United Kingdom": "GB", "United States": "US", Canada: "CA", Australia: "AU" };
 
-function Choice({ option, selected, onSelect }) {
-  const Icon = option.icon;
-  return (
-    <button type="button" onClick={() => onSelect(option.value)} aria-pressed={selected}
-      className={`group flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left text-sm transition ${selected ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "bg-card hover:border-primary/40 hover:bg-accent/40"}`}>
-      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg transition ${selected ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground group-hover:text-foreground"}`}><Icon className="h-4 w-4" /></span>
-      <span className="flex-1 font-medium">{option.label}</span>
-      {selected && <Check className="h-4 w-4 text-primary" />}
-    </button>
-  );
+const modulesFor = (role) => (role === "real_estate_broker" ? { real_estate: true, agency: false } : role === "agency" ? { real_estate: false, agency: true } : undefined);
+const errorText = (err, fallback = "Something went wrong. Please try again.") => {
+  const detail = err?.response?.data?.detail;
+  if (detail && typeof detail === "object" && !Array.isArray(detail) && detail.message) return detail.message;
+  return detail != null ? formatError(detail) : fallback;
+};
+function zoneLabel(zone) {
+  let short = "";
+  try { short = new Intl.DateTimeFormat("en-IN", { timeZone: zone, timeZoneName: "short" }).formatToParts(new Date()).find((part) => part.type === "timeZoneName")?.value || ""; } catch { /* unknown zone */ }
+  const place = TZ_COUNTRY[zone] || zone.split("/").pop().replaceAll("_", " ");
+  return `${place} · ${zone}${short ? ` (${short})` : ""}`;
+}
+function zoneList(current) {
+  const supported = Intl.supportedValuesOf?.("timeZone") || Object.keys(TZ_COUNTRY);
+  return [...new Set(["UTC", systemTimezone(), current, ...supported].filter(Boolean))].sort();
+}
+const TIMES = Array.from({ length: 48 }, (_, i) => {
+  const hour = Math.floor(i / 2), minute = i % 2 ? "30" : "00";
+  return { value: `${String(hour).padStart(2, "0")}:${minute}`, label: `${hour % 12 || 12}:${minute} ${hour < 12 ? "AM" : "PM"}` };
+});
+// The AI prepares the plan shortly before the working day starts.
+function planTime(workStart) {
+  const [hour, minute] = workStart.split(":").map(Number);
+  const total = Math.max(0, hour * 60 + minute - 30);
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
+async function applyDailyRun(wsId, workStart, timezone) {
+  try {
+    const { data } = await api.get(`/workspaces/${wsId}/ai-ops/settings`);
+    const body = Object.fromEntries(AI_FIELDS.map((key) => [key, data[key] ?? AI_DEFAULTS[key]]));
+    await api.put(`/workspaces/${wsId}/ai-ops/settings`, { ...body, enabled: true, run_time: planTime(workStart || "09:00"), timezone: timezone || getAppTimezone() });
+  } catch { /* can be set later in Settings */ }
 }
 
-function Stepper({ step }) {
-  const at = ORDER.indexOf(step);
-  const main = [
-    { label: "Create account", done: true },
-    { label: "About you", done: at > 0, active: at === 0 },
-    { label: "Daily AI run time", done: at > 1, active: at === 1 },
-    { label: "AI Manager setup", done: false, active: at >= 2 },
-  ];
-  return (
-    <ol className="space-y-1" aria-label="Onboarding progress">
-      {main.map((item, i) => (
-        <li key={item.label}>
-          <div className={`flex items-center gap-3 rounded-lg px-2 py-2 text-sm ${item.active ? "font-semibold" : item.done ? "text-muted-foreground" : "text-muted-foreground/70"}`}>
-            <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold ${item.done ? "bg-emerald-500 text-white" : item.active ? "bg-primary text-primary-foreground" : "border bg-background"}`}>{item.done ? <Check className="h-3.5 w-3.5" /> : i + 1}</span>
-            {item.label}
-          </div>
-          {i === 3 && at >= 3 && (
-            <ol className="ml-[22px] mt-1 space-y-1 border-l pl-5">
-              {SUBSTEPS.map((s) => {
-                const sat = ORDER.indexOf(s.key);
-                return <li key={s.key} className={`flex items-center gap-2 py-1 text-xs ${sat === at ? "font-semibold text-foreground" : sat < at ? "text-muted-foreground" : "text-muted-foreground/60"}`}>{sat < at ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" /> : <span className={`h-2 w-2 rounded-full ${sat === at ? "bg-primary" : "bg-muted-foreground/30"}`} />}{s.label}</li>;
-              })}
-            </ol>
-          )}
-        </li>
-      ))}
-    </ol>
-  );
+/* ------------------------------------------------------------- building blocks */
+const Arrow = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
+const Spark = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FF9A30" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /></svg>;
+
+function Heading({ step, title, children }) {
+  return <div><p className="qs-eyebrow">STEP {step} OF 5</p><h1>{title}</h1><p className="qs-lead">{children}</p></div>;
+}
+function Footer({ onBack, busy, disabled, label = "Continue", busyLabel = "Saving…" }) {
+  return <div className="qs-footer">
+    {onBack ? <button type="button" className="sm-sec" onClick={onBack}>Back</button> : <span />}
+    <button type="submit" className="sm-pri" disabled={disabled || busy}>{busy ? <><Loader2 size={16} className="sm-spin" />{busyLabel}</> : <>{label}<Arrow /></>}</button>
+  </div>;
+}
+function Field({ label, hint, children }) {
+  return <label className="sm-field">{label}{hint && <span className="sm-field-hint">{hint}</span>}{children}</label>;
 }
 
-function StepHeader({ eyebrow, title, description }) {
-  return (
-    <div className="mb-6">
-      <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">{eyebrow}</p>
-      <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
-      {description && <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">{description}</p>}
-    </div>
-  );
-}
-
-function AboutStep({ initial, onDone }) {
-  const [role, setRole] = useState(initial.role || "");
-  const [roleOther, setRoleOther] = useState(initial.role_other || "");
-  const [heard, setHeard] = useState(initial.heard_from || "");
-  const [heardOther, setHeardOther] = useState(initial.heard_from_other || "");
-  const [website, setWebsite] = useState("");
-  const [noSite, setNoSite] = useState(false);
-  const [businessName, setBusinessName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const needsWorkspace = !initial.workspace_id;
-  const ready = role && heard && (role !== "other" || roleOther.trim()) && (!needsWorkspace || (noSite ? businessName.trim() : website.trim()));
-
-  const submit = async (event) => {
-    event.preventDefault();
-    if (!ready) return;
-    setBusy(true); setError("");
-    try {
-      await api.put("/onboarding/profile", { role, role_other: roleOther, heard_from: heard, heard_from_other: heardOther });
-      let workspaceId = initial.workspace_id;
-      if (!workspaceId) {
-        let url = website.trim();
-        if (url && !/^https?:\/\//i.test(url)) url = `https://${url}`;
-        const modules = role === "real_estate_broker" ? { real_estate: true, agency: false } : role === "agency" ? { real_estate: false, agency: true } : undefined;
-        const { data } = await api.post("/workspaces", noSite ? { name: businessName.trim(), modules } : { website_url: url, modules });
-        workspaceId = data.id;
-        localStorage.setItem("arevei_onboarded", "1");
-      }
-      const { data } = await api.put("/onboarding/step", { step: "schedule", workspace_id: workspaceId });
-      onDone(data, workspaceId);
-    } catch (err) {
-      setError(formatError(err.response?.data?.detail) || "Something went wrong. Please try again.");
-    } finally { setBusy(false); }
-  };
-
-  return (
-    <form onSubmit={submit} className="space-y-8">
-      <StepHeader eyebrow="Step 2 of 4 · About you" title="Tell us a little about yourself" description="This helps your AI Manager tailor its questions, suggestions and setup to you." />
-      <fieldset>
-        <legend className="mb-3 text-sm font-semibold">What best describes you?</legend>
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">{ROLES.map((o) => <Choice key={o.value} option={o} selected={role === o.value} onSelect={setRole} />)}</div>
-        {role === "other" && <input autoFocus value={roleOther} onChange={(e) => setRoleOther(e.target.value)} placeholder="Your role" aria-label="Your role" className="mt-3 h-11 w-full rounded-xl border bg-background px-3.5 text-sm sm:max-w-sm" />}
-      </fieldset>
-      <fieldset>
-        <legend className="mb-3 text-sm font-semibold">How did you hear about Arevei?</legend>
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">{SOURCES.map((o) => <Choice key={o.value} option={o} selected={heard === o.value} onSelect={setHeard} />)}</div>
-        {["other", "event"].includes(heard) && <input value={heardOther} onChange={(e) => setHeardOther(e.target.value)} placeholder={heard === "event" ? "Which event or location?" : "Tell us where"} aria-label="Where did you hear about us" className="mt-3 h-11 w-full rounded-xl border bg-background px-3.5 text-sm sm:max-w-sm" />}
-      </fieldset>
-      {needsWorkspace && (
-        <fieldset className="rounded-2xl border bg-card p-5">
-          <legend className="sr-only">Your business</legend>
-          <div className="flex items-start gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">{noSite ? <Building2 className="h-5 w-5" /> : <Globe className="h-5 w-5" />}</span>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold">{noSite ? "What's your business called?" : "Your business website"}</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">{noSite ? "We'll build your AI's knowledge from your answers instead." : "Your AI learns your business from it in the background while you continue."}</p>
-              {noSite
-                ? <input autoFocus value={businessName} onChange={(e) => setBusinessName(e.target.value)} placeholder="e.g. Skyline Realty" aria-label="Business name" className="mt-3 h-11 w-full rounded-xl border bg-background px-3.5 text-sm" />
-                : <input value={website} onChange={(e) => setWebsite(e.target.value)} type="text" inputMode="url" autoComplete="url" placeholder="yourcompany.com" aria-label="Website" className="mt-3 h-11 w-full rounded-xl border bg-background px-3.5 text-sm" />}
-              <button type="button" onClick={() => setNoSite((v) => !v)} className="mt-2 text-xs font-medium text-primary hover:underline">{noSite ? "I have a website" : "I don't have a website yet"}</button>
-            </div>
-          </div>
-        </fieldset>
-      )}
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <button disabled={!ready || busy} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-primary/90 disabled:opacity-50 sm:w-auto">
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}{busy ? "Setting up your workspace…" : "Continue"}{!busy && <ArrowRight className="h-4 w-4" />}
-      </button>
-    </form>
-  );
-}
-
-function SetupChoiceStep({ wsId, onAi, onSkip, onAssisted }) {
-  const [assist, setAssist] = useState(false);
+/* ------------------------------------------------------------------ step 1 */
+function AssistForm({ wsId, onClose }) {
   const [form, setForm] = useState({ phone: "", preferred_time: "", note: "" });
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
-  const requestHelp = async (event) => {
-    event.preventDefault(); setBusy(true);
-    try { await api.post("/onboarding/assist", { ...form, workspace_id: wsId }); setSent(true); }
-    catch (err) { toast.error(formatError(err.response?.data?.detail)); }
+  const [error, setError] = useState("");
+  const send = async () => {
+    setBusy(true); setError("");
+    try { await api.post("/onboarding/assist", { ...form, workspace_id: wsId || undefined }); setSent(true); }
+    catch (err) { setError(errorText(err)); }
     finally { setBusy(false); }
   };
-  const cards = [
-    { key: "ai", icon: Wand2, title: "Set up with AI", badge: "Recommended", time: "About 8 minutes", body: "Chat with your AI Manager about your business and goals. It builds your sales strategy, then you connect voice and SMS.", action: onAi, primary: true },
-    { key: "assist", icon: Headphones, title: "Contact Arevei for setup", time: "We reach out within 1 business day", body: "Our team configures your AI Manager, voice agent and lead sources for you.", action: () => setAssist(true) },
-    { key: "skip", icon: ArrowRight, title: "Skip to dashboard", time: "Finish anytime", body: "Explore first. A setup checklist on your dashboard helps you finish later.", action: onSkip },
-  ];
-  if (sent) {
-    return (
-      <div className="mx-auto max-w-lg py-6 text-center">
-        <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-500/10 text-emerald-500"><CheckCircle2 className="h-8 w-8" /></span>
-        <h1 className="mt-5 text-2xl font-bold">Request sent — we'll be in touch</h1>
-        <p className="mt-2 text-sm leading-6 text-muted-foreground">The Arevei team will contact you shortly to set everything up. You can also reach us anytime at <span className="font-semibold text-foreground">{AREVEI_CONTACT.name}</span> · <a className="font-semibold text-primary" href={`mailto:${AREVEI_CONTACT.email}`}>{AREVEI_CONTACT.email}</a>.</p>
-        <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
-          <button type="button" onClick={onAssisted} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground">Go to dashboard<ArrowRight className="h-4 w-4" /></button>
-          <button type="button" onClick={onAi} className="h-11 rounded-xl border px-5 text-sm font-medium hover:bg-accent">Start with AI meanwhile</button>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div>
-      <StepHeader eyebrow="Step 4 of 4 · AI Manager setup" title="How would you like to set up your AI Manager?" description="Your AI Manager needs to understand your business and sales goals to run your pipeline. Pick what works for you." />
-      <div className="grid gap-3 lg:grid-cols-3">
-        {cards.map((c) => (
-          <button key={c.key} type="button" onClick={c.action} className={`group relative flex flex-col rounded-2xl border p-5 text-left transition hover:-translate-y-0.5 hover:shadow-md ${c.primary ? "border-primary/50 bg-gradient-to-br from-primary/10 via-card to-card ring-1 ring-primary/20" : "bg-card hover:border-primary/30"} ${assist && c.key === "assist" ? "ring-2 ring-primary/30" : ""}`}>
-            {c.badge && <span className="absolute right-4 top-4 rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-primary-foreground">{c.badge}</span>}
-            <span className={`grid h-11 w-11 place-items-center rounded-xl ${c.primary ? "bg-primary text-primary-foreground" : "bg-muted text-foreground"}`}><c.icon className="h-5 w-5" /></span>
-            <span className="mt-4 text-base font-semibold">{c.title}</span>
-            <span className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary"><Clock className="h-3 w-3" />{c.time}</span>
-            <span className="mt-3 flex-1 text-sm leading-6 text-muted-foreground">{c.body}</span>
-            <span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-primary">{c.key === "ai" ? "Start setup" : c.key === "assist" ? "Request help" : "Go to dashboard"}<ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" /></span>
-          </button>
-        ))}
-      </div>
-      <AnimatePresence>
-        {assist && (
-          <motion.form initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} onSubmit={requestHelp} className="mt-4 overflow-hidden rounded-2xl border bg-card">
-            <div className="grid gap-4 p-5 sm:grid-cols-2">
-              <div className="sm:col-span-2"><p className="font-semibold">Let our team set it up for you</p><p className="text-sm text-muted-foreground">Share how to reach you. Or contact <span className="font-semibold text-foreground">{AREVEI_CONTACT.name}</span> at <a className="font-semibold text-primary" href={`mailto:${AREVEI_CONTACT.email}`}>{AREVEI_CONTACT.email}</a>.</p></div>
-              <label className="text-xs font-semibold">Phone / WhatsApp<input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+91 98765 43210" className="mt-1 h-11 w-full rounded-xl border bg-background px-3.5 text-sm font-normal" /></label>
-              <label className="text-xs font-semibold">Best time to call<input value={form.preferred_time} onChange={(e) => setForm({ ...form, preferred_time: e.target.value })} placeholder="Weekdays after 4pm" className="mt-1 h-11 w-full rounded-xl border bg-background px-3.5 text-sm font-normal" /></label>
-              <label className="text-xs font-semibold sm:col-span-2">Anything we should know? (optional)<textarea rows={2} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="e.g. We run Meta ads for 3 projects and want every lead called" className="mt-1 w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm font-normal" /></label>
-            </div>
-            <div className="flex justify-end gap-2 border-t bg-muted/30 px-5 py-3">
-              <button type="button" onClick={() => setAssist(false)} className="h-10 rounded-lg px-4 text-sm hover:bg-accent">Cancel</button>
-              <button disabled={busy} className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-60">{busy && <Loader2 className="h-4 w-4 animate-spin" />}Request setup help</button>
-            </div>
-          </motion.form>
-        )}
-      </AnimatePresence>
+  if (sent) return <div className="qs-strip" role="status"><span><b>Request sent.</b> The Arevei team will contact you shortly. You can keep going with the setup meanwhile.</span></div>;
+  const set = (key) => (event) => setForm({ ...form, [key]: event.target.value });
+  return <div className="qs-panel">
+    <div className="qs-two">
+      <Field label="Phone / WhatsApp"><input className="sm-input" type="tel" value={form.phone} onChange={set("phone")} placeholder="+91 98765 43210" /></Field>
+      <Field label="Best time to call"><input className="sm-input" value={form.preferred_time} onChange={set("preferred_time")} placeholder="Weekdays after 4 PM" /></Field>
     </div>
-  );
+    <Field label="Anything we should know? (optional)"><textarea className="qs-textarea" rows={2} value={form.note} onChange={set("note")} /></Field>
+    {error && <p role="alert" className="sm-alert">{error}</p>}
+    <div className="qs-panel-actions"><button type="button" className="sm-sec" onClick={onClose}>Cancel</button><button type="button" className="sm-pri" disabled={busy || !form.phone.trim()} onClick={send}>{busy ? "Sending…" : "Request setup"}</button></div>
+  </div>;
 }
 
-function DoneStep({ wsId, onFinish }) {
-  const [ws, setWs] = useState(null);
+function CompanyStep({ state, wsId, onDone }) {
+  const [role, setRole] = useState(state.role || "");
+  const [assist, setAssist] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const submit = async (event) => {
+    event.preventDefault();
+    if (!role) return;
+    setBusy(true); setError("");
+    try { const { data } = await api.put("/onboarding/profile", { role }); onDone(data); }
+    catch (err) { setError(errorText(err)); }
+    finally { setBusy(false); }
+  };
+  return <form className="qs-card" onSubmit={submit}>
+    <Heading step={1} title="What best describes you?">This helps your AI Manager tailor its questions, suggestions and setup to you.</Heading>
+    <div className="qs-opts" role="group" aria-label="What best describes you">
+      {ROLES.map((option) => <button key={option.value} type="button" className="qs-opt" aria-pressed={role === option.value} onClick={() => setRole(option.value)}>
+        {role === option.value && <span className="qs-check">✓</span>}
+        {option.icon}<span className="qs-opt-title">{option.label}</span><span className="qs-opt-sub">{option.sub}</span>
+      </button>)}
+    </div>
+    {assist ? <AssistForm wsId={wsId} onClose={() => setAssist(false)} /> : <div className="qs-strip"><span><b>Rather have it done for you?</b> Arevei, our official partner, can set everything up.</span><button type="button" className="sm-link" onClick={() => setAssist(true)}>Let our team set it up</button></div>}
+    {error && <p role="alert" className="sm-alert">{error}</p>}
+    <Footer busy={busy} disabled={!role} />
+  </form>;
+}
+
+/* ------------------------------------------------------------------ step 2 */
+function AboutStep({ state, user, onBack, onDone }) {
+  const [name, setName] = useState(user?.name || "");
+  const [roleTitle, setRoleTitle] = useState(state.role_title || "");
+  const [heard, setHeard] = useState(state.heard_from || "");
+  const [workStart, setWorkStart] = useState(state.work_start || "09:00");
+  const [zone, setZone] = useState(state.timezone || getAppTimezone());
+  const [changing, setChanging] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const india = TZ_COUNTRY[zone] === "India";
+  const submit = async (event) => {
+    event.preventDefault();
+    setBusy(true); setError("");
+    try {
+      if (zone !== systemTimezone()) saveTimezonePreference("manual", zone);
+      const { data } = await api.put("/onboarding/profile", { role: state.role, name: name.trim(), role_title: roleTitle.trim(), heard_from: heard, work_start: workStart, timezone: zone });
+      onDone(data, name.trim());
+    } catch (err) { setError(errorText(err)); }
+    finally { setBusy(false); }
+  };
+  return <form className="qs-card" onSubmit={submit}>
+    <Heading step={2} title="Tell us a little about you">So your AI Manager knows who it’s working for.</Heading>
+    <div className="qs-two">
+      <Field label="Your name"><input className="sm-input" type="text" autoComplete="name" required value={name} onChange={(event) => setName(event.target.value)} /></Field>
+      <Field label="Your role"><input className="sm-input" type="text" autoComplete="organization-title" value={roleTitle} onChange={(event) => setRoleTitle(event.target.value)} placeholder={ROLES.find((r) => r.value === state.role)?.title || "Founder"} /></Field>
+    </div>
+    <fieldset className="qs-fieldset"><legend>How did you hear about us? <span>(optional)</span></legend>
+      <div className="qs-chips">{HEARD.map(([value, label]) => <button key={value} type="button" className="qs-chip" aria-pressed={heard === value} onClick={() => setHeard(heard === value ? "" : value)}>{label}</button>)}</div>
+    </fieldset>
+    <Field label="When does your working day start?" hint={`Your AI Manager prepares the daily plan just before this — it will be ready at ${TIMES.find((time) => time.value === planTime(workStart))?.label || planTime(workStart)} every day.`}>
+      <select className="qs-select" value={workStart} onChange={(event) => setWorkStart(event.target.value)}>{TIMES.map((time) => <option key={time.value} value={time.value}>{time.label}</option>)}</select>
+    </Field>
+    <div className="qs-strip" data-tone="surface">
+      <div className="qs-tz">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FF9A30" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></svg>
+        <div><p>{zoneLabel(zone)}</p><p>{zone === systemTimezone() ? "Detected from your location. " : ""}Your AI Manager plans days and calls in this timezone{india ? "; prices show in ₹" : ""}.</p></div>
+      </div>
+      {changing
+        ? <select className="qs-select" style={{ width: 240 }} aria-label="Timezone" autoFocus value={zone} onChange={(event) => { setZone(event.target.value); setChanging(false); }} onBlur={() => setChanging(false)}>{zoneList(zone).map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}</select>
+        : <button type="button" className="sm-link" onClick={() => setChanging(true)}>Change</button>}
+    </div>
+    {error && <p role="alert" className="sm-alert">{error}</p>}
+    <Footer onBack={onBack} busy={busy} disabled={!name.trim()} />
+  </form>;
+}
+
+/* ------------------------------------------------------------------ step 3 */
+function Questions({ questions, onChange }) {
+  const [editing, setEditing] = useState(-1);
+  const set = (index, value) => onChange(questions.map((q, i) => (i === index ? value : q)));
+  const close = () => { setEditing(-1); onChange(questions.filter((q) => q.trim())); };
+  return <div>
+    <p className="qs-q-title">Questions the AI asks every new lead</p>
+    <ol className="qs-q">
+      {questions.map((question, index) => <li key={index}>
+        <span className="qs-q-num">{index + 1}</span>
+        {editing === index
+          ? <><input className="qs-q-input" aria-label={`Question ${index + 1}`} autoFocus maxLength={200} value={question} onChange={(event) => set(index, event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); close(); } }} onBlur={close} /><button type="button" className="qs-q-btn" onMouseDown={(event) => event.preventDefault()} onClick={() => { setEditing(-1); onChange(questions.filter((_, i) => i !== index)); }}>Remove</button></>
+          : <><span className="qs-q-text">{question}</span><button type="button" className="qs-q-btn" aria-label={`Edit question ${index + 1}`} onClick={() => setEditing(index)}>Edit</button></>}
+      </li>)}
+    </ol>
+    {questions.length < 8 && <button type="button" className="qs-add" onClick={() => { onChange([...questions, ""]); setEditing(questions.length); }}>+ Add a question</button>}
+  </div>;
+}
+
+function BusinessStep({ state, wsId, onWorkspace, onBack, onDone }) {
+  const role = state.role;
+  const [website, setWebsite] = useState("");
+  const [noSite, setNoSite] = useState(false);
+  const [status, setStatus] = useState(wsId ? "loading" : "idle"); // idle | loading | building | ready | error
+  const [form, setForm] = useState({ company: "", offer: "", ideal_customer: "" });
+  const [questions, setQuestions] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const touched = useRef({});
+  const savedSite = useRef("");
+  const [pollKey, setPollKey] = useState(0);
+
+  // Load the AI's draft and keep checking while the website is being read.
+  useEffect(() => {
+    if (!wsId) return undefined;
+    let live = true, timer;
+    const load = async () => {
+      try {
+        const { data } = await api.get(`/workspaces/${wsId}/onboarding/quick-start`);
+        if (!live) return;
+        if (data.website_url && !savedSite.current) { savedSite.current = data.website_url; setWebsite(data.website_url); }
+        if (!data.website_url) setNoSite(true);
+        setForm((current) => Object.fromEntries(["company", "offer", "ideal_customer"].map((key) => [key, touched.current[key] ? current[key] : data[key] || current[key]])));
+        if (!touched.current.questions && data.questions?.length) setQuestions(data.questions);
+        if (data.brain_status === "building") { setStatus("building"); timer = setTimeout(load, 3000); }
+        else setStatus(data.brain_status === "error" ? "error" : "ready");
+      } catch (err) { if (live) { setStatus("error"); setError(errorText(err, "Could not load your business details.")); } }
+    };
+    timer = setTimeout(load, pollKey ? 1500 : 0);
+    return () => { live = false; clearTimeout(timer); };
+  }, [wsId, pollKey]);
+
+  const cleanUrl = () => { const url = website.trim(); return url && !/^https?:\/\//i.test(url) ? `https://${url}` : url; };
+  const read = async () => {
+    const url = cleanUrl();
+    if (!url) return;
+    setBusy(true); setError("");
+    try {
+      if (!wsId) {
+        const { data } = await api.post("/workspaces", { website_url: url, modules: modulesFor(role) });
+        savedSite.current = url; setStatus("building");
+        await onWorkspace(data.id);
+      } else {
+        // Reading again replaces the draft the owner has not edited.
+        touched.current = {};
+        if (url !== savedSite.current) { await api.patch(`/workspaces/${wsId}`, { website_url: url }); savedSite.current = url; }
+        await api.put(`/workspaces/${wsId}/onboarding/quick-start`, { questions: [], offer: "", ideal_customer: "" });
+        await api.post(`/workspaces/${wsId}/rebrain`);
+        setForm((current) => ({ ...current, offer: "", ideal_customer: "" })); setQuestions([]);
+        setStatus("building"); setPollKey((key) => key + 1);
+      }
+    } catch (err) { setError(errorText(err, "Could not read that website.")); }
+    finally { setBusy(false); }
+  };
+  const set = (key) => (event) => { touched.current[key] = true; setForm({ ...form, [key]: event.target.value }); };
+  const setQs = (next) => { touched.current.questions = true; setQuestions(next); };
+  const fallbackQuestions = DEFAULT_QUESTIONS[modulesFor(role)?.real_estate ? "real_estate" : "general"];
+  const shownQuestions = questions.length || touched.current.questions ? questions : !wsId && noSite ? fallbackQuestions : questions;
+
+  const submit = async (event) => {
+    event.preventDefault();
+    if (!form.company.trim()) return;
+    setBusy(true); setError("");
+    try {
+      let id = wsId;
+      if (!id) {
+        const { data } = await api.post("/workspaces", { name: form.company.trim(), modules: modulesFor(role) });
+        id = data.id;
+        await onWorkspace(id);
+      }
+      await api.put(`/workspaces/${id}/onboarding/quick-start`, { ...form, questions: shownQuestions.filter((q) => q.trim()) });
+      onDone();
+    } catch (err) { setError(errorText(err)); }
+    finally { setBusy(false); }
+  };
+
+  const showDraft = Boolean(wsId) || noSite;
+  const reading = status === "building" || status === "loading";
+  return <form className="qs-card" onSubmit={submit}>
+    <Heading step={3} title="Your business, in the AI’s words">{noSite ? "Tell your AI Manager the basics. You can change them any time." : "Your AI Manager read your website and drafted this. Fix anything that’s off."}</Heading>
+    {!noSite && <div className="sm-field"><label htmlFor="qs-website">Your website</label>
+      <span className="qs-inline"><input id="qs-website" className="sm-input" type="text" inputMode="url" autoComplete="url" placeholder="yourcompany.com" value={website} onChange={(event) => setWebsite(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !wsId) { event.preventDefault(); read(); } }} />
+        <button type="button" className="sm-sec" onClick={read} disabled={busy || reading || !website.trim()}>{wsId ? "Read it again" : "Read my website"}</button></span>
+      {!wsId && <span className="sm-field-hint"><button type="button" className="sm-link" onClick={() => setNoSite(true)}>I don’t have a website yet</button></span>}
+    </div>}
+    {noSite && !wsId && <p className="qs-help"><button type="button" className="sm-link" onClick={() => setNoSite(false)}>I have a website</button></p>}
+    {showDraft && <section className="qs-draft" aria-label="Drafted by your AI Manager">
+      <p className="qs-draft-tag"><Spark />{noSite ? "YOUR BUSINESS · FILL THIS IN" : "DRAFTED BY YOUR AI MANAGER · CHECK AND EDIT"}</p>
+      {reading && <p className="qs-reading" role="status"><Loader2 size={16} className="sm-spin" />Reading your website… this takes about a minute. You can fill these in meanwhile.</p>}
+      {status === "error" && !noSite && <p className="sm-alert" role="status">We couldn’t read that website. Fill these in yourself, or try reading it again.</p>}
+      <div className="qs-two">
+        <Field label="Company"><input className="sm-input" type="text" required maxLength={120} value={form.company} onChange={set("company")} /></Field>
+        <Field label="What you sell"><input className="sm-input" type="text" maxLength={600} value={form.offer} onChange={set("offer")} /></Field>
+      </div>
+      <Field label="Your ideal customer"><input className="sm-input" type="text" maxLength={600} value={form.ideal_customer} onChange={set("ideal_customer")} /></Field>
+      <Questions questions={shownQuestions} onChange={setQs} />
+    </section>}
+    {error && <p role="alert" className="sm-alert">{error}</p>}
+    <Footer onBack={onBack} busy={busy} disabled={!showDraft || !form.company.trim()} />
+  </form>;
+}
+
+/* ------------------------------------------------------------------ step 4 */
+function SourceStep({ wsId, onBack, onDone }) {
+  const [source, setSource] = useState("ads_to_crm");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => { api.get(`/workspaces/${wsId}/onboarding/quick-start`).then(({ data }) => { if (data.lead_source) setSource(data.lead_source); }).catch(() => {}); }, [wsId]);
+  const submit = async (event) => {
+    event.preventDefault();
+    setBusy(true); setError("");
+    try { await api.put(`/workspaces/${wsId}/onboarding/quick-start`, { lead_source: source }); onDone(); }
+    catch (err) { setError(errorText(err)); }
+    finally { setBusy(false); }
+  };
+  return <form className="qs-card" onSubmit={submit}>
+    <Heading step={4} title="Where do your leads come from?">Connect one source. Every new lead gets a call within minutes.</Heading>
+    <div className="qs-sources" role="group" aria-label="Lead source">
+      {SOURCES.map((option) => <button key={option.value} type="button" className="qs-src" aria-pressed={source === option.value} aria-disabled={option.disabled || undefined} onClick={() => { if (!option.disabled) setSource(option.value); }}>
+        <span className="qs-src-icon">{option.icon}</span>
+        <span className="qs-src-body"><span className="qs-opt-title">{option.label}</span><span className="qs-opt-sub">{option.sub}</span></span>
+        <span className="qs-src-tag" data-tone={option.tone}>{option.tag}</span>
+      </button>)}
+    </div>
+    <p className="qs-help">One source is enough to start. Add more any time from Settings › Lead sources.</p>
+    {error && <p role="alert" className="sm-alert">{error}</p>}
+    <Footer onBack={onBack} busy={busy} />
+  </form>;
+}
+
+/* ------------------------------------------------------------------ step 5 */
+const maskPhone = (dial, digits) => `${dial} ${digits.slice(0, 2)}•••• •${digits.slice(-3)}`;
+const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
+function CallStep({ wsId, user, zone, onBack, onDone }) {
+  const [agent, setAgent] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [agentName, setAgentName] = useState("");
+  const [business, setBusiness] = useState("");
+  const [iso, setIso] = useState(TZ_ISO[TZ_COUNTRY[zone]] || "IN");
+  const [phone, setPhone] = useState("");
+  const [call, setCall] = useState({ status: "idle", seconds: 0 }); // idle | starting | calling | done | failed
+  const [error, setError] = useState("");
+  const leadId = useRef("");
+  const dial = countryByIso(iso).dial;
+  const digits = phone.replace(/\D/g, "");
+  const valid = digits.length >= 6 && digits.length <= 14;
+
   useEffect(() => {
     let live = true;
-    const load = () => api.get(`/workspaces/${wsId}`).then(({ data }) => { if (live) setWs(data); }).catch(() => {});
-    load();
-    const timer = setInterval(load, 5000);
-    return () => { live = false; clearInterval(timer); };
+    Promise.all([api.get(`/workspaces/${wsId}/voice-agent`).catch(() => ({ data: null })), api.get(`/workspaces/${wsId}/onboarding/quick-start`).catch(() => ({ data: null }))]).then(([voice, quick]) => {
+      if (!live) return;
+      setAgent(voice.data); setDraft(quick.data);
+      setAgentName(voice.data?.profile?.agent_name || voice.data?.defaults?.agent_name || "Priya");
+      setBusiness(quick.data?.company || voice.data?.profile?.business_name || voice.data?.defaults?.business_name || "");
+    });
+    return () => { live = false; };
   }, [wsId]);
-  const status = ws?.strategy_status || (ws?.sales_strategy ? "ready" : null);
-  const strategyLine = {
-    ready: { icon: CheckCircle2, cls: "text-emerald-500", text: "Your sales strategy is ready." },
-    building: { icon: Loader2, cls: "animate-spin text-primary", text: "Your AI Manager is writing your sales strategy…" },
-    waiting_for_brain: { icon: Loader2, cls: "animate-spin text-primary", text: "Learning your website first, then writing your strategy…" },
-    error: { icon: Bot, cls: "text-amber-500", text: "Strategy couldn't be built automatically — retry anytime from Brain → Sales strategy." },
-  }[status];
-  return (
-    <div>
-      <div className="relative overflow-hidden rounded-3xl border bg-gradient-to-br from-primary/15 via-card to-card p-6 sm:p-8">
-        <span className="grid h-14 w-14 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/30"><Rocket className="h-7 w-7" /></span>
-        <h1 className="mt-5 text-2xl font-bold tracking-tight sm:text-3xl">Your AI Manager is ready to work</h1>
-        <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">Ask it anything from the chat bubble on every page — try “What should I focus on today?” or “What can you do?”.</p>
-        {strategyLine && <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-background/80 px-3 py-1.5 text-sm font-medium"><strategyLine.icon className={`h-4 w-4 ${strategyLine.cls}`} />{strategyLine.text}</p>}
+
+  // Count the call up, and watch the test lead until the call has an outcome.
+  useEffect(() => {
+    if (call.status !== "calling") return undefined;
+    const tick = setInterval(() => setCall((current) => (current.status === "calling" ? { ...current, seconds: current.seconds + 1 } : current)), 1000);
+    const poll = setInterval(async () => {
+      try {
+        const { data } = await api.get(`/workspaces/${wsId}/crm/leads/${leadId.current}`);
+        const state = data.qualification_call?.status;
+        // "completed" means the phone was picked up, which is what verifies the number.
+        const answered = ["completed", "qualified", "not_qualified"].includes(state);
+        if (data.last_call_outcome || answered) setCall((current) => ({ ...current, status: "done", verified: current.verified || answered }));
+        else if (["failed", "cancelled"].includes(state)) setCall((current) => ({ ...current, status: "failed" }));
+      } catch { /* keep waiting */ }
+    }, 5000);
+    const stop = setTimeout(() => setCall((current) => (current.status === "calling" ? { ...current, status: "done" } : current)), 240000);
+    return () => { clearInterval(tick); clearInterval(poll); clearTimeout(stop); };
+  }, [call.status, wsId]);
+
+  const start = async () => {
+    setError(""); setCall((current) => ({ status: "starting", seconds: 0, verified: current.verified }));
+    try {
+      const questions = (draft?.questions || []).map((question, index) => `${index + 1}. ${question}`).join("\n");
+      const profile = {
+        agent_name: agentName.trim(), business_name: business.trim(),
+        business_details: agent?.profile?.business_details || [draft?.offer && `We sell: ${draft.offer}`, draft?.ideal_customer && `Our ideal customer: ${draft.ideal_customer}`].filter(Boolean).join("\n"),
+        behaviour: agent?.profile?.behaviour || (questions ? `Be warm, brief and helpful. Ask these questions, one at a time:\n${questions}\nThen agree a next step with the lead.` : ""),
+      };
+      const base = `/workspaces/${wsId}/voice-agent`;
+      let state = agent;
+      if (!state?.active_type && state?.trial?.status === "available") state = (await api.post(`${base}/trial`, profile)).data;
+      else if (state?.active_type) state = (await api.put(base, profile)).data;
+      setAgent(state);
+      if (!canCall(state)) throw new Error(state?.trial?.status === "expired" ? (state.trial.ended_by === "calls" ? `You’ve used all ${state.trial.calls_total} free AI calls. Choose a plan and connect your own voice agent to keep calling.` : "Your free trial has ended. Choose a plan and connect your own voice agent to place calls.") : "AI calls aren’t available on this workspace yet. You can finish setup and connect a voice agent in Settings.");
+      const number = `${dial}${digits}`;
+      if (!leadId.current) {
+        const { data } = await api.post(`/workspaces/${wsId}/crm/leads`, { full_name: user?.name || "Test call", phone: number, trigger_ai_call: false });
+        leadId.current = data.id;
+        await api.patch(`/workspaces/${wsId}/crm/leads/${data.id}/test-lead`, { is_test_lead: true }).catch(() => {});
+      }
+      await api.post(`/workspaces/${wsId}/crm/leads/${leadId.current}/calls/outbound`, {});
+      setCall((current) => ({ status: "calling", seconds: 0, verified: current.verified }));
+    } catch (err) {
+      setCall((current) => ({ status: "failed", seconds: 0, verified: current.verified }));
+      setError(err.response ? errorText(err, "The call could not be placed.") : err.message || "The call could not be placed.");
+    }
+  };
+
+  const live = call.status === "calling" || call.status === "starting";
+  const name = agentName.trim() || "Your agent";
+  const title = { idle: `${name} is ready to call you`, starting: `${name} is getting ready…`, calling: `${name} is calling you…`, done: `${name} finished the call`, failed: "The call didn’t go through" }[call.status];
+  const pill = { idle: ["Ready", "idle"], starting: ["Starting", undefined], calling: ["Executing", undefined], done: ["Completed", "done"], failed: ["Failed", "failed"] }[call.status];
+  return <form className="qs-card" onSubmit={(event) => { event.preventDefault(); onDone(); }}>
+    <Heading step={5} title="Hear your AI call a lead">Answer your phone and play the lead. It takes about a minute.</Heading>
+    <div className="qs-two" style={{ alignItems: "start" }}>
+      <div className="qs-stack">
+        <div className="qs-two">
+          <Field label="Agent name"><input className="sm-input" type="text" maxLength={50} value={agentName} onChange={(event) => setAgentName(event.target.value)} /></Field>
+          <Field label="Business name"><input className="sm-input" type="text" maxLength={120} value={business} onChange={(event) => setBusiness(event.target.value)} /></Field>
+        </div>
+        <div className="sm-field"><label htmlFor="qs-phone">Your phone number</label>
+          <span className="qs-phone"><select className="qs-select" aria-label="Country code" value={iso} onChange={(event) => { setIso(event.target.value); leadId.current = ""; }}>{COUNTRIES.map((country) => <option key={country.iso} value={country.iso}>{country.dial} {country.name}</option>)}</select>
+            <input id="qs-phone" className="sm-input" type="tel" autoComplete="tel-national" placeholder="98765 43210" value={phone} onChange={(event) => { setPhone(event.target.value); leadId.current = ""; setCall((current) => ({ ...current, verified: false })); }} /></span>
+        </div>
+        {valid && <p className="qs-ok">{call.verified ? "✓ Number verified" : "✓ Number looks right"}</p>}
+        <button type="button" className="sm-pri" onClick={start} disabled={!valid || live || !agent || !agentName.trim() || !business.trim()}>{call.status === "starting" ? <><Loader2 size={16} className="sm-spin" />Starting…</> : call.status === "done" || call.status === "failed" ? "Call me again" : "Call me now"}</button>
+        {error && <p role="alert" className="sm-alert">{error}</p>}
+        <p className="qs-help">You’ll hear exactly what your leads hear: Your agent introduces itself by name, calls as {business.trim() || "your business"} and asks your questions. It runs on Arevei’s free-trial agent — nothing to set up.{agent?.trial?.calls_total ? ` This call uses 1 of your ${agent.trial.calls_total} free AI calls.` : ""}</p>
       </div>
-      <div className="mt-5"><SetupChecklist wsId={wsId} dismissible={false} title="Your setup checklist" /></div>
-      <div className="mt-6 flex flex-col gap-2 sm:flex-row">
-        <button type="button" onClick={() => onFinish("")} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary/90">Go to dashboard<ArrowRight className="h-4 w-4" /></button>
-        <button type="button" onClick={() => onFinish("/workflows/landing-forms")} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border px-5 text-sm font-medium hover:bg-accent">Connect your landing page form</button>
+      <div className="qs-callcard" data-live={call.status === "calling"} role="img" aria-label={title}>
+        <svg width="110" height="110" viewBox="0 0 200 200" aria-hidden="true"><circle className="qs-ring" cx="100" cy="100" r="92" fill="none" stroke="#FF5A1F" strokeOpacity="0.35" strokeWidth="2" /><circle cx="100" cy="100" r="76" fill="none" stroke="#FF5A1F" strokeOpacity="0.6" strokeWidth="2" /><circle cx="100" cy="110" r="52" fill="#FF5A1F" /><rect x="68" y="92" width="64" height="34" rx="17" fill="#100806" /><circle cx="88" cy="108" r="5" fill="#F5F0E8" /><circle cx="112" cy="108" r="5" fill="#F5F0E8" /><rect x="40" y="98" width="12" height="26" rx="6" fill="#F5F0E8" /></svg>
+        <p className="qs-call-title">{title}</p>
+        <p className="qs-call-meta">{valid ? maskPhone(dial, digits) : "Add your phone number"}{call.status === "calling" || call.status === "done" ? ` · ${clock(call.seconds)}` : ""}</p>
+        <p className="qs-pill" data-tone={pill[1]}>{pill[0]}</p>
       </div>
     </div>
-  );
+    <div className="qs-footer"><button type="button" className="sm-sec" onClick={onBack}>Back</button><button type="submit" className="sm-pri">Finish setup<Arrow /></button></div>
+  </form>;
 }
 
+/* -------------------------------------------------------------------- done */
+function DoneStep({ wsId, user, onFinish }) {
+  const [draft, setDraft] = useState(null);
+  const [agent, setAgent] = useState(null);
+  const [connected, setConnected] = useState(false);
+  useEffect(() => {
+    api.get(`/workspaces/${wsId}/onboarding/quick-start`).then(({ data }) => setDraft(data)).catch(() => setDraft({}));
+    api.get(`/workspaces/${wsId}/voice-agent`).then(({ data }) => setAgent(data)).catch(() => {});
+    api.get(`/workspaces/${wsId}/onboarding/checklist`).then(({ data }) => setConnected(Boolean(data.items?.find((item) => item.key === "lead_source")?.done))).catch(() => {});
+  }, [wsId]);
+  const source = SOURCES.find((option) => option.value === draft?.lead_source);
+  const needsConnecting = source && source.value !== "manual" && !connected;
+  const firstName = (user?.name || "").trim().split(" ")[0];
+  const trial = agent?.trial;
+  const calls = !agent ? ["AI CALLS", "…"]
+    : agent.active_type === "master" && trial?.status === "active" ? ["FREE AI CALLS", `${trial.calls_left} left`]
+    : agent.active_type === "dedicated" ? ["AI CALLS", "Your own agent"]
+    : trial?.status === "available" ? ["FREE AI CALLS", `${trial.calls_total} left`]
+    : trial?.status === "expired" ? ["FREE AI CALLS", "Trial ended"] : ["AI CALLS", "Not set up yet"];
+  const sourceText = source?.short || "your lead source";
+  return <div className="qs-done">
+    <span className="qs-done-mark">✓</span>
+    <h1>You’re live{firstName ? `, ${firstName}` : ""}.</h1>
+    <p className="qs-lead">{source?.value === "manual" ? "Leads you add to the CRM will get a call within 5 minutes." : needsConnecting ? `Finish connecting ${sourceText} and new leads will get a call within 5 minutes.` : `New leads from ${sourceText} will get a call within 5 minutes.`} Your AI Manager will plan tomorrow and ask before anything important goes out.</p>
+    <ul className="qs-tiles">
+      <li><p>LEAD SOURCE</p><p>{source?.short || "Not chosen yet"}</p></li>
+      <li><p>QUESTIONS</p><p>{draft ? `${draft.questions?.length || 0} ready` : "…"}</p></li>
+      <li><p>{calls[0]}</p><p>{calls[1]}</p></li>
+    </ul>
+    <button type="button" className="sm-pri" onClick={() => onFinish("")}>Open my dashboard</button>
+    {needsConnecting && <p><button type="button" className="sm-link" onClick={() => onFinish(source.path)}>Connect {source.label} now</button></p>}
+    <p>Tip: add SalesMars to your phone’s home screen to approve things on the go.</p>
+  </div>;
+}
+
+/* -------------------------------------------------------------------- page */
 export default function Onboarding() {
   const nav = useNavigate();
-  const reduce = useReducedMotion();
-  const { user, updateOnboarding } = useAuth();
+  const { user, updateOnboarding, updateUser } = useAuth();
   const [state, setState] = useState(null);
   const [wsId, setWsId] = useState("");
-  const [ws, setWs] = useState(null);
-  const savedStep = state?.step && ORDER.includes(state.step) ? state.step : "about";
-  // Every step after "About you" needs the workspace created there.
-  const step = wsId ? savedStep : "about";
 
   useEffect(() => {
-    api.get("/onboarding").then(({ data }) => {
-      // Completed users reaching /welcome are creating another workspace: start fresh.
-      if (data.completed) { setState({ step: "about", role: data.role, heard_from: data.heard_from, role_other: data.role_other, heard_from_other: data.heard_from_other, fresh: true }); return; }
-      setState(data);
-      if (data.workspace_id) setWsId(data.workspace_id);
-    }).catch(() => setState({ step: "about" }));
+    const previous = document.title;
+    document.title = "SalesMars setup";
+    return () => { document.title = previous; };
   }, []);
 
   useEffect(() => {
-    if (!wsId) return;
-    api.get(`/workspaces/${wsId}`).then(({ data }) => setWs(data)).catch(() => { setWsId(""); setState((s) => ({ ...s, step: "about", workspace_id: undefined })); });
-  }, [wsId]);
+    api.get("/onboarding").then(({ data }) => {
+      // Completed users reaching /welcome are setting up another workspace: start fresh.
+      if (data.completed) { setState({ step: "company", role: data.role, role_title: data.role_title, heard_from: data.heard_from, work_start: data.work_start, timezone: data.timezone }); return; }
+      // Later steps need the workspace created on "Your business"; confirm it still exists before showing them.
+      if (!data.workspace_id) { setState(data); return; }
+      api.get(`/workspaces/${data.workspace_id}`).then(() => setWsId(data.workspace_id)).catch(() => {}).finally(() => setState(data));
+    }).catch(() => setState({ step: "company" }));
+  }, []);
 
-  const go = useCallback(async (next) => {
-    setState((s) => ({ ...s, step: next }));
-    window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
-    try { const { data } = await api.put("/onboarding/step", { step: next, workspace_id: wsId || undefined }); updateOnboarding(data); } catch { /* step is also kept locally */ }
-  }, [wsId, updateOnboarding, reduce]);
+  const go = useCallback(async (next, workspaceId) => {
+    setState((current) => ({ ...current, step: next }));
+    window.scrollTo(0, 0);
+    try { const { data } = await api.put("/onboarding/step", { step: next, workspace_id: workspaceId || wsId || undefined }); updateOnboarding(data); } catch { /* the step is also kept locally */ }
+  }, [wsId, updateOnboarding]);
 
   const finish = useCallback(async (skipped, path = "") => {
-    try { const { data } = await api.post("/onboarding/complete", { skipped }); updateOnboarding(data); } catch { /* dashboard still opens */ }
+    try { const { data } = await api.post("/onboarding/complete", { skipped }); updateOnboarding(data); } catch { /* the dashboard still opens */ }
     localStorage.setItem("arevei_onboarded", "1");
     nav(wsId ? `/app/w/${wsId}${path}` : "/app", { replace: true });
   }, [nav, wsId, updateOnboarding]);
 
-  if (!state) return <div className="grid min-h-screen place-items-center text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /></div>;
-  const firstName = (user?.name || "").split(" ")[0];
+  if (!state) return <div className="sm qs" style={{ alignItems: "center", justifyContent: "center" }}><Loader2 size={20} className="sm-spin" aria-label="Loading" /></div>;
 
-  return (
-    <div className="app-shell min-h-screen bg-background lg:grid lg:grid-cols-[300px_1fr]">
-      <aside className="hidden border-r bg-card lg:flex lg:flex-col lg:p-6">
-        <Logo />
-        <div className="mt-10">
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-muted-foreground">Getting started</p>
-          <p className="mt-1 text-lg font-bold">Welcome{firstName ? `, ${firstName}` : ""} 👋</p>
-          <div className="mt-6"><Stepper step={step} /></div>
-        </div>
-        <div className="mt-auto space-y-4">
-          {ws && <div className="rounded-xl border bg-background p-3 text-xs"><p className="font-semibold">{ws.name}</p><p className="mt-1 flex items-center gap-1.5 text-muted-foreground">{ws.brain_status === "ready" ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" /> : ws.brain_status === "building" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mic className="h-3.5 w-3.5" />}{ws.brain_status === "ready" ? "Business Brain trained" : ws.brain_status === "building" ? "Learning your website…" : "Brain builds from your answers"}</p></div>}
-          <SetupHelpCard />
-        </div>
-      </aside>
-      <div className="flex min-h-screen flex-col">
-        <header className="flex h-16 items-center justify-between border-b bg-card/80 px-4 backdrop-blur sm:px-6 lg:justify-end">
-          <span className="lg:hidden"><Logo /></span>
-          <div className="flex items-center gap-2">
-            {["interview", "channels"].includes(step) && <button type="button" onClick={() => go(step === "channels" ? "interview" : "setup")} className="hidden h-9 items-center gap-1.5 rounded-lg px-3 text-sm text-muted-foreground hover:bg-accent sm:inline-flex"><ArrowLeft className="h-4 w-4" />Back</button>}
-            {!["about", "schedule", "done"].includes(step) && <button type="button" onClick={() => finish(true)} className="h-9 rounded-lg px-3 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground">Skip to dashboard</button>}
-            <ThemeToggle />
-          </div>
-        </header>
-        <div className="border-b px-4 py-3 lg:hidden">
-          <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-            {["About you", "Daily run", "AI setup", "Voice & SMS", "Ready"].map((label, i) => (
-              <span key={label} className={`flex-1 rounded-full py-1 text-center ${MOBILE_INDEX[step] === i ? "bg-primary text-primary-foreground" : MOBILE_INDEX[step] > i ? "bg-primary/15 text-primary" : "bg-muted"}`}>{label}</span>
-            ))}
-          </div>
-        </div>
-        <main className="flex-1 px-4 py-8 sm:px-8 lg:px-12 lg:py-12">
-          <div className="mx-auto w-full max-w-4xl">
-            <AnimatePresence mode="wait">
-              <motion.div key={step} initial={reduce ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? undefined : { opacity: 0, y: -8 }} transition={{ duration: 0.2 }}>
-                {step === "about" && <AboutStep initial={{ ...state, workspace_id: state.fresh ? undefined : wsId || state.workspace_id }} onDone={(data, id) => { setWsId(id); setState({ ...data, step: "schedule" }); updateOnboarding(data); }} />}
-                {step === "schedule" && wsId && (
-                  <div>
-                    <StepHeader eyebrow="Step 3 of 4 · Daily AI run time" title="When should your AI start work each day?" description="Every day at this time your AI reads your CRM, decides which leads need attention, emails you the day's strategy, then calls and emails leads according to the plan. You can change this anytime in Settings." />
-                    <div className="rounded-2xl border bg-card p-5 sm:p-6">
-                      <p className="mb-5 flex items-center gap-2 text-sm font-semibold"><CalendarClock className="h-4 w-4 text-primary" />Pick the time your working day starts</p>
-                      <DailyAiSettings wsId={wsId} onboarding submitLabel="Save and continue" onSaved={() => go("setup")} />
-                    </div>
-                  </div>
-                )}
-                {step === "setup" && <SetupChoiceStep wsId={wsId} onAi={() => go("interview")} onSkip={() => finish(true)} onAssisted={() => finish(true)} />}
-                {step === "interview" && wsId && (
-                  <div>
-                    <StepHeader eyebrow="AI Manager setup · Business & strategy" title="Let's build your sales strategy" description="Answer in your own words or tap a suggestion. Skip anything you're unsure about — you can edit it all later." />
-                    <InterviewChat wsId={wsId} currency={ws?.currency} onFinished={() => go("channels")} onSkip={() => go("channels")} skipLabel="Skip this and set up voice & SMS" />
-                  </div>
-                )}
-                {step === "channels" && wsId && (
-                  <div>
-                    <StepHeader eyebrow="AI Manager setup · Voice & SMS" title="Connect your voice agent and SMS" description="Optional, but this is where the magic happens: your AI calls every new lead within minutes. You can always do this later in Settings." />
-                    <ChannelsStep wsId={wsId} onContinue={() => go("done")} onSkip={() => finish(true)} />
-                  </div>
-                )}
-                {step === "done" && wsId && <DoneStep wsId={wsId} onFinish={(path) => finish(false, path)} />}
-              </motion.div>
-            </AnimatePresence>
-            <SetupHelpCard compact className="mt-10 lg:hidden" />
-          </div>
-        </main>
-      </div>
-    </div>
-  );
+  let step = LEGACY[state.step] || state.step;
+  if (![...STEP_KEYS, "done"].includes(step) || !state.role) step = "company";
+  if (["source", "call", "done"].includes(step) && !wsId) step = "business";
+  const at = step === "done" ? STEPS.length : STEP_KEYS.indexOf(step);
+  const merge = (data) => { setState((current) => ({ ...current, ...data, step: current.step })); updateOnboarding(data); };
+  const onWorkspace = async (id) => {
+    setWsId(id);
+    await api.put("/onboarding/step", { step: "business", workspace_id: id }).then(({ data }) => updateOnboarding(data)).catch(() => {});
+    applyDailyRun(id, state.work_start, state.timezone);
+  };
+
+  return <div className="sm qs">
+    <header className="qs-header">
+      <SalesMarsLogo />
+      <ol className="qs-steps" aria-label="Setup steps">
+        {STEPS.map(([key, label], index) => [
+          index > 0 && <li key={`${key}-line`} className="qs-line" aria-hidden="true" />,
+          <li key={key} className="qs-step" aria-current={index === at ? "step" : undefined} data-done={index < at}><span className="qs-num">{index < at ? "✓" : index + 1}</span><span className="l">{label}</span></li>,
+        ])}
+      </ol>
+      {at > 0 && at < STEPS.length ? <button type="button" className="qs-skip" onClick={() => finish(true)}>Skip for now</button> : <span />}
+    </header>
+    <main className="qs-main" data-center={step === "done"}>
+      {step === "company" && <CompanyStep state={state} wsId={wsId} onDone={(data) => { merge(data); go("about"); }} />}
+      {step === "about" && <AboutStep state={state} user={user} onBack={() => go("company")} onDone={(data, name) => { merge(data); if (name) updateUser({ name }); go("business"); }} />}
+      {step === "business" && <BusinessStep state={state} wsId={wsId} onWorkspace={onWorkspace} onBack={() => go("about")} onDone={() => go("source")} />}
+      {step === "source" && <SourceStep wsId={wsId} onBack={() => go("business")} onDone={() => go("call")} />}
+      {step === "call" && <CallStep wsId={wsId} user={user} zone={state.timezone || getAppTimezone()} onBack={() => go("source")} onDone={() => go("done")} />}
+      {step === "done" && <DoneStep wsId={wsId} user={user} onFinish={(path) => finish(false, path)} />}
+    </main>
+  </div>;
 }

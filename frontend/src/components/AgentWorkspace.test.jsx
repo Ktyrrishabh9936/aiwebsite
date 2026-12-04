@@ -65,9 +65,9 @@ test("interrupted work stops spinning and does not count as a saved change", asy
 
 test("a galaxy section focuses the real manager request without sending on selection", async () => {
   await act(async () => root.render(<AgentWorkspace ws={ws} active />));
-  await act(async () => button("CRM").click());
+  await act(async () => container.querySelector('[aria-label="CRM"]').click());
   expect(run).not.toHaveBeenCalled();
-  await act(async () => button("Ask about CRM").click());
+  await act(async () => button("Ask about Leads & follow-ups").click());
   await act(async () => container.querySelector("form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
   expect(run).toHaveBeenCalledWith(expect.stringContaining("[Workspace section: CRM]"), [], expect.any(Function),
     expect.objectContaining({ agentMode: true, conversationId: "conversation-test", onEvent: expect.any(Function) }));
@@ -102,11 +102,33 @@ test("voice transcription stays in the draft and stops when Human Mode opens", a
 test("galaxy shows every controllable page for the workspace's enabled modules", async () => {
   const { workspaceSections } = require("./AgentWorkspace");
   const names = (modules) => workspaceSections(modules).map((section) => section.name);
-  expect(names(undefined)).toEqual(expect.arrayContaining(["CRM", "Customers", "Properties", "Qualification", "Settings"]));
+  expect(names(undefined)).toEqual(expect.arrayContaining(["CRM", "Customers", "Properties", "Qualification", "Daily Plan", "Reports"]));
   expect(names(undefined)).not.toContain("Products");
   expect(names({ agency: true, real_estate: false })).toContain("Products");
   expect(names({ agency: true, real_estate: false })).not.toContain("Properties");
   await act(async () => root.render(<AgentWorkspace ws={{ ...ws, modules: { agency: true } }} active={false} />));
   expect(container.querySelector('[aria-label="Customers"]')).not.toBeNull();
   expect(container.querySelector('[aria-label="Products"]')).not.toBeNull();
+});
+
+test("a proposal shows a confirmation card and confirming sends the owner's answer", async () => {
+  const groups = [{ title: "Move 2 leads to Lost", count: 2, items: [{ name: "Karan Shah", detail: "No reply 21 days", change: "Qualified → Lost" }, { name: "Nora Lee" }] }, { title: "1 AI follow-up call today", count: 1, note: "Ping calls Dev Rao." }];
+  run.mockImplementationOnce(async (message, history, update, options) => { options.onEvent({ type: "proposal", groups, run_id: "r1", event_id: "e1" }); update("Shall I go ahead?"); });
+  run.mockImplementationOnce(async (message, history, update, options) => {
+    options.onEvent({ type: "tool_finished", status: "completed", writes: true, run_id: "r2", operation_id: "o1", event_id: "e2", label: "Updating lead information", section: "CRM", agent: "AI Manager", link: "/app/w/w/crm?lead=1" });
+    update("Done.");
+  });
+  await act(async () => root.render(<AgentWorkspace ws={ws} active />));
+  await act(async () => button("What should I focus on today?").click());
+  await act(async () => container.querySelector("form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  const card = container.querySelector('[aria-label="Changes waiting for your confirmation"]');
+  expect(card.textContent).toContain("CONFIRM · MOVE 2 LEADS TO LOST");
+  expect(card.textContent).toContain("Karan Shah · No reply 21 daysQualified → Lost");
+  expect(card.textContent).toContain("Ping calls Dev Rao.");
+  expect(button("Review one by one")).toBeDefined();
+  await act(async () => button("Confirm all 3 changes").click());
+  expect(run).toHaveBeenLastCalledWith("Confirm all.", expect.any(Array), expect.any(Function), expect.objectContaining({ agentMode: true }));
+  expect(button("Confirm all 3 changes")).toBeUndefined();
+  expect(container.querySelector('[role="log"]').textContent).toContain("✓ 1 change saved");
+  expect(container.querySelector('[data-tag="SAVED"]').textContent).toContain("Updating lead information");
 });

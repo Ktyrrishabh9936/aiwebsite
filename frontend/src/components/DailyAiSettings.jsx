@@ -19,11 +19,11 @@ const APPROVAL = [
   { value: "auto", label: "Run the plan automatically", hint: "The AI starts on the plan straight away. You still get the email." },
 ];
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const DEFAULTS = {
+export const DEFAULTS = {
   enabled: true, run_time: "09:00", timezone: "", plan_approval: "review", calls: "auto", lead_emails: "auto", max_calls_per_day: 20, max_emails_per_day: 30,
   report_email: "", meeting_mode: "auto", meeting_duration_minutes: 30, meeting_hours: { start: "10:00", end: "18:00" }, meeting_days: [0, 1, 2, 3, 4, 5],
 };
-const FIELDS = Object.keys(DEFAULTS);
+export const FIELDS = Object.keys(DEFAULTS);
 
 function zoneList(current) {
   const supported = Intl.supportedValuesOf?.("timeZone") || ["Asia/Kolkata", "Asia/Dubai", "Europe/London", "America/New_York"];

@@ -15,12 +15,18 @@ const JoinWorkspace = lazy(() => import("./pages/JoinWorkspace"));
 const Register = lazy(() => import("./pages/Register"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const Terms = lazy(() => import("./pages/Legal").then((m) => ({ default: m.Terms })));
+const Privacy = lazy(() => import("./pages/Legal").then((m) => ({ default: m.Privacy })));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Onboarding = lazy(() => import("./pages/Onboarding"));
+const Plans = lazy(() => import("./pages/Plans"));
+const AdminPricing = lazy(() => import("./pages/AdminPricing"));
+const AdminCoupons = lazy(() => import("./pages/AdminCoupons"));
 const CodeProjects = lazy(() => import("./pages/CodeProjects"));
 const CodeWorkspace = lazy(() => import("./pages/CodeWorkspace"));
 const WorkspaceLayout = lazy(() => import("./pages/WorkspaceLayout"));
 
+const Home = lazy(() => import("./pages/sections/Home"));
 const Overview = lazy(() => import("./pages/sections/Overview"));
 const Brain = lazy(() => import("./pages/sections/Brain"));
 const Manager = lazy(() => import("./pages/sections/Manager"));
@@ -69,15 +75,21 @@ function App() {
               <Route path="/register" element={<Register />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/reset-password" element={<ResetPassword />} />
+              <Route path="/terms" element={<Terms />} />
+              <Route path="/privacy" element={<Privacy />} />
               <Route path="/blog/:slug" element={<PublicBlog />} />
               <Route path="/plan" element={<PlanApproval />} />
               <Route element={<Protected />}>
                 <Route path="/welcome" element={<Onboarding />} />
                 <Route path="/app" element={<Dashboard />} />
+                <Route path="/app/plans" element={<Plans />} />
+                <Route path="/app/admin/pricing" element={<AdminPricing />} />
+                <Route path="/app/admin/coupons" element={<AdminCoupons />} />
                 <Route path="/app/code" element={<CodeProjects />} />
                 <Route path="/app/code/:pid" element={<CodeWorkspace />} />
                 <Route path="/app/w/:wsId" element={<WorkspaceLayout />}>
-                  <Route index element={<Overview />} />
+                  <Route index element={<Home />} />
+                  <Route path="overview" element={<Overview />} />
                   <Route path="sales-strategy" element={<Navigate to="../brain?tab=sales" replace />} />
                   <Route path="customers" element={<Customers />} />
                   <Route path="projects" element={<Projects />} />

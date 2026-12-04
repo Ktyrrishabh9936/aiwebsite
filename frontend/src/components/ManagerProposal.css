@@ -1,0 +1,18 @@
+/* AI Manager confirmation card and saved pills (AIMode board). */
+.mp { padding: 16px; border-radius: var(--sm-radius-card); background: var(--sm-surface); border: 1px solid var(--sm-warning); display: flex; flex-direction: column; gap: 12px; }
+.mp-title { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--sm-warning); }
+.mp ul { list-style: none; margin: 0; padding: 0; }
+.mp li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--sm-surface-hover); font-size: 13px; line-height: 18px; }
+.mp li span span, .mp li > span:last-child:not(:first-child) { color: var(--sm-text-secondary); }
+.mp li > span:last-child:not(:first-child) { flex: none; text-align: right; }
+.mp .mp-note { margin: 6px 0 0; font-size: 13px; line-height: 19px; color: var(--sm-text-secondary); }
+.mp-group > .mp-title + .mp-note { margin-top: 0; }
+.mp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.mp-actions button { display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border-radius: var(--sm-radius-button); border: 1px solid var(--sm-text-muted); background: var(--sm-surface); color: var(--sm-warm-ivory); font: 500 13px/18px var(--sm-font); cursor: pointer; }
+.mp-actions button:hover:not(:disabled) { background: var(--sm-surface-hover); }
+.mp-actions button[data-kind="primary"] { border: 0; background: var(--sm-mars-orange); color: var(--sm-on-primary); font-weight: 600; }
+.mp-actions button[data-kind="primary"]:hover:not(:disabled) { background: var(--sm-mars-orange-hover); }
+.mp-actions button:disabled { opacity: 0.6; cursor: not-allowed; }
+.mp-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.mp-pills span { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: var(--sm-radius-pill); border: 1px solid var(--sm-success); color: var(--sm-success); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.mp-pills a { margin-left: 4px; font-size: 13px; font-weight: 600; }

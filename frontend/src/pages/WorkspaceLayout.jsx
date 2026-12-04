@@ -1,35 +1,135 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Outlet, useParams, useNavigate, Link, useLocation } from "react-router-dom";
-import {
-  AlertCircle, Bell, CheckCircle2, Globe, Loader2, LogOut, Plus, Settings as SettingsIcon,
-  UserCircle, Users, Bot, Menu, PanelLeftClose, PanelLeftOpen,
-} from "lucide-react";
-import WorkspaceNavigation, { visibleNavigationGroups } from "../components/WorkspaceNavigation";
-import { Sheet, SheetContent, SheetTitle, SheetDescription } from "../components/ui/sheet";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import api from "../lib/api";
+import api, { formatError } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
-import { Logo } from "../components/Logo";
-import { ThemeToggle } from "../components/ThemeToggle";
+import { SalesMarsLogo } from "../components/AuthLayout";
 import { ModelPicker } from "../components/ModelPicker";
 import { ManagerChatWidget } from "../components/ManagerChatWidget";
 import { AgentWorkspace } from "../components/AgentWorkspace";
-import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "../components/ui/dialog";
-import { Input } from "../components/ui/input";
-import { Label } from "../components/ui/label";
+import LimitPrompt from "../components/LimitPrompt";
+import ProductUpdates from "../components/ProductUpdates";
+import { startCheckout } from "../lib/checkout";
 import useReminderNotifications from "../hooks/useReminderNotifications";
 import SalesPortal from "./SalesPortal";
-import ProductUpdates from "../components/ProductUpdates";
+import "../styles/salesmars.css";
+import "./WorkspaceLayout.css";
 
-const kindDot = { success: "bg-primary", approval: "bg-amber-500", error: "bg-destructive", info: "bg-muted-foreground" };
-const workspaceStatus = {
-  building: { icon: Loader2, label: "Training", cls: "text-primary animate-spin" },
-  ready: { icon: CheckCircle2, label: "Ready", cls: "text-primary" },
-  error: { icon: AlertCircle, label: "Error", cls: "text-destructive" },
-  pending: { icon: Loader2, label: "Queued", cls: "text-muted-foreground" },
+const icon = (children) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
+const ICONS = {
+  manager: icon(<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />),
+  brain: icon(<><path d="M9 4a3 3 0 0 0-3 3v.5A3 3 0 0 0 4 10v1a3 3 0 0 0 1 2.2V15a3 3 0 0 0 3 3h1V4z" /><path d="M15 4a3 3 0 0 1 3 3v.5a3 3 0 0 1 2 2.5v1a3 3 0 0 1-1 2.2V15a3 3 0 0 1-3 3h-1V4z" /></>),
+  leads: icon(<><circle cx="9" cy="8" r="4" /><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11h5" /></>),
+  followups: icon(<><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>),
+  crew: icon(<><rect x="5" y="8" width="14" height="12" rx="4" /><path d="M12 4v4M9 13h.01M15 13h.01" /></>),
+  catalog: icon(<path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8" />),
+  reports: icon(<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />),
+  settings: icon(<><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2" /></>),
+  more: icon(<><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></>),
+  bell: icon(<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4" />),
 };
+const chevron = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B9A99C" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>;
+
+/** The catalogue page depends on the workspace's module. */
+export function catalogItem(modules) {
+  if (modules?.real_estate) return { key: "catalog", label: "Properties", to: "properties" };
+  return { key: "catalog", label: modules?.agency ? "Projects" : "Products & services", to: "products-services" };
+}
+
+/** The six main destinations of the SalesMars sidebar, plus Business brain. */
+export function mainNavigation(modules) {
+  return [
+    { key: "manager", label: "AI Manager", to: "" },
+    { key: "brain", label: "Business brain", to: "brain" },
+    { key: "leads", label: "Leads", to: "crm" },
+    { key: "followups", label: "Follow-ups", to: "crm?tab=reminders" },
+    { key: "crew", label: "AI crew", to: "agents" },
+    catalogItem(modules),
+    { key: "reports", label: "Reports", to: "overview" },
+  ];
+}
+
+// Pages that are not in the main navigation yet; they move into the new screens part by part.
+const MORE_PAGES = [["daily-plan", "Today’s plan"], ["customers", "Customers"], ["ai", "AI control"], ["qualification", "Qualification"],
+  ["workflows", "Lead sources"], ["tasks", "Tasks"], ["blogs", "Blogs"], ["projects", "Code projects"]];
+// Screens that already bring their own page header in the new design.
+const OWN_HEADER = ["daily-plan"];
+const TITLES = { settings: "Settings", manager: "AI Manager", setup: "AI setup", embed: "Blogs", ...Object.fromEntries(MORE_PAGES) };
+
+export function activeKey(section, search, modules) {
+  if (section === "crm") return new URLSearchParams(search).get("tab") === "reminders" ? "followups" : "leads";
+  return mainNavigation(modules).find((item) => item.to === section)?.key || (section === "settings" ? "settings" : "");
+}
+
+function useDismiss(open, close) {
+  const box = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    // Menus opened from inside the panel (the model list) render outside it; clicks there keep it open.
+    const handle = (event) => { if (event.key === "Escape" || (event.type === "mousedown" && !box.current?.contains(event.target) && !event.target.closest?.("[data-radix-popper-content-wrapper]"))) close(); };
+    document.addEventListener("mousedown", handle); document.addEventListener("keydown", handle);
+    return () => { document.removeEventListener("mousedown", handle); document.removeEventListener("keydown", handle); };
+  }, [open, close]);
+  return box;
+}
+
+function WorkspaceSwitcher({ ws, workspaces, compact, onPick, onNew, onOpen }) {
+  const [open, setOpen] = useState(false);
+  const box = useDismiss(open, useCallback(() => setOpen(false), []));
+  const mark = <span className="sh-ws-mark">{(ws.name || "W").trim().charAt(0).toUpperCase()}</span>;
+  return <div className="sh-switch" ref={box}>
+    <button type="button" className={compact ? "sh-ws sh-ws-compact" : "sh-ws"} aria-label="Switch workspace" aria-haspopup="menu" aria-expanded={open} onClick={() => { if (!open) onOpen(); setOpen(!open); }}>
+      {mark}{compact ? <span className="sh-ws-name">{ws.name}</span> : <span className="sh-ws-text"><span>Workspace · 1 campaign</span><span className="sh-ws-name">{ws.name}</span></span>}{chevron}
+    </button>
+    {open && <div className="sh-menu" role="menu">
+      {workspaces.map((item) => <button key={item.id} type="button" role="menuitemradio" aria-checked={item.id === ws.id} onClick={() => { setOpen(false); onPick(item.id); }}>
+        <span className="sh-ws-mark">{(item.name || "W").trim().charAt(0).toUpperCase()}</span>
+        <span className="sh-menu-text"><span>{item.name}</span><span>{item.access_role && item.access_role !== "owner" ? "Shared with you" : item.brain_status === "building" ? "Reading the website…" : item.website_url || "1 campaign"}</span></span>
+      </button>)}
+      <button type="button" role="menuitem" className="sh-menu-new" onClick={() => { setOpen(false); onNew(); }}>+ New workspace</button>
+    </div>}
+  </div>;
+}
+
+function NewWorkspace({ modelId, onClose, onCreated }) {
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const submit = async (event) => {
+    event.preventDefault();
+    setBusy(true); setError("");
+    try { onCreated((await api.post("/workspaces", { website_url: url, model_id: modelId })).data); }
+    catch (e) { setError(formatError(e.response?.data?.detail || e.message)); setBusy(false); }
+  };
+  return <div className="sm sh-veil" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <form className="sh-dialog" role="dialog" aria-modal="true" aria-labelledby="sh-new-title" onSubmit={submit} data-testid="create-workspace-form">
+      <div><h2 id="sh-new-title">New workspace</h2><p>One workspace runs one campaign with its own AI agent. Your AI Manager reads the website to learn the business.</p></div>
+      <label className="sm-field" htmlFor="sh-new-url">Website
+        <input id="sh-new-url" className="sm-input" data-testid="workspace-url-input" type="text" inputMode="url" placeholder="yourcompany.com" value={url} onChange={(event) => setUrl(event.target.value)} autoFocus required /></label>
+      {error && <p role="alert" className="sm-alert">{error}</p>}
+      <div className="sh-dialog-actions"><button type="button" className="sm-sec" onClick={onClose}>Cancel</button>
+        <button type="submit" className="sm-pri" data-testid="create-workspace-submit" disabled={busy || !url.trim()}>{busy ? <><Loader2 size={16} className="sm-spin" />Creating…</> : "Create workspace"}</button></div>
+    </form>
+  </div>;
+}
+
+/** Trial or plan summary at the foot of the sidebar; opens Plans. */
+function PlanCard({ plan, wsId }) {
+  if (!plan) return null;
+  const { trial, current, usage, limits } = plan;
+  const to = `/app/plans?ws=${wsId}`;
+  if (current.plan !== "free") {
+    return <Link className="sh-plan" to={to}><span className="sh-plan-label">{current.name.toUpperCase()} PLAN</span>
+      <span className="sh-plan-text">{limits.leads ? `${usage.leads.toLocaleString()} of ${limits.leads.toLocaleString()} leads this month` : `${usage.leads.toLocaleString()} leads this month`}</span>
+      {limits.leads && <span className="sh-plan-bar"><span style={{ width: `${Math.min(100, Math.round((usage.leads / limits.leads) * 100))}%` }} /></span>}</Link>;
+  }
+  if (!trial || trial.status === "unavailable") return <Link className="sh-plan" to={to}><span className="sh-plan-label">FREE PLAN</span><span className="sh-plan-text">See plans to switch on AI calls</span></Link>;
+  if (trial.status === "expired") return <Link className="sh-plan" to={to}><span className="sh-plan-label">FREE PLAN</span><span className="sh-plan-text">Trial ended · choose a plan to keep calling</span></Link>;
+  return <Link className="sh-plan" to={to}><span className="sh-plan-label">FREE TRIAL</span><span className="sh-plan-text">{trial.calls_left} of {trial.calls_total} AI calls left</span>
+    <span className="sh-pips" role="img" aria-label={`${trial.calls_used} of ${trial.calls_total} calls used`}>{Array.from({ length: trial.calls_total }, (_, i) => <span key={i} data-used={i < trial.calls_used || undefined} />)}</span></Link>;
+}
 
 export default function WorkspaceLayout() {
   const { wsId } = useParams();
@@ -38,38 +138,31 @@ export default function WorkspaceLayout() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [ws, setWs] = useState(null);
-  useReminderNotifications(ws?.access_role === "owner" || ws && !ws.access_role ? wsId : null, navigate);
+  const isOwner = Boolean(ws) && (!ws.access_role || ws.access_role === "owner");
+  useReminderNotifications(isOwner ? wsId : null, navigate);
   const [notes, setNotes] = useState([]);
   const [workspaces, setWorkspaces] = useState([]);
-  const [workspaceOpen, setWorkspaceOpen] = useState(false);
-  const [workspaceUrl, setWorkspaceUrl] = useState("");
-  const [workspaceModelId, setWorkspaceModelId] = useState("openai.gpt-oss-120b");
-  const [creatingWorkspace, setCreatingWorkspace] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [agentMode, setAgentMode] = useState(false);
   const [agentVisited, setAgentVisited] = useState(false);
-  const [mobileNavigation, setMobileNavigation] = useState(false);
-  const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem("arevei_sidebar_collapsed") === "true"; } catch { return false; } });
+  const [panel, setPanel] = useState(""); // "notes" | "account" | "more" | "new"
+  const [analytics, setAnalytics] = useState(null);
+  const [due, setDue] = useState(0);
+  const [plan, setPlan] = useState(null);
   const refreshInFlight = useRef(null);
-  const toggleSidebar = () => setCollapsed((previous) => { const next = !previous; try { localStorage.setItem("arevei_sidebar_collapsed", String(next)); } catch {} return next; });
-  useEffect(() => { setMobileNavigation(false); }, [location.pathname]);
+  const closePanel = useCallback(() => setPanel((current) => (current === "new" ? current : "")), []);
+  const notesBox = useDismiss(panel === "notes", closePanel);
+  const accountBox = useDismiss(panel === "account", closePanel);
   const currentSection = location.pathname.split("/")[4] || "";
-  const pageTitle = visibleNavigationGroups(ws?.modules).flatMap((group) => group.items).find((item) => item.to === currentSection)?.label || "Workspace";
-  useEffect(() => { setAgentMode(false); }, [location.pathname]);
+  const isHome = currentSection === "";
+  useEffect(() => { setAgentMode(false); setPanel(""); }, [location.pathname, location.search]);
 
   const refresh = useCallback(async () => {
     if (refreshInFlight.current) return refreshInFlight.current;
     const request = (async () => {
-      try {
-        const r = await api.get(`/workspaces/${wsId}`);
-        setWs(r.data);
-        return r.data;
-      } catch {
-        setNotFound(true);
-        return null;
-      } finally {
-        refreshInFlight.current = null;
-      }
+      try { const r = await api.get(`/workspaces/${wsId}`); setWs(r.data); return r.data; }
+      catch { setNotFound(true); return null; }
+      finally { refreshInFlight.current = null; }
     })();
     refreshInFlight.current = request;
     return request;
@@ -82,20 +175,19 @@ export default function WorkspaceLayout() {
         queryFn: async () => (await api.get(`/workspaces/${wsId}/bootstrap`)).data,
         staleTime: 60_000,
       });
-      setWs(data.workspace);
-      setWorkspaces(data.workspaces || []);
-      setNotes(data.notifications || []);
-      setNotFound(false);
+      setWs(data.workspace); setWorkspaces(data.workspaces || []); setNotes(data.notifications || []); setNotFound(false);
       return data;
-    } catch {
-      setNotFound(true);
-      return null;
-    }
+    } catch { setNotFound(true); return null; }
   }, [queryClient, user?.id, wsId]);
 
-  const loadNotes = useCallback(() => {
-    api.get(`/workspaces/${wsId}/notifications`).then((r) => setNotes(r.data)).catch(() => {});
+  const loadNotes = useCallback(() => { api.get(`/workspaces/${wsId}/notifications`).then((r) => setNotes(r.data)).catch(() => {}); }, [wsId]);
+  const loadWorkspaces = useCallback(() => { api.get("/workspaces").then((r) => setWorkspaces(r.data)).catch(() => {}); }, []);
+  // Numbers the shell shows: lead and follow-up counts, and the trial or plan card.
+  const loadCounts = useCallback(() => {
+    api.get(`/workspaces/${wsId}/crm/analytics/overview`).then((r) => setAnalytics(r.data)).catch(() => {});
+    api.get(`/workspaces/${wsId}/crm/reminders`, { params: { status: "pending", end: new Date().toISOString(), offset: 0, limit: 1 } }).then((r) => setDue(r.data.total || 0)).catch(() => {});
   }, [wsId]);
+  const loadPlan = useCallback(() => { api.get("/plans", { params: { workspace_id: wsId } }).then((r) => setPlan(r.data)).catch(() => {}); }, [wsId]);
 
   // AI Manager saves from chat: reload the workspace and remount the visible page so it shows the change.
   const [dataVersion, setDataVersion] = useState(0);
@@ -106,63 +198,50 @@ export default function WorkspaceLayout() {
     const changed = () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        refresh();
-        loadNotes();
-        // CRM refreshes its records in place; the blog editor must keep unsaved edits.
-        if (sectionRef.current !== "crm" && !/\/blogs\/[^/]+$/.test(window.location.pathname)) setDataVersion((value) => value + 1);
+        refresh(); loadNotes(); loadCounts();
+        // The home chat and CRM refresh in place; the blog editor must keep unsaved edits.
+        if (!["", "crm"].includes(sectionRef.current) && !/\/blogs\/[^/]+$/.test(window.location.pathname)) setDataVersion((value) => value + 1);
       }, 600);
     };
     window.addEventListener("arevei:manager-changed", changed);
     return () => { clearTimeout(timer); window.removeEventListener("arevei:manager-changed", changed); };
-  }, [refresh, loadNotes]);
-
-  const loadWorkspaces = useCallback(() => {
-    api.get("/workspaces").then((r) => setWorkspaces(r.data)).catch(() => {});
-  }, []);
+  }, [refresh, loadNotes, loadCounts]);
 
   useEffect(() => { loadBootstrap(); }, [loadBootstrap]);
   useEffect(() => {
-    const sync = () => { if (!document.hidden) refresh(); };
-    const timer = setInterval(sync, 60000);
+    if (!isOwner) return undefined;
+    loadCounts(); loadPlan();
+    const timer = setInterval(() => { if (!document.hidden) { refresh(); loadCounts(); } }, 60000);
     return () => clearInterval(timer);
-  }, [refresh]);
-  // poll while brain building
+  }, [isOwner, refresh, loadCounts, loadPlan]);
   useEffect(() => {
-    if (ws?.brain_status === "building") {
-      const t = setInterval(() => { if (!document.hidden) refresh(); }, 15000);
-      return () => clearInterval(t);
-    }
+    if (ws?.brain_status !== "building") return undefined;
+    const timer = setInterval(() => { if (!document.hidden) refresh(); }, 15000);
+    return () => clearInterval(timer);
   }, [ws?.brain_status, refresh]);
 
   const changeModel = async (modelId) => {
     const r = await api.patch(`/workspaces/${wsId}`, { model_id: modelId });
     setWs(r.data);
-    queryClient.setQueryData(["workspace-bootstrap", user?.id, wsId], (current) => current ? { ...current, workspace: r.data } : current);
+    queryClient.setQueryData(["workspace-bootstrap", user?.id, wsId], (current) => (current ? { ...current, workspace: r.data } : current));
     toast.success("Model updated");
   };
-
-  const createWorkspace = async (e) => {
-    e.preventDefault();
-    setCreatingWorkspace(true);
-    try {
-      const r = await api.post("/workspaces", { website_url: workspaceUrl, model_id: workspaceModelId });
-      toast.success("Workspace created - training brain");
-      setWorkspaceOpen(false);
-      setWorkspaceUrl("");
-      queryClient.invalidateQueries({ queryKey: ["workspace-bootstrap"] });
-      loadWorkspaces();
-      navigate(`/app/w/${r.data.id}/sales-strategy`);
-    } catch {
-      toast.error("Could not create workspace");
-    } finally {
-      setCreatingWorkspace(false);
-    }
+  const workspaceCreated = (created) => {
+    toast.success("Workspace created. Your AI Manager is reading the website.");
+    setPanel("");
+    queryClient.invalidateQueries({ queryKey: ["workspace-bootstrap"] });
+    loadWorkspaces();
+    navigate(`/app/w/${created.id}`);
   };
-
-  const signOut = () => {
-    queryClient.clear();
-    logout();
-    navigate("/");
+  const signOut = () => { queryClient.clear(); logout(); navigate("/"); };
+  const buy = async (item) => {
+    // The billing country is confirmed on the Plans page the first time someone pays.
+    if (!plan?.billing_country) { navigate(`/app/plans?ws=${wsId}`); return; }
+    try {
+      const result = await startCheckout(item, plan.billing_country);
+      if (result.status === "active") { setPlan(result.plan); toast.success("Your plan is updated."); }
+      else if (result.status === "unavailable") navigate(`/app/plans?ws=${wsId}`);
+    } catch (e) { toast.error(e.message); }
   };
   const isBlogEditor = /\/blogs\/[^/]+$/.test(location.pathname);
 
@@ -170,153 +249,99 @@ export default function WorkspaceLayout() {
   if (!ws || ws.id !== wsId) return <div className="min-h-screen grid place-items-center text-muted-foreground"><Loader2 className="w-5 h-5 animate-spin" /></div>;
   if (["sales_agent", "channel_partner"].includes(ws.access_role)) return <SalesPortal key={wsId} workspace={ws} workspaces={workspaces} />;
 
+  const base = `/app/w/${wsId}`;
+  const items = mainNavigation(ws.modules);
+  const active = agentMode ? "" : activeKey(currentSection, location.search, ws.modules);
+  const title = agentMode ? "AI Manager" : items.find((item) => item.key === active)?.label || TITLES[currentSection] || "Workspace";
+  const zone = user?.onboarding?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zoneLabel = /^Asia\/(Kolkata|Calcutta)$/.test(zone) ? "IST" : new Intl.DateTimeFormat("en-GB", { timeZone: zone, timeZoneName: "short" }).formatToParts(new Date()).find((part) => part.type === "timeZoneName")?.value || zone;
+  const today = new Date().toLocaleDateString("en-GB", { timeZone: zone, weekday: "long", day: "numeric", month: "long" }).replace(/^(\w+) /, "$1, ");
+  const badge = { leads: analytics?.totals?.leads || 0, followups: due };
+  const navLink = (item, extra = {}) => <Link key={item.key} to={`${base}${item.to ? `/${item.to}` : ""}`} aria-current={active === item.key ? "page" : undefined} data-testid={`nav-${item.key}`} {...extra}>
+    {ICONS[item.key]}<span>{item.label}</span>
+    {badge[item.key] > 0 && <span className={item.key === "followups" ? "sh-count sh-count-hot" : "sh-count"}>{badge[item.key]}</span>}
+  </Link>;
+  const trial = plan?.current?.plan === "free" ? plan.trial : null;
+  const freeCalls = trial && ["active", "available"].includes(trial.status) ? `${trial.calls_left} free call${trial.calls_left === 1 ? "" : "s"}` : "";
+  const switcher = (compact) => <WorkspaceSwitcher ws={ws} workspaces={workspaces} compact={compact} onOpen={loadWorkspaces} onPick={(id) => navigate(`/app/w/${id}`)} onNew={() => setPanel("new")} />;
+  const initial = (user?.name || user?.email || "?").trim().charAt(0).toUpperCase();
+
   return (
-    <div className={`app-shell h-[100dvh] overflow-hidden ${agentMode ? "" : collapsed ? "md:pl-[76px]" : "md:pl-64"}`}>
+    <div className="app-shell sh" data-home={isHome || undefined} data-own-header={(!agentMode && OWN_HEADER.includes(currentSection)) || undefined} data-ai={agentMode || undefined}>
       <a href="#workspace-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:bg-background focus:p-3 focus:rounded-lg">Skip to content</a>
-      <aside aria-label="Sidebar" className={`app-sidebar ${agentMode ? "hidden" : "hidden md:flex"} fixed inset-y-0 left-0 z-30 flex-col ${collapsed ? "w-[76px]" : "w-64"} border-r border-border bg-card`}>
-        <div className={`h-16 shrink-0 flex items-center ${collapsed ? "justify-center" : "justify-between px-5"} border-b border-border`}>
-          {!collapsed && <Logo className="text-base" to="/app" />}
-          <button type="button" onClick={toggleSidebar} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed} className="p-2 rounded-lg text-muted-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">{collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}</button>
-        </div>
-        <WorkspaceNavigation wsId={wsId} modules={ws.modules} collapsed={collapsed} />
-        <div className="shrink-0 p-3 border-t border-border">
-          {collapsed ? <Globe size={18} className="mx-auto text-muted-foreground" aria-label={ws.name} /> : <><label htmlFor="workspace-switcher" className="text-[10px] uppercase tracking-widest text-muted-foreground">Current workspace</label><select id="workspace-switcher" value={ws.id} onChange={(e) => navigate(`/app/w/${e.target.value}`)} className="mt-2 w-full rounded-lg border bg-background p-2 text-sm"><option value={ws.id}>{ws.name}</option>{workspaces.filter((item) => item.id !== ws.id).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></>}
+      <aside aria-label="Sidebar" className="sm sh-side">
+        <div className="sh-logo"><SalesMarsLogo to={base} /></div>
+        {switcher(false)}
+        <nav aria-label="Main" className="sh-nav">{items.map((item) => navLink(item))}</nav>
+        <div className="sh-side-foot">
+          {isOwner && <PlanCard plan={plan} wsId={wsId} />}
+          <Link className="sh-settings" to={`${base}/settings`} aria-current={active === "settings" ? "page" : undefined} data-testid="nav-settings">{ICONS.settings}Settings</Link>
         </div>
       </aside>
-      <Sheet open={mobileNavigation} onOpenChange={setMobileNavigation}>
-        <SheetContent side="left" className="w-[min(320px,90vw)] p-0 flex flex-col gap-0">
-          <div className="p-5 border-b"><SheetTitle>Workspace navigation</SheetTitle><SheetDescription className="truncate">{ws.name}</SheetDescription></div>
-          <WorkspaceNavigation wsId={wsId} modules={ws.modules} onNavigate={() => { setMobileNavigation(false); setAgentMode(false); }} />
-        </SheetContent>
-      </Sheet>
 
-      <div className="h-[100dvh] flex flex-col min-w-0">
-        <header className="app-topbar sticky top-0 z-20 glass border-b border-border">
-          <div className="min-h-16 px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0 flex items-center gap-3">
-              <button type="button" onClick={() => setMobileNavigation(true)} aria-label="Open navigation" className={`${agentMode ? "" : "md:hidden"} p-2 rounded-lg border hover:bg-accent`}><Menu size={18} /></button>
-              <div className="min-w-0"><p className="text-[11px] text-muted-foreground truncate max-w-48">{ws.name}</p><h2 className="font-semibold truncate">{agentMode ? "AI Manager" : pageTitle}</h2></div>
+      <div className="sh-body">
+        {agentMode && <header className="sm sh-aitop">
+          <div className="sh-aitop-brand"><SalesMarsLogo to={base} /><span>{ws.name}</span></div>
+          <div role="group" aria-label="Mode" className="sh-mode sh-mode-ai">
+            <button type="button" aria-pressed={false} onClick={() => setAgentMode(false)}>Human mode</button>
+            <button type="button" aria-pressed>{ICONS.manager}AI mode</button>
+          </div>
+          <div className="sh-aitop-end"><span>AI asks before changes that matter</span><span className="sh-avatar sh-avatar-sm" aria-label={user?.name || "Account"}>{initial}</span></div>
+        </header>}
+        <header className="sm sh-top">
+          <div className="sh-top-phone">{switcher(true)}{freeCalls && <Link className="sh-free" to={`/app/plans?ws=${wsId}`}>{freeCalls}</Link>}</div>
+          <div className="sh-top-title">{isHome && !agentMode ? <h1>{title}</h1> : <p className="sh-h1">{title}</p>}{isHome && <p>{today} · {zoneLabel}</p>}</div>
+          <div className="sh-top-actions">
+            <div role="group" aria-label="Mode" className="sh-mode">
+              <button type="button" aria-pressed={!agentMode} onClick={() => setAgentMode(false)}>Human mode</button>
+              <button type="button" aria-pressed={agentMode} onClick={() => { setAgentVisited(true); setAgentMode(true); }}>AI mode</button>
             </div>
-            <div className="app-mode-switch flex rounded-full border border-border p-1 gap-1" role="group" aria-label="Workspace mode">
-              <button type="button" aria-pressed={!agentMode} onClick={() => setAgentMode(false)} className={`inline-flex items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold ${!agentMode ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"}`}><Users size={14} /> Human Mode</button>
-              <button type="button" aria-pressed={agentMode} onClick={() => { setAgentVisited(true); setAgentMode(true); }} className={`inline-flex items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold ${agentMode ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-accent"}`}><Bot size={14} /> Agent Mode</button>
+            <div className="sh-pop" ref={notesBox}>
+              <button type="button" className="sh-icon" data-testid="notifications-btn" aria-label={notes.length ? `Notifications, ${notes.length} new` : "Notifications"} aria-expanded={panel === "notes"} onClick={() => { if (panel !== "notes") loadNotes(); setPanel(panel === "notes" ? "" : "notes"); }}>{ICONS.bell}{notes.length > 0 && <span className="sh-dot" />}</button>
+              {panel === "notes" && <div className="sh-panel" role="dialog" aria-label="Activity"><p className="sh-panel-title">Activity</p>
+                {notes.length === 0 ? <p className="sh-panel-empty">No activity yet.</p> : <ul>{notes.map((note) => <li key={note.id} data-testid="notification-item" data-kind={note.kind}><b>{note.title}</b>{note.body && <span>{note.body}</span>}</li>)}</ul>}</div>}
             </div>
-            <div className="flex items-center gap-2.5">
-              <ProductUpdates userId={user?.id} wsId={wsId} onExplore={path => { setAgentMode(false); navigate(path); }} />
-              <ModelPicker value={ws.model_id} onChange={changeModel} />
-              <Popover onOpenChange={(o) => o && loadNotes()}>
-                <PopoverTrigger asChild>
-                  <button aria-label="Notifications" data-testid="notifications-btn" className="relative grid place-items-center w-9 h-9 rounded-full border border-border hover:bg-accent transition-colors">
-                    <Bell className="w-4 h-4" />
-                    {notes.length > 0 && <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-primary" />}
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent align="end" className="w-80 max-w-[calc(100vw-24px)] p-0">
-                  <div className="px-4 py-3 border-b border-border font-medium text-sm">Activity</div>
-                  <div className="max-h-96 overflow-y-auto">
-                    {notes.length === 0 ? (
-                      <div className="px-4 py-6 text-sm text-muted-foreground text-center">No activity yet.</div>
-                    ) : notes.map((n) => (
-                      <div key={n.id} className="px-4 py-3 border-b border-border last:border-0" data-testid="notification-item">
-                        <div className="flex items-start gap-2">
-                          <span className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${kindDot[n.kind] || kindDot.info}`} />
-                          <div className="min-w-0">
-                            <div className="text-sm font-medium">{n.title}</div>
-                            {n.body && <div className="text-xs text-muted-foreground truncate">{n.body}</div>}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </PopoverContent>
-              </Popover>
-              <Popover onOpenChange={(open) => open && loadWorkspaces()}>
-                <PopoverTrigger asChild>
-                  <button data-testid="account-menu-btn" className="grid place-items-center w-9 h-9 rounded-full border border-border hover:bg-accent transition-colors" title="Account">
-                    <UserCircle className="w-4 h-4" />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent align="end" className="w-96 max-w-[calc(100vw-24px)] p-0">
-                  <div className="px-4 py-3 border-b border-border">
-                    <div className="font-medium text-sm truncate">{user?.name || "Account"}</div>
-                    <div className="text-xs text-muted-foreground truncate">{user?.email}</div>
-                  </div>
-                  <div className="p-3 border-b border-border space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="text-xs uppercase tracking-wider font-bold text-muted-foreground">Website workspaces</div>
-                      <Dialog open={workspaceOpen} onOpenChange={setWorkspaceOpen}>
-                        <DialogTrigger asChild>
-                          <button data-testid="account-new-workspace" className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md bg-primary text-primary-foreground text-xs font-semibold">
-                            <Plus className="w-3.5 h-3.5" /> New
-                          </button>
-                        </DialogTrigger>
-                        <DialogContent>
-                          <DialogHeader><DialogTitle className="font-display">Create workspace</DialogTitle></DialogHeader>
-                          <form onSubmit={createWorkspace} className="space-y-5 pt-2" data-testid="create-workspace-form">
-                            <div className="space-y-2">
-                              <Label htmlFor="account-ws-url">Website URL</Label>
-                              <Input id="account-ws-url" data-testid="workspace-url-input" value={workspaceUrl} onChange={(e) => setWorkspaceUrl(e.target.value)} placeholder="https://yourcompany.com" required />
-                              <p className="text-xs text-muted-foreground">We crawl this URL to train the business brain.</p>
-                            </div>
-                            <div className="space-y-2"><Label>Model</Label><ModelPicker value={workspaceModelId} onChange={setWorkspaceModelId} /></div>
-                            <button type="submit" disabled={creatingWorkspace} data-testid="create-workspace-submit" className="w-full h-11 rounded-full bg-primary text-primary-foreground font-semibold disabled:opacity-60">
-                              {creatingWorkspace ? "Creating..." : "Train brain"}
-                            </button>
-                          </form>
-                        </DialogContent>
-                      </Dialog>
-                    </div>
-                    <div className="max-h-64 overflow-y-auto space-y-1">
-                      {workspaces.length === 0 ? (
-                        <div className="rounded-md border border-dashed border-border p-4 text-sm text-muted-foreground text-center">No workspaces yet.</div>
-                      ) : workspaces.map((workspace) => {
-                        const s = workspaceStatus[workspace.brain_status] || workspaceStatus.pending;
-                        return (
-                          <button
-                            key={workspace.id}
-                            onClick={() => navigate(`/app/w/${workspace.id}`)}
-                            className={`w-full text-left rounded-md border p-3 transition-colors ${workspace.id === ws.id ? "border-primary/50 bg-primary/5" : "border-border hover:bg-accent"}`}
-                          >
-                            <div className="flex items-start gap-3">
-                              <div className="w-8 h-8 rounded-md bg-primary/10 text-primary grid place-items-center shrink-0 font-display font-bold">
-                                <Globe className="w-4 h-4" />
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <div className="font-medium text-sm truncate">{workspace.name}</div>
-                                <div className="text-xs text-muted-foreground truncate">{workspace.website_url}</div>
-                                <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-                                  {workspace.access_role && workspace.access_role !== "owner" ? <><Users className="w-3.5 h-3.5 text-primary" /> Shared with you · {workspace.access_role === "channel_partner" ? "Channel partner" : "Sales agent"}</> : <><s.icon className={`w-3.5 h-3.5 ${s.cls}`} /> {workspace.id === ws.id ? "Current - " : ""}{s.label}</>}
-                                </div>
-                              </div>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div className="p-2">
-                    <button onClick={() => navigate(`/app/w/${ws.id}/settings`)} className="flex items-center gap-2 w-full h-9 px-2 rounded-md text-sm hover:bg-accent">
-                      <SettingsIcon className="w-4 h-4" /> Settings
-                    </button>
-                    <button onClick={signOut} data-testid="account-logout" className="flex items-center gap-2 w-full h-9 px-2 rounded-md text-sm text-muted-foreground hover:text-destructive hover:bg-accent">
-                      <LogOut className="w-4 h-4" /> Log out
-                    </button>
-                  </div>
-                </PopoverContent>
-              </Popover>
-              <ThemeToggle />
+            <div className="sh-pop" ref={accountBox}>
+              <button type="button" className="sh-avatar" data-testid="account-menu-btn" aria-label={user?.name || "Account"} aria-expanded={panel === "account"} onClick={() => setPanel(panel === "account" ? "" : "account")}>{initial}</button>
+              {panel === "account" && <div className="sh-panel sh-account" role="dialog" aria-label="Account">
+                <div className="sh-who"><b>{user?.name || "Account"}</b><span>{user?.email}</span></div>
+                <div className="sh-model"><span>AI model</span><ModelPicker value={ws.model_id} onChange={changeModel} /></div>
+                <div className="sh-model"><span>What’s new</span><ProductUpdates userId={user?.id} wsId={wsId} onExplore={(path) => { setPanel(""); navigate(path); }} /></div>
+                <p className="sh-panel-label">MORE PAGES</p>
+                <div className="sh-links">{MORE_PAGES.map(([to, label]) => <Link key={to} to={`${base}/${to}`}>{label}</Link>)}</div>
+                <div className="sh-links sh-links-end"><Link to={`/app/plans?ws=${wsId}`}>Plans and billing</Link><Link to={`${base}/settings`}>Settings</Link>
+                  {user?.role === "admin" && <Link to="/app/admin/coupons">Admin · Coupons & offers</Link>}
+                  {user?.role === "admin" && <Link to="/app/admin/pricing">Admin · Region pricing</Link>}
+                  <button type="button" data-testid="account-logout" onClick={signOut}>Log out</button></div>
+              </div>}
             </div>
           </div>
         </header>
 
-        <main id="workspace-content" tabIndex={-1} hidden={agentMode} className={`${agentMode ? "hidden" : "flex-1"} ${isBlogEditor ? "min-h-0 overflow-hidden" : "min-h-0 overflow-y-auto overscroll-contain"}`}>
-          <Outlet key={dataVersion} context={{ ws, setWs, refresh, loadNotes }} />
+        <main id="workspace-content" tabIndex={-1} hidden={agentMode} className={`sh-main ${agentMode ? "hidden" : ""} ${isBlogEditor ? "sh-main-fixed" : ""}`}>
+          <Outlet key={dataVersion} context={{ ws, setWs, refresh, loadNotes, shell: { analytics, plan, zone, reloadCounts: loadCounts } }} />
         </main>
-        {agentVisited && <div hidden={!agentMode} className={agentMode ? "flex-1 min-h-0 overflow-y-auto" : "hidden"}><AgentWorkspace key={ws.id} ws={ws} active={agentMode} /></div>}
-        {!isBlogEditor && !agentMode && <ManagerChatWidget ws={ws} />}
+        {agentVisited && <div hidden={!agentMode} className={agentMode ? "sh-main" : "hidden"}><AgentWorkspace key={ws.id} ws={ws} active={agentMode} /></div>}
+        {!isBlogEditor && !agentMode && !isHome && <ManagerChatWidget ws={ws} />}
+
+        <nav aria-label="Main" className="sm sh-tabs">
+          {items.filter((item) => ["manager", "leads", "followups"].includes(item.key)).map((item) => navLink(item, { "data-testid": `tab-${item.key}` }))}
+          <button type="button" aria-expanded={panel === "more"} aria-current={!["manager", "leads", "followups"].includes(active) ? "page" : undefined} onClick={() => setPanel(panel === "more" ? "" : "more")}>{ICONS.more}<span>More</span></button>
+        </nav>
       </div>
+
+      {panel === "more" && <div className="sm sh-veil sh-veil-sheet" onMouseDown={(event) => { if (event.target === event.currentTarget) setPanel(""); }}>
+        <div className="sh-sheet" role="dialog" aria-modal="true" aria-label="More">
+          <nav aria-label="More pages" className="sh-nav">{items.filter((item) => !["manager", "leads", "followups"].includes(item.key)).map((item) => navLink(item, { "data-testid": `more-${item.key}` }))}
+            <Link to={`${base}/settings`} aria-current={active === "settings" ? "page" : undefined}>{ICONS.settings}<span>Settings</span></Link></nav>
+          <p className="sh-panel-label">MORE PAGES</p>
+          <div className="sh-links">{MORE_PAGES.map(([to, label]) => <Link key={to} to={`${base}/${to}`}>{label}</Link>)}</div>
+          <div className="sh-links sh-links-end"><button type="button" onClick={() => { setPanel(""); setAgentVisited(true); setAgentMode(true); }}>AI mode</button>
+            <Link to={`/app/plans?ws=${wsId}`}>Plans and billing</Link><button type="button" onClick={signOut}>Log out</button></div>
+        </div>
+      </div>}
+      {panel === "new" && <NewWorkspace modelId={ws.model_id} onClose={() => setPanel("")} onCreated={workspaceCreated} />}
+      {isOwner && <LimitPrompt data={plan} onBuy={buy} />}
     </div>
   );
 }
-
-

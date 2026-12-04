@@ -6,7 +6,6 @@ import { useAuth } from "../context/AuthContext";
 import api, { formatError } from "../lib/api";
 import { formatMoneyMinor } from "../lib/currency";
 import { Logo } from "../components/Logo";
-import { ThemeToggle } from "../components/ThemeToggle";
 import { ModelPicker } from "../components/ModelPicker";
 import { AgentWorkspace } from "../components/AgentWorkspace";
 import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
@@ -68,7 +67,7 @@ export default function SalesPortal({ workspace, workspaces }) {
                 <div className="p-2"><button onClick={signOut} className="flex items-center gap-2 w-full h-9 px-2 rounded-md text-sm text-muted-foreground hover:text-destructive hover:bg-accent"><LogOut className="w-4 h-4" /> Log out</button></div>
               </PopoverContent>
             </Popover>
-            <ThemeToggle />
+            
           </div>
         </div>
         <div role="note" aria-label="Shared workspace details" className="border-t border-border bg-primary/5 px-3 sm:px-5 py-2 text-xs text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1">

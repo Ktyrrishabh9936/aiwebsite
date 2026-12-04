@@ -5,7 +5,6 @@ import { toast } from "sonner";
 import api, { formatError } from "../lib/api";
 import { Logo } from "../components/Logo";
 import { ModelPicker } from "../components/ModelPicker";
-import { ThemeToggle } from "../components/ThemeToggle";
 import { useAuth } from "../context/AuthContext";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
@@ -72,7 +71,7 @@ export default function Dashboard() {
               <h2 className="font-display font-bold truncate">Arevei</h2>
               <p className="text-xs text-muted-foreground truncate">Create your first dashboard workspace</p>
             </div>
-            <ThemeToggle />
+            
           </div>
         </header>
 

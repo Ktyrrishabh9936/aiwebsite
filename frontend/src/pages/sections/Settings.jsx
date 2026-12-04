@@ -22,7 +22,7 @@ const SETTINGS_TABS = [
   { key: "billing", label: "Billing & usage", icon: CreditCard },
   { key: "developer", label: "Developer", icon: Code2 },
 ];
-const HASH_TABS = { "daily-ai": "ai", voice: "ai", connectors: "connections", sms: "connections" };
+const HASH_TABS = { "daily-ai": "ai", voice: "ai", connectors: "connections", sms: "connections", billing: "billing" };
 
 export default function Settings() {
   const { user } = useAuth();
@@ -294,6 +294,10 @@ export default function Settings() {
       <PushNotificationSettings wsId={ws.id} />
       </>}
       {tab === "billing" && <>
+      {(ws.access_role === "owner" || user?.role === "admin") && <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-6">
+        <div><h2 className="font-display text-xl font-bold">Plan</h2><p className="mt-1 text-sm text-muted-foreground">See your plan, free trial calls, limits, add-ons and invoices.</p></div>
+        <Link to={`/app/plans?ws=${ws.id}`} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">View plans</Link>
+      </section>}
       {(ws.access_role === "owner" || user?.role === "admin") && <BillingDashboard wsId={ws.id} />}
       <AIUsageDashboard wsId={ws.id} />
       </>}

@@ -1,4 +1,5 @@
 """Model-selected application capabilities; no prescribed conversation sequences."""
+import re
 from datetime import datetime, timezone
 from bson import ObjectId
 from fastapi import HTTPException
@@ -47,8 +48,29 @@ CORE_TOOLS = [
     tool("get_qualification_status", "Checking qualification progress", "AI Agents", "Read the latest initial qualification session and outcome.",
          {"lead_id": ID}, ["lead_id"], agent="Qualification agent", page="crm"),
 ]
-TOOLS = CORE_TOOLS + PAGE_TOOLS
+SHORT_TEXT = {"type": "string", "maxLength": 160}
+PROPOSE = tool(
+    "propose_changes", "Preparing changes for your confirmation", "AI Manager",
+    "Show the owner the exact changes you are about to make, as a card with Confirm and Cancel, and wait. Nothing is saved by this tool. "
+    "One group per kind of change. List every affected record in items (name, detail = why, change = from → to); for more than 25 records "
+    "give the first 25 and the true count. After calling it, stop: reply with one sentence asking the owner to confirm.",
+    {"groups": {"type": "array", "minItems": 1, "maxItems": 6, "items": {"type": "object", "additionalProperties": False, "required": ["title", "count"], "properties": {
+        "title": {"type": "string", "minLength": 1, "maxLength": 120, "description": "What will happen, e.g. Move 4 leads to Lost"},
+        "count": {"type": "integer", "minimum": 1, "maximum": 5000, "description": "How many records this group changes"},
+        "note": {"type": "string", "maxLength": 400, "description": "One line of explanation, when a list of records is not needed"},
+        "items": {"type": "array", "maxItems": 25, "items": {"type": "object", "additionalProperties": False, "required": ["name"],
+                  "properties": {"name": SHORT_TEXT, "detail": SHORT_TEXT, "change": SHORT_TEXT}}}}}}},
+    ["groups"])
+TOOLS = CORE_TOOLS + [PROPOSE] + PAGE_TOOLS
 REGISTRY = {item["name"]: item for item in TOOLS}
+
+
+# Changes the owner must confirm first, whatever the model decides (see ManagerTools.begin).
+CONFIRM_FIRST = {"archive_lead", "convert_to_customer", "record_payment", "set_payment_plan", "start_initial_qualification"}
+CLOSING_STAGES = {"lost", "won"}
+DECLINED = re.compile(r"^\W*(cancel|no\b|nope|don.?t|do not|stop|never ?mind|nahi|nahin|mat\b|rehne do)", re.I)
+ASK_FIRST = {"saved": False, "needs_confirmation": True,
+             "next": "Nothing was changed. Call propose_changes with the full list of these changes, then stop and wait for the owner to confirm."}
 
 
 def compact_lead(lead):
@@ -65,13 +87,30 @@ class ManagerTools(PageTools):
         self.known_items, self.known_offerings, self.known_properties, self.known_units = set(), set(), set(), set()
         self.known_tasks, self.known_profiles, self.known_forms, self.known_blogs = set(), set(), set(), set()
         self.field_keys = None
+        # Confirmation gate: off for direct use; the owner's chat switches it on with begin().
+        self.gate, self.confirmed, self.proposed, self.changed_leads = False, False, False, set()
+
+    def begin(self, saved, message):
+        """Start one owner request. Changes that matter run only if the previous reply was a proposal
+        and this message does not decline it."""
+        self.gate = True
+        self.confirmed = bool((saved or {}).get("pending_proposal")) and not DECLINED.match(message or "")
+        self.proposed, self.changed_leads = False, set()
+
+    def needs_confirmation(self, name, args):
+        if not self.gate or self.confirmed or not self.registry[name]["writes"]:
+            return False
+        if name in CONFIRM_FIRST or (name == "update_lead" and str(args.get("status") or "").lower() in CLOSING_STAGES):
+            return True
+        # One request may change one lead without asking; a second lead makes it a bulk change.
+        return bool(args.get("lead_id")) and bool(self.changed_leads - {args["lead_id"]})
 
     KNOWN = ("known_leads", "known_reminders", "known_people", "known_inactive_people", "known_customers", "known_payments", "known_archived",
              "known_items", "known_offerings", "known_properties", "known_units", "known_tasks", "known_profiles", "known_forms", "known_blogs")
 
     def remembered(self):
         """Records read in this conversation; later turns may act on them without re-reading. Writes still validate scope."""
-        return {key: sorted(getattr(self, key))[-500:] for key in self.KNOWN}
+        return {**{key: sorted(getattr(self, key))[-500:] for key in self.KNOWN}, "pending_proposal": self.proposed}
 
     def remember(self, saved):
         for key in self.KNOWN:
@@ -106,11 +145,20 @@ class ManagerTools(PageTools):
         if name in {"create_lead", "update_lead"} and "field_values" in args:
             if self.field_keys is None: raise ValueError("Read CRM configuration before writing lead fields")
             if set(args["field_values"]) - self.field_keys: raise ValueError("Use only configured active lead fields")
+        if self.needs_confirmation(name, args):
+            return dict(ASK_FIRST)
+        if name == "propose_changes":
+            self.proposed = True
+        elif self.registry[name]["writes"] and args.get("lead_id"):
+            self.changed_leads.add(args["lead_id"])
         return await self.dispatch(name, args)
 
     async def dispatch(self, name, args):
         from crm import doc_out, ensure_crm_settings
         from crm_workspace import ReminderInput, ReminderStatus
+        if name == "propose_changes":
+            return {"shown_to_owner": True, "saved": False,
+                    "next": "Stop now. Ask the owner in one sentence to confirm. Make these changes only after they confirm in their next message."}
         if name == "get_sales_briefing":
             from sales_leadership import snapshot
             return await snapshot(self.db, self.workspace)

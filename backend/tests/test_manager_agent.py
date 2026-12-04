@@ -190,3 +190,72 @@ def test_real_run_persists_followup_and_replaying_request_does_not_duplicate(mon
             thread = await db.manager_conversations.find_one({"conversation_id": "conversation-test"})
             assert thread["active_run"] is None
     asyncio.run(isolated(scenario))
+
+
+def test_proposed_changes_reach_the_owner_as_a_confirmation_card_and_save_nothing():
+    groups = [{"title": "Move 2 leads to Lost", "count": 2, "items": [{"name": "Karan Shah", "detail": "No reply 21 days", "change": "Qualified → Lost"}, {"name": "Nora Lee"}]}]
+    tools, events, saves, model = run([call("propose_changes", {"groups": groups}), {"role": "assistant", "content": "Shall I go ahead?"}])
+    proposal = next(event for event in events if event["type"] == "proposal")
+    assert proposal["groups"] == groups
+    finished = next(event for event in events if event["type"] == "tool_finished")
+    assert finished["writes"] is False and finished["summary"] == "Waiting for your confirmation"
+    assert saves[-1][-1]["content"] == "Shall I go ahead?"
+
+    async def check():
+        real = ManagerTools(SimpleNamespace(), {"_id": WS, "user_id": "owner"}, None)
+        real.authorize = AsyncMock()
+        result = await real.execute("propose_changes", {"groups": groups})
+        assert result["saved"] is False and "only after they confirm" in result["next"]
+        with pytest.raises(Exception):
+            await real.execute("propose_changes", {"groups": [{"title": "No count"}]})
+    asyncio.run(check())
+    assert "call\npropose_changes" in agent.SYSTEM or "propose_changes" in agent.SYSTEM
+
+
+def test_changes_that_matter_are_refused_by_the_app_until_the_owner_confirms():
+    from manager_tools import ASK_FIRST
+    lead_a, lead_b = str(ObjectId()), str(ObjectId())
+
+    def tools_for(saved, message):
+        tools = ManagerTools(SimpleNamespace(), {"_id": WS, "user_id": "owner"}, None)
+        tools.authorize, tools.lead = AsyncMock(), AsyncMock()
+        tools.dispatch = AsyncMock(return_value={"id": lead_a})
+        tools.known_leads.update({lead_a, lead_b})
+        tools.field_keys = set()
+        tools.begin(saved, message)
+        return tools
+
+    async def check():
+        tools = tools_for({}, "Move Karan to lost and note it")
+        assert await tools.execute("update_lead", {"lead_id": lead_a, "status": "lost"}) == ASK_FIRST
+        assert await tools.execute("archive_lead", {"lead_id": lead_a}) == ASK_FIRST
+        assert await tools.execute("add_lead_note", {"lead_id": lead_a, "body": "Called"}) == {"id": lead_a}
+        assert await tools.execute("update_lead", {"lead_id": lead_a, "status": "contacted"}) == {"id": lead_a}
+        # A second lead in the same request is a bulk change.
+        assert await tools.execute("add_lead_note", {"lead_id": lead_b, "body": "Called"}) == ASK_FIRST
+        assert tools.dispatch.await_count == 2 and tools.remembered()["pending_proposal"] is False
+        await tools.execute("propose_changes", {"groups": [{"title": "Move 2 leads to Lost", "count": 2}]})
+        saved = tools.remembered()
+        assert saved["pending_proposal"] is True
+
+        confirmed = tools_for(saved, "Confirm all.")
+        assert await confirmed.execute("update_lead", {"lead_id": lead_a, "status": "lost"}) == {"id": lead_a}
+        assert await confirmed.execute("update_lead", {"lead_id": lead_b, "status": "lost"}) == {"id": lead_a}
+        assert confirmed.remembered()["pending_proposal"] is False
+        for refusal in ("Cancel. Don’t change anything.", "no, leave them", "nahi"):
+            assert await tools_for(saved, refusal).execute("update_lead", {"lead_id": lead_a, "status": "lost"}) == ASK_FIRST
+        # Direct use (no begin) keeps working as before.
+        plain = ManagerTools(SimpleNamespace(), {"_id": WS, "user_id": "owner"}, None)
+        assert plain.needs_confirmation("archive_lead", {"lead_id": lead_a}) is False
+    asyncio.run(check())
+
+    blocked_tools = SimpleNamespace(execute=AsyncMock(return_value=dict(ASK_FIRST)))
+    events = []
+    async def emit(event): events.append(deepcopy(event))
+    async def save(messages): pass
+    model = AsyncMock(side_effect=[call("archive_lead", {"lead_id": lead_a}), call("archive_lead", {"lead_id": lead_a}, "call-two"), {"role": "assistant", "content": "Shall I archive Karan?"}])
+    asyncio.run(agent.run_loop({"_id": WS, "model_id": "test", "name": "Studio"}, body(), [], blocked_tools, emit, save, model=model))
+    finished = [event for event in events if event["type"] == "tool_finished"]
+    assert [event["status"] for event in finished] == ["needs_confirmation", "needs_confirmation"]
+    assert finished[0]["writes"] is False and finished[0]["link"] == "" and "waiting for your confirmation" in finished[0]["summary"]
+    assert blocked_tools.execute.await_count == 2  # a refused change is never served from the cache

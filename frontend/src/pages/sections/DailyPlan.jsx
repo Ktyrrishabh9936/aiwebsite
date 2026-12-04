@@ -1,51 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { AlertTriangle, Bot, CalendarClock, CalendarDays, Check, CheckCircle2, Clock, Loader2, Mail, MessageSquareReply, Pencil, PhoneCall, Play, Plus, Search, Settings, ShieldCheck, Sparkles, UserRound, X } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
 import { inputToUtc, zonedInput } from "../../lib/timezone";
 import DailyAiSettings from "../../components/DailyAiSettings";
+import "../../styles/salesmars.css";
+import "./DailyPlan.css";
 
-const KIND = {
-  call: { label: "AI call", icon: PhoneCall },
-  email: { label: "Email", icon: Mail },
-  task: { label: "For you", icon: UserRound },
-  lead_request: { label: "Lead request", icon: MessageSquareReply },
-};
+const KIND = { call: "AI call", email: "Email", task: "Reminder for me", lead_request: "Lead request" };
 const STATUS = {
-  scheduled: ["Planned", "bg-blue-500/10 text-blue-600 dark:text-blue-400"],
-  running: ["Working", "bg-blue-500/10 text-blue-600 dark:text-blue-400"],
-  in_progress: ["On the call", "bg-blue-500/10 text-blue-600 dark:text-blue-400"],
-  done: ["Done", "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"],
-  failed: ["Failed", "bg-red-500/10 text-red-600 dark:text-red-400"],
-  skipped: ["Skipped", "bg-muted text-muted-foreground"],
-  cancelled: ["Removed", "bg-muted text-muted-foreground"],
-  superseded: ["Replaced", "bg-muted text-muted-foreground"],
-  awaiting_approval: ["Waiting for approval", "bg-amber-500/10 text-amber-600 dark:text-amber-400"],
-  awaiting_admin: ["Needs your answer", "bg-amber-500/10 text-amber-600 dark:text-amber-400"],
-  suggested: ["Suggested", "bg-violet-500/10 text-violet-600 dark:text-violet-400"],
+  running: ["Working", "info"], in_progress: ["On the call", "info"], done: ["Done", "ok"], failed: ["Failed", "error"],
+  skipped: ["Skipped", "muted"], cancelled: ["Removed", "muted"], scheduled: ["Approved", "ok"], suggested: ["Suggested", "muted"],
 };
 const EDITABLE = ["awaiting_approval", "scheduled"];
-const small = "inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold hover:bg-accent disabled:opacity-60";
-const primary = "inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-2.5 text-xs font-semibold text-primary-foreground disabled:opacity-60";
-const control = "mt-1 h-10 w-full rounded-lg border bg-card px-3 text-sm font-normal";
-
-function Pill({ status }) {
-  const [label, tone] = STATUS[status] || [status, "bg-muted text-muted-foreground"];
-  return <span className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${tone}`}>{label}</span>;
-}
-
-function Card({ title, icon: Icon, count, children, id, aside }) {
-  return (
-    <section id={id} className="rounded-2xl border bg-card p-5 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 font-display text-lg font-bold"><Icon className="h-5 w-5 text-primary" />{title}{count != null && <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">{count}</span>}</h2>
-        {aside}
-      </div>
-      <div className="mt-4">{children}</div>
-    </section>
-  );
-}
+const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+const dayKey = (value, zone) => new Date(value).toLocaleDateString("en-CA", { timeZone: zone });
 
 /** Which agents may do this kind of action for this planned item. */
 function agentsFor(agents, item, kind) {
@@ -62,6 +32,7 @@ export default function DailyPlan() {
   const [drafts, setDrafts] = useState({});
   const [editing, setEditing] = useState(null);
   const [adding, setAdding] = useState(false);
+  const [left, setLeft] = useState(() => new Set()); // actions unticked before approving
 
   const load = useCallback(() => api.get(`/workspaces/${wsId}/ai-ops/today`)
     .then(({ data: next }) => { setData(next); setError(""); })
@@ -73,11 +44,17 @@ export default function DailyPlan() {
   useEffect(() => {
     // Email links point at one meeting or request: bring it into view once loaded.
     const target = params.get("meeting") || params.get("request");
-    if (data && target) document.getElementById(`item-${target}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (data && target) document.getElementById(`item-${target}`)?.scrollIntoView?.({ behavior: "smooth", block: "center" });
   }, [data, params]);
 
   const zone = data?.settings?.timezone || "UTC";
-  const at = useCallback((value, options) => (value ? new Date(value).toLocaleString(undefined, { timeZone: zone, ...options }) : ""), [zone]);
+  const clock = useCallback((value) => (value ? new Date(value).toLocaleTimeString("en-GB", { timeZone: zone, hour: "numeric", minute: "2-digit" }).replace(/^0/, "") : ""), [zone]);
+  const when = useCallback((value) => {
+    if (!value) return "";
+    const today = dayKey(new Date(), zone);
+    const day = dayKey(value, zone) === today ? "Today" : new Date(value).toLocaleDateString("en-GB", { timeZone: zone, weekday: "short", day: "numeric", month: "short" });
+    return `${day} ${clock(value)}`;
+  }, [zone, clock]);
   const act = async (key, request, success) => {
     setBusy(key);
     try { const result = await request(); if (success) toast.success(typeof success === "function" ? success(result) : success); await load(); return result; }
@@ -90,193 +67,146 @@ export default function DailyPlan() {
   const groups = useMemo(() => {
     const actions = (data?.actions || []).filter((a) => a.status !== "superseded");
     const plan = actions.filter((a) => ["call", "email"].includes(a.kind));
-    const byAgent = new Map();
-    plan.forEach((item) => { const name = item.agent_name || "AI Manager"; byAgent.set(name, [...(byAgent.get(name) || []), item]); });
+    const suggestions = actions.filter((a) => a.status === "suggested");
+    const rows = [...plan, ...suggestions.filter((a) => !plan.includes(a))]
+      .sort((a, b) => String(a.scheduled_for || "9999").localeCompare(String(b.scheduled_for || "9999")));
     return {
       requests: actions.filter((a) => a.status === "awaiting_admin"),
-      suggestions: actions.filter((a) => a.status === "suggested"),
-      plan, byAgent: [...byAgent.entries()],
-      waiting: plan.filter((a) => a.status === "awaiting_approval"),
+      rows, waiting: plan.filter((a) => a.status === "awaiting_approval"),
       meetings: (data?.meetings || []).filter((m) => m.status !== "cancelled"),
     };
   }, [data]);
 
-  if (error && !data) return <div className="p-6 sm:p-10"><p role="alert" className="text-sm text-destructive">{error}</p></div>;
-  if (!data) return <div className="grid min-h-[40vh] place-items-center text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /></div>;
+  if (error && !data) return <div className="sm dp"><p role="alert" className="sm-alert">{error}</p></div>;
+  if (!data) return <div className="sm dp dp-loading"><Loader2 size={20} className="sm-spin" /></div>;
   const { settings, run } = data;
   const agents = data.agents || [];
-  const leadLink = (id) => `/app/w/${wsId}/crm?lead=${id}`;
+  const base = `/app/w/${wsId}`;
+  const leadLink = (id) => `${base}/crm?lead=${id}`;
   const preparing = run && ["strategy", "ready"].includes(run.status);
   const approval = run?.approval?.status;
   const pending = approval === "pending" && groups.waiting.length > 0;
-  const openMeetings = groups.meetings.filter((m) => !["confirmed", "link_sent"].includes(m.status));
-  const settledMeetings = groups.meetings.filter((m) => ["confirmed", "link_sent"].includes(m.status));
+  const today = new Date().toLocaleDateString("en-GB", { timeZone: zone, weekday: "long", day: "numeric", month: "long" }).replace(/^(\w+) /, "$1, ");
+  const runNow = <button type="button" className="dp-btn" data-size="lg" disabled={busy === "run" || preparing} onClick={() => act("run", () => api.post(`/workspaces/${wsId}/ai-ops/run`), "Reading your CRM. The plan appears here in a minute or two.")}>
+    {(busy === "run" || preparing) && <Loader2 size={16} className="sm-spin" />}{preparing ? "Preparing plan…" : "Run now"}</button>;
+  const header = <header className="dp-head">
+    <div><h1>Today’s plan</h1><p>{today} · prepared by your AI Manager</p></div>
+    <div className="dp-head-actions"><Link className="dp-btn" data-size="lg" to={base}>← AI Manager</Link>{settings.enabled && runNow}</div>
+  </header>;
 
   if (!settings.enabled) {
-    return (
-      <div className="mx-auto max-w-3xl space-y-6 p-6 sm:p-10">
-        <div><h1 className="font-display text-3xl font-black tracking-tight">Daily AI Plan</h1>
-          <p className="mt-1 text-muted-foreground">Choose a time. Every day your AI reads the CRM, decides which leads need attention, gives each to the right agent and emails you the plan to approve.</p></div>
-        <section className="rounded-2xl border bg-card p-5 sm:p-6"><DailyAiSettings wsId={wsId} submitLabel="Switch on the daily AI run" onSaved={load} /></section>
-      </div>
-    );
+    return <div className="sm dp">{header}
+      <section className="dp-card dp-setup"><h2>Switch on your daily plan</h2><p>Choose a time. Every day your AI Manager reads the CRM, decides which leads need attention, gives each to the right agent and emails you the plan to approve.</p>
+        <div className="dp-legacy"><DailyAiSettings wsId={wsId} submitLabel="Switch on the daily AI run" onSaved={load} /></div></section>
+    </div>;
   }
 
-  return (
-    <div className="mx-auto max-w-5xl space-y-6 p-6 sm:p-10">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="font-display text-3xl font-black tracking-tight">Daily AI Plan</h1>
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-            <Clock className="h-4 w-4" />Runs every day at {settings.run_time} ({zone.replaceAll("_", " ")})
-            {settings.next_run_at && <span>· next {at(settings.next_run_at, { weekday: "short", hour: "numeric", minute: "2-digit" })}</span>}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link to={`/app/w/${wsId}/ai`} className="inline-flex h-10 items-center gap-2 rounded-xl border px-4 text-sm font-medium hover:bg-accent"><Bot className="h-4 w-4" />Agents</Link>
-          <Link to={`/app/w/${wsId}/ai?tab=daily`} className="inline-flex h-10 items-center gap-2 rounded-xl border px-4 text-sm font-medium hover:bg-accent"><Settings className="h-4 w-4" />Settings</Link>
-          <button type="button" disabled={busy === "run" || preparing} onClick={() => act("run", () => api.post(`/workspaces/${wsId}/ai-ops/run`), "Reading your CRM. The plan appears here in a minute or two.")}
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60">
-            {busy === "run" || preparing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}{preparing ? "Preparing plan…" : "Run now"}
-          </button>
-        </div>
+  const included = groups.waiting.filter((item) => !left.has(item.id));
+  const count = (kind) => included.filter((item) => item.kind === kind).length;
+  const reminders = groups.rows.filter((item) => item.status === "suggested").length;
+  const breakdown = [count("call") && plural(count("call"), "AI call"), count("email") && plural(count("email"), "email"), reminders && plural(reminders, "reminder")].filter(Boolean).join(", ");
+  const approve = () => act("approve-plan", () => api.post(`/workspaces/${wsId}/ai-ops/plan/approve`, { skip: [...left].filter((id) => groups.waiting.some((item) => item.id === id)) }),
+    (r) => `Plan approved. ${plural(r.data.approved, "action")} will run at the planned times.`).then((result) => { if (result) setLeft(new Set()); });
+  const toggle = (id) => setLeft((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const addButton = !preparing && run && <button type="button" className="dp-btn" aria-expanded={adding} onClick={() => setAdding((open) => !open)}>Add to the plan</button>;
+  const planner = agents.find((agent) => /strateg|planner|manager/i.test(agent.role || ""))?.name || "Your AI Manager";
+
+  return <div className="sm dp">
+    {header}
+
+    {!run && <section className="dp-banner"><div><p className="dp-banner-title">No plan yet</p><p className="dp-banner-text">Your first plan arrives at {settings.run_time} ({zone.replaceAll("_", " ")}). Choose “Run now” to see one straight away.</p></div></section>}
+    {run && pending && <section className="dp-banner" role="status">
+      <div><p className="dp-banner-title">Today’s plan is waiting for your approval</p>
+        <p className="dp-banner-text">{plural(included.length + reminders, "action")}{breakdown ? ` · ${breakdown}` : ""}. Untick anything you want left out. Nothing runs until you approve.</p></div>
+      <div className="dp-banner-actions">{addButton}<button type="button" className="dp-btn" data-kind="primary" data-size="lg" disabled={busy === "approve-plan" || included.length === 0} onClick={approve}>{busy === "approve-plan" && <Loader2 size={16} className="sm-spin" />}Approve plan</button></div>
+    </section>}
+    {run && !pending && <section className="dp-banner" data-tone={run.status === "failed" ? "error" : undefined} role="status">
+      <div><p className="dp-banner-title">{preparing ? "Your AI Manager is preparing today’s plan" : run.status === "failed" ? "Today’s run failed" : approval === "approved" ? "Today’s plan is approved" : "Today’s plan"}</p>
+        <p className="dp-banner-text">{preparing ? "Reading your CRM and writing today’s strategy. Actions appear here in a minute or two."
+          : run.status === "failed" ? "Choose “Run now” to try again."
+          : approval === "approved" ? `Approved${run.approval.by ? ` by ${run.approval.by}` : ""} at ${clock(run.approval.at)}. Your agents are working through it.`
+          : groups.rows.length ? "Your agents are working through it." : "No calls or emails are planned for today."}</p></div>
+      <div className="dp-banner-actions">{addButton}</div>
+    </section>}
+    {adding && <AddLead wsId={wsId} agents={agents} act={act} onDone={() => setAdding(false)} />}
+
+    <div className="dp-split">
+      <div className="dp-col">
+        {groups.requests.map((item) => <section key={item.id} id={`item-${item.id}`} className="dp-card dp-request">
+          <p className="dp-eyebrow">NEEDS YOU · LEAD REQUEST</p>
+          <p className="dp-request-title"><Link to={leadLink(item.lead_id)}>{item.lead_name}</Link> asked: {(item.payload?.requests || []).length === 1 ? `“${item.payload.requests[0]}”` : ""}</p>
+          {(item.payload?.requests || []).length > 1 && <ul className="dp-request-list">{item.payload.requests.map((text) => <li key={text}>“{text}”</li>)}</ul>}
+          <p className="dp-request-help">Write your answer. It is emailed to the lead.</p>
+          <label><span className="dp-hidden">Your answer to {item.lead_name}</span>
+            <textarea rows={2} className="dp-input" value={drafts[item.id]?.message || ""} onChange={(e) => draft(item.id, { message: e.target.value })} placeholder="Write your answer here…" /></label>
+          <div className="dp-row-actions">
+            <button type="button" className="dp-btn" data-kind="primary" disabled={busy === `reply-${item.id}` || (drafts[item.id]?.message || "").trim().length < 2} onClick={() => action(item.id, "reply", { message: drafts[item.id].message })}>{busy === `reply-${item.id}` && <Loader2 size={14} className="sm-spin" />}Send answer</button>
+            <button type="button" className="dp-btn" onClick={() => action(item.id, "done", { note: "Handled outside the app." })}>I handled it myself</button>
+          </div>
+        </section>)}
+
+        <section aria-label="Today’s actions" className="dp-card dp-actions">
+          <div className="dp-actions-head"><h2>For you and your team</h2><span>Each action can also go to another agent, or be marked done or dismissed</span></div>
+          {groups.rows.length === 0 ? <p className="dp-empty">{preparing ? "Actions appear here once the strategy is written." : run ? "No calls, emails or reminders in this plan." : "Nothing is planned yet."}</p> : <ol>
+            {groups.rows.map((item) => {
+              const open = EDITABLE.includes(item.status);
+              const suggestion = item.status === "suggested";
+              const [label, tone] = STATUS[item.status] || [];
+              const kind = suggestion ? "task" : item.kind;
+              return <li key={item.id} data-off={item.status === "cancelled" || left.has(item.id) || undefined}>
+                <div className="dp-item">
+                  {pending && item.status === "awaiting_approval"
+                    ? <input type="checkbox" checked={!left.has(item.id)} onChange={() => toggle(item.id)} aria-label={`Include ${item.lead_name} in the plan`} />
+                    : <span className="dp-tick" data-tone={tone} aria-hidden="true">{item.status === "done" || item.status === "scheduled" ? "✓" : ""}</span>}
+                  <span className="dp-time">{clock(item.scheduled_for) || "—"}</span>
+                  <span className="dp-what">
+                    <span className="dp-line"><span className="dp-pill" data-kind={kind}>{suggestion ? KIND.task : item.purpose_label || KIND[item.kind]}</span>
+                      <Link to={leadLink(item.lead_id)}>{item.lead_name}</Link><span className="dp-agent">· {suggestion ? "You" : item.agent_name || "AI Manager"}</span>
+                      {label && !(pending && item.status === "awaiting_approval") && item.status !== "suggested" && <span className="dp-pill" data-tone={tone}>{label}</span>}</span>
+                    <span className="dp-why">{item.result ? item.result : `Why: ${item.reason || "Planned by your AI Manager."}`}</span>
+                    {item.kind === "email" && open && editing !== item.id && item.payload?.subject && <span className="dp-why">Email: {item.payload.subject}</span>}
+                  </span>
+                  <span className="dp-item-actions">
+                    {open && item.status === "awaiting_approval" && !pending && <button type="button" className="dp-mini" data-kind="primary" disabled={busy === `approve-${item.id}`} onClick={() => action(item.id, "approve")}>Approve</button>}
+                    {suggestion && <button type="button" className="dp-mini" disabled={busy === `done-${item.id}`} onClick={() => action(item.id, "done", { note: "" })}>Done</button>}
+                    {suggestion && <button type="button" className="dp-mini" onClick={() => action(item.id, "cancel")}>Dismiss</button>}
+                    {(open || (suggestion && (item.allowed || []).some((value) => value !== "task"))) && <button type="button" className="dp-mini" aria-expanded={editing === item.id} aria-label={`Edit action for ${item.lead_name}`} onClick={() => setEditing(editing === item.id ? null : item.id)}>Edit</button>}
+                  </span>
+                </div>
+                {editing === item.id && <ActionEditor key={item.updated_at} item={item} agents={agents} wsId={wsId} zone={zone} act={act} onClose={() => setEditing(null)}
+                  onRemove={open ? () => action(item.id, "cancel").then(() => setEditing(null)) : null} />}
+              </li>;
+            })}
+          </ol>}
+        </section>
       </div>
 
-      {!run && <section className="rounded-2xl border border-dashed bg-card p-8 text-center"><CalendarClock className="mx-auto h-8 w-8 text-primary" /><p className="mt-3 font-semibold">No plan yet</p><p className="mt-1 text-sm text-muted-foreground">Your first plan arrives at the next run time. Choose “Run now” to see one straight away.</p></section>}
-
-      {run && (
-        <section className="rounded-2xl border bg-gradient-to-br from-primary/10 via-card to-card p-5 sm:p-6">
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">Strategy · {run.day}{run.trigger === "manual" ? " · run by you" : ""}</p>
-          {run.strategy ? (
-            <>
-              <h2 className="mt-2 font-display text-2xl font-bold tracking-tight">{run.strategy.headline}</h2>
-              <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">{run.strategy.summary}</p>
-              {run.strategy.focus?.length > 0 && <ul className="mt-4 grid gap-2 sm:grid-cols-2">{run.strategy.focus.map((item) => <li key={item} className="flex items-start gap-2 rounded-xl border bg-background/70 p-3 text-sm"><Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />{item}</li>)}</ul>}
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                {run.strategy.pipeline_strategy && <div><p className="text-xs font-semibold uppercase text-muted-foreground">Sales pipeline</p><p className="mt-1 text-sm leading-6">{run.strategy.pipeline_strategy}</p></div>}
-                {run.strategy.customer_strategy && <div><p className="text-xs font-semibold uppercase text-muted-foreground">Customers</p><p className="mt-1 text-sm leading-6">{run.strategy.customer_strategy}</p></div>}
-              </div>
-              {run.strategy.risks?.length > 0 && <ul className="mt-4 space-y-1">{run.strategy.risks.map((risk) => <li key={risk} className="flex items-start gap-2 text-sm text-amber-700 dark:text-amber-400"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{risk}</li>)}</ul>}
-            </>
-          ) : <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Reading your CRM and writing today's strategy…</p>}
-          <div className="mt-5 flex flex-wrap gap-2">
-            {Object.entries(run.stats?.stage_counts || {}).map(([stage, count]) => <span key={stage} className="rounded-full border bg-background px-3 py-1 text-xs font-medium">{stage} <span className="font-bold">{count}</span></span>)}
-          </div>
-          <p className="mt-3 text-xs text-muted-foreground">
-            {run.stats?.resting > 0 && `${run.stats.resting} leads are left alone today (no current requirement, or already followed up enough). `}
-            {run.strategy_source === "rules" && "The AI model was unavailable, so this plan was built from CRM rules. "}
-            {run.deferred > 0 && `${run.deferred} more leads were left for tomorrow because of today's limits or calling hours. `}
-            {run.report?.sent ? `Emailed to ${run.report.to}.` : run.status === "completed" && run.report?.error ? `The email could not be sent: ${run.report.error}` : ""}
-            {run.status === "failed" && " This run failed. Choose “Run now” to try again."}
-          </p>
+      <div className="dp-col">
+        <section className="dp-card">
+          <div className="dp-card-head"><h2>Meetings</h2>{data.connectors?.calendar?.connected ? null : <Link to={`${base}/ai?tab=connections`}>Connect a calendar</Link>}</div>
+          {groups.meetings.length === 0 ? <p className="dp-muted">When a lead asks for a meeting on a call, it is arranged and shown here.</p>
+            : <ul className="dp-meetings">{groups.meetings.map((meeting) => <MeetingRow key={meeting.id} meeting={meeting} wsId={wsId} zone={zone} when={when} act={act} busy={busy} leadLink={leadLink} />)}</ul>}
         </section>
-      )}
-
-      {pending && (
-        <section role="status" className="sticky top-2 z-10 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-500/50 bg-card p-4 shadow-lg sm:p-5">
-          <div className="flex items-start gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400"><ShieldCheck className="h-5 w-5" /></span>
-            <div><p className="font-semibold">Today's plan is waiting for your approval</p>
-              <p className="text-sm text-muted-foreground">{groups.waiting.length} action{groups.waiting.length === 1 ? "" : "s"} across {groups.byAgent.length} agent{groups.byAgent.length === 1 ? "" : "s"}. Change or remove anything below, then approve once. Nothing runs before that.</p></div>
-          </div>
-          <button type="button" disabled={busy === "approve-plan"} onClick={() => act("approve-plan", () => api.post(`/workspaces/${wsId}/ai-ops/plan/approve`, { skip: [] }), (r) => `Plan approved. ${r.data.approved} action${r.data.approved === 1 ? "" : "s"} will run at the planned times.`)}
-            className="inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60">
-            {busy === "approve-plan" ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}Approve the plan
-          </button>
+        <section className="dp-card">
+          <div className="dp-card-head"><h2>How today’s plan was made</h2></div>
+          {!run ? <p className="dp-muted">Every day at {settings.run_time} your AI Manager reads the CRM — yesterday’s calls, replies and follow-ups — writes the day’s strategy and emails you the plan to approve.</p> : <>
+            <p className="dp-muted">{planner} read your CRM at {clock(run.created_at)}{run.trigger === "manual" ? " (run by you)" : ""} — yesterday’s calls, replies and follow-ups — and {run.strategy ? "wrote today’s strategy." : "is writing today’s strategy."}{" "}
+              {run.report?.sent ? `The plan was also emailed to ${run.report.to}; you can approve it from the email.` : run.status === "completed" && run.report?.error ? `The email could not be sent: ${run.report.error}` : ""}
+              {run.strategy_source === "rules" && " The AI model was unavailable, so this plan was built from your CRM rules."}</p>
+            {run.strategy && <div className="dp-strategy"><p className="dp-strategy-title">{run.strategy.headline}</p><p className="dp-muted">{run.strategy.summary}</p>
+              {run.strategy.focus?.length > 0 && <ul>{run.strategy.focus.map((text) => <li key={text}>{text}</li>)}</ul>}
+              {run.strategy.risks?.length > 0 && <ul data-tone="warn">{run.strategy.risks.map((text) => <li key={text}>{text}</li>)}</ul>}</div>}
+            {(run.stats?.resting > 0 || run.deferred > 0) && <p className="dp-muted dp-small">{run.stats?.resting > 0 && `${plural(run.stats.resting, "lead")} left alone today. `}{run.deferred > 0 && `${plural(run.deferred, "lead")} moved to tomorrow because of today’s limits or calling hours.`}</p>}
+          </>}
+          <p className="dp-small"><Link to={`${base}/ai?tab=daily`}>Change the run time</Link> · <Link to={`${base}/ai`}>Agents</Link></p>
         </section>
-      )}
-
-      {(groups.requests.length > 0 || openMeetings.length > 0) && (
-        <Card title="Needs you" icon={AlertTriangle} count={groups.requests.length + openMeetings.length}>
-          <ul className="space-y-3">
-            {groups.requests.map((item) => (
-              <li key={item.id} id={`item-${item.id}`} className="rounded-xl border bg-background p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2"><Link to={leadLink(item.lead_id)} className="font-semibold hover:underline">{item.lead_name}</Link><Pill status={item.status} /></div>
-                <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{(item.payload?.requests || []).map((text) => <li key={text}>{text}</li>)}</ul>
-                <textarea rows={3} value={drafts[item.id]?.message || ""} onChange={(e) => draft(item.id, { message: e.target.value })} placeholder="Write your answer. It is emailed to the lead." aria-label={`Reply to ${item.lead_name}`} className="mt-3 w-full rounded-lg border bg-card px-3 py-2 text-sm" />
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <button type="button" disabled={busy === `reply-${item.id}` || (drafts[item.id]?.message || "").trim().length < 2} onClick={() => action(item.id, "reply", { message: drafts[item.id].message })} className={primary}>{busy === `reply-${item.id}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}Email the lead</button>
-                  <button type="button" onClick={() => action(item.id, "done", { note: "Handled outside the app." })} className={small}>I handled it myself</button>
-                </div>
-              </li>
-            ))}
-            {openMeetings.map((meeting) => <MeetingRow key={meeting.id} meeting={meeting} wsId={wsId} zone={zone} at={at} act={act} busy={busy} leadLink={leadLink} />)}
-          </ul>
-        </Card>
-      )}
-
-      {run && (
-        <Card title="Today's plan" icon={Sparkles} count={groups.plan.filter((a) => a.status !== "cancelled").length}
-          aside={!preparing && <button type="button" onClick={() => setAdding((open) => !open)} className={small}><Plus className="h-3.5 w-3.5" />Add a lead</button>}>
-          {approval === "approved" && <p className="mb-4 flex items-center gap-2 rounded-lg bg-emerald-500/10 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="h-4 w-4 shrink-0" />Approved{run.approval.by ? ` by ${run.approval.by}` : ""} · {at(run.approval.at, { hour: "numeric", minute: "2-digit" })}. The agents are working through it.</p>}
-          {adding && <AddLead wsId={wsId} agents={agents} act={act} onDone={() => setAdding(false)} />}
-          {groups.plan.length === 0 ? <p className="text-sm text-muted-foreground">{preparing ? "Actions appear here once the strategy is written." : "No calls or emails in this plan."}</p> : (
-            <div className="space-y-5">
-              {groups.byAgent.map(([name, items]) => (
-                <div key={name}>
-                  <h3 className="flex items-center gap-2 text-sm font-bold"><span className="grid h-7 w-7 place-items-center rounded-lg bg-primary/10 text-primary"><Bot className="h-4 w-4" /></span>{name}<span className="text-xs font-normal text-muted-foreground">{items.filter((a) => a.status !== "cancelled").length} action{items.filter((a) => a.status !== "cancelled").length === 1 ? "" : "s"}</span></h3>
-                  <ul className="mt-2 divide-y rounded-xl border bg-background">
-                    {items.map((item) => {
-                      const Icon = KIND[item.kind]?.icon || Sparkles;
-                      const open = EDITABLE.includes(item.status);
-                      return (
-                        <li key={item.id} className={`p-3 sm:p-4 ${item.status === "cancelled" ? "opacity-60" : ""}`}>
-                          <div className="flex flex-wrap items-start gap-x-4 gap-y-1">
-                            <span className="w-16 shrink-0 pt-0.5 text-xs font-semibold tabular-nums text-muted-foreground">{at(item.scheduled_for, { hour: "numeric", minute: "2-digit" })}</span>
-                            <span className="min-w-0 flex-1">
-                              <span className="flex flex-wrap items-center gap-2 text-sm font-semibold"><Icon className="h-4 w-4 text-primary" />{item.purpose_label || KIND[item.kind]?.label} · <Link to={leadLink(item.lead_id)} className="hover:underline">{item.lead_name}</Link><span className="text-xs font-normal text-muted-foreground">{item.stage_label}</span></span>
-                              <span className="mt-0.5 block text-sm text-muted-foreground">{item.result || item.reason}</span>
-                              {item.kind === "email" && open && editing !== item.id && <span className="mt-1 block truncate text-xs text-muted-foreground">Email: {item.payload?.subject}</span>}
-                            </span>
-                            <span className="flex items-center gap-1.5">
-                              <Pill status={item.status} />
-                              {open && item.status === "awaiting_approval" && !pending && <button type="button" disabled={busy === `approve-${item.id}`} onClick={() => action(item.id, "approve")} className={primary}><Check className="h-3.5 w-3.5" />Approve</button>}
-                              {open && <button type="button" onClick={() => setEditing(editing === item.id ? null : item.id)} aria-label={`Change action for ${item.lead_name}`} aria-expanded={editing === item.id} className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"><Pencil className="h-4 w-4" /></button>}
-                              {open && <button type="button" onClick={() => action(item.id, "cancel")} aria-label={`Remove action for ${item.lead_name}`} className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-destructive"><X className="h-4 w-4" /></button>}
-                            </span>
-                          </div>
-                          {open && editing === item.id && <ActionEditor key={item.updated_at} item={item} agents={agents} wsId={wsId} zone={zone} act={act} onClose={() => setEditing(null)} />}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
-      )}
-
-      {groups.suggestions.length > 0 && (
-        <Card title="For you and your team" icon={UserRound} count={groups.suggestions.length}>
-          <ul className="divide-y">
-            {groups.suggestions.map((item) => (
-              <li key={item.id} className="py-3">
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="min-w-0 flex-1"><Link to={leadLink(item.lead_id)} className="text-sm font-semibold hover:underline">{item.lead_name}</Link><span className="ml-2 text-xs text-muted-foreground">{item.stage_label}</span><span className="mt-0.5 block text-sm text-muted-foreground">{item.reason}</span></span>
-                  {(item.allowed || []).some((kind) => kind !== "task") && <button type="button" onClick={() => setEditing(editing === item.id ? null : item.id)} className={small}><Bot className="h-3.5 w-3.5" />Give to an agent</button>}
-                  <button type="button" disabled={busy === `done-${item.id}`} onClick={() => action(item.id, "done", { note: "" })} className={small}><CheckCircle2 className="h-3.5 w-3.5" />Done</button>
-                  <button type="button" onClick={() => action(item.id, "cancel")} className={small}>Dismiss</button>
-                </div>
-                {editing === item.id && <ActionEditor key={item.updated_at} item={item} agents={agents} wsId={wsId} zone={zone} act={act} onClose={() => setEditing(null)} />}
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      <Card title="Meetings" icon={CalendarDays} count={settledMeetings.length}>
-        {!data.connectors?.calendar?.connected && <p className="mb-3 rounded-lg border border-dashed p-3 text-sm text-muted-foreground">No calendar connected, so your availability is not checked. <Link to={`/app/w/${wsId}/ai?tab=connections`} className="font-semibold text-primary hover:underline">Connect a calendar</Link></p>}
-        {settledMeetings.length === 0
-          ? <p className="text-sm text-muted-foreground">When a lead asks for a meeting on a call, it is arranged and shown here.</p>
-          : <ul className="space-y-3">{settledMeetings.map((meeting) => <MeetingRow key={meeting.id} meeting={meeting} wsId={wsId} zone={zone} at={at} act={act} busy={busy} leadLink={leadLink} />)}</ul>}
-      </Card>
+      </div>
     </div>
-  );
+  </div>;
 }
 
 /** Change how, by whom and when a planned action is done, and what its email says. */
-function ActionEditor({ item, agents, wsId, zone, act, onClose }) {
+function ActionEditor({ item, agents, wsId, zone, act, onClose, onRemove }) {
   const kinds = (item.allowed?.length ? item.allowed : [item.kind]).filter((kind) => kind === "task" || agentsFor(agents, item, kind).length > 0 || kind === item.kind);
   const [kind, setKind] = useState(item.kind);
   const [agentId, setAgentId] = useState(item.agent_id || "");
@@ -301,37 +231,27 @@ function ActionEditor({ item, agents, wsId, zone, act, onClose }) {
     if (await act(`edit-${item.id}`, () => api.patch(`/workspaces/${wsId}/ai-ops/actions/${item.id}`, changes), "Plan updated")) onClose();
   };
 
-  return (
-    <div className="mt-3 animate-fade-up space-y-3 rounded-xl border bg-card p-3 sm:p-4">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <label className="text-xs font-semibold">Action
-          <select value={kind} onChange={(e) => setKind(e.target.value)} className={control} aria-label="Action type">
-            {kinds.map((value) => <option key={value} value={value}>{value === "task" ? "Leave it to me (no AI action)" : KIND[value].label}</option>)}
-          </select>
-        </label>
-        {kind !== "task" && (
-          <label className="text-xs font-semibold">Agent
-            <select value={choices.some((agent) => agent.id === agentId) ? agentId : choices[0]?.id || ""} onChange={(e) => setAgentId(e.target.value)} className={control} aria-label="Agent">
-              {choices.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
-            </select>
-          </label>
-        )}
-        {kind !== "task" && (
-          <label className="text-xs font-semibold">Time ({zone.replaceAll("_", " ")})
-            <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className={control} aria-label="Planned time" />
-          </label>
-        )}
-      </div>
-      {kind === "email" && item.kind === "email" && (
-        <div className="space-y-2">
-          <input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={150} aria-label="Email subject" className="h-10 w-full rounded-lg border bg-background px-3 text-sm" />
-          <textarea rows={7} value={body} onChange={(e) => setBody(e.target.value)} maxLength={3000} aria-label="Email message" className="w-full rounded-lg border bg-background px-3 py-2 text-sm" />
-        </div>
-      )}
-      {kind === "email" && item.kind !== "email" && <p className="text-xs text-muted-foreground">A standard email is prepared. Open the action again to edit its wording.</p>}
-      <div className="flex gap-2"><button type="button" onClick={save} className={primary}><Check className="h-3.5 w-3.5" />Save changes</button><button type="button" onClick={onClose} className={small}>Cancel</button></div>
+  return <div className="dp-editor">
+    <div className="dp-fields">
+      <label className="dp-field">Action
+        <select className="dp-input" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Action type">
+          {kinds.map((value) => <option key={value} value={value}>{value === "task" ? "Leave it to me (no AI action)" : KIND[value]}</option>)}
+        </select></label>
+      {kind !== "task" && <label className="dp-field">Agent
+        <select className="dp-input" value={choices.some((agent) => agent.id === agentId) ? agentId : choices[0]?.id || ""} onChange={(e) => setAgentId(e.target.value)} aria-label="Agent">
+          {choices.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+        </select></label>}
+      {kind !== "task" && <label className="dp-field">Time ({zone.replaceAll("_", " ")})
+        <input className="dp-input" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Planned time" /></label>}
     </div>
-  );
+    {kind === "email" && item.kind === "email" && <>
+      <input className="dp-input" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={150} aria-label="Email subject" />
+      <textarea className="dp-input" rows={7} value={body} onChange={(e) => setBody(e.target.value)} maxLength={3000} aria-label="Email message" />
+    </>}
+    {kind === "email" && item.kind !== "email" && <p className="dp-muted dp-small">A standard email is prepared. Open the action again to edit its wording.</p>}
+    <div className="dp-row-actions"><button type="button" className="dp-btn" data-kind="primary" onClick={save}>Save changes</button><button type="button" className="dp-btn" onClick={onClose}>Cancel</button>
+      {onRemove && <button type="button" className="dp-btn" data-kind="ghost" onClick={onRemove}>Remove from the plan</button>}</div>
+  </div>;
 }
 
 /** Put a lead the AI did not pick into today's plan. */
@@ -356,45 +276,37 @@ function AddLead({ wsId, agents, act, onDone }) {
     if (saved) onDone();
   };
 
-  return (
-    <div className="mb-5 animate-fade-up space-y-3 rounded-xl border border-dashed bg-background p-4">
-      {!lead ? (
-        <>
-          <label className="relative block"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-            <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a lead by name, phone or email" aria-label="Find a lead" className="h-10 w-full rounded-lg border bg-card pl-9 pr-3 text-sm" /></label>
-          {results.length > 0 && <ul className="divide-y rounded-lg border bg-card">{results.map((item) => <li key={item.id}><button type="button" onClick={() => setLead(item)} className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-accent"><span className="font-medium">{name(item)}</span><span className="text-xs text-muted-foreground">{item.status_label || item.status}</span></button></li>)}</ul>}
-          {query.trim().length >= 2 && results.length === 0 && <p className="text-xs text-muted-foreground">No leads match.</p>}
-        </>
-      ) : (
-        <>
-          <p className="flex items-center justify-between gap-3 text-sm font-semibold">{name(lead)}<button type="button" onClick={() => setLead(null)} className="text-xs font-medium text-primary hover:underline">Choose another</button></p>
-          <div className="grid gap-3 sm:grid-cols-[180px_1fr]">
-            <label className="text-xs font-semibold">Action
-              <select value={kind} onChange={(e) => setKind(e.target.value)} className={control}>
-                <option value="call">AI call</option><option value="email">Email</option><option value="task">Reminder for me</option>
-              </select>
-            </label>
-            <label className="text-xs font-semibold">Why (optional)
-              <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="For example: met at the expo, wants a call back" className={control} />
-            </label>
-          </div>
-          {kind !== "task" && agents.every((agent) => !agent.enabled || !agent.actions.includes(kind)) && <p className="text-xs text-amber-600">No active agent can do this. Switch one on in AI Control first.</p>}
-          <div className="flex gap-2"><button type="button" onClick={add} className={primary}><Plus className="h-3.5 w-3.5" />Add to the plan</button><button type="button" onClick={onDone} className={small}>Cancel</button></div>
-        </>
-      )}
-    </div>
-  );
+  return <section className="dp-card dp-add" aria-label="Add to the plan">
+    {!lead ? <>
+      <label className="dp-field">Find a lead
+        <input className="dp-input" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name, phone or email" /></label>
+      {results.length > 0 && <ul className="dp-results">{results.map((item) => <li key={item.id}><button type="button" onClick={() => setLead(item)}><span>{name(item)}</span><span>{item.status_label || item.status}</span></button></li>)}</ul>}
+      {query.trim().length >= 2 && results.length === 0 && <p className="dp-muted dp-small">No leads match.</p>}
+      <div className="dp-row-actions"><button type="button" className="dp-btn" onClick={onDone}>Cancel</button></div>
+    </> : <>
+      <p className="dp-add-lead"><b>{name(lead)}</b><button type="button" className="sm-link" onClick={() => setLead(null)}>Choose another</button></p>
+      <div className="dp-fields" data-cols="2">
+        <label className="dp-field">Action
+          <select className="dp-input" value={kind} onChange={(e) => setKind(e.target.value)}><option value="call">AI call</option><option value="email">Email</option><option value="task">Reminder for me</option></select></label>
+        <label className="dp-field">Why (optional)
+          <input className="dp-input" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="For example: met at the expo, wants a call back" /></label>
+      </div>
+      {kind !== "task" && agents.every((agent) => !agent.enabled || !agent.actions.includes(kind)) && <p className="dp-small dp-warn">No active agent can do this. Switch one on in AI crew first.</p>}
+      <div className="dp-row-actions"><button type="button" className="dp-btn" data-kind="primary" onClick={add}>Add to the plan</button><button type="button" className="dp-btn" onClick={onDone}>Cancel</button></div>
+    </>}
+  </section>;
 }
 
-function MeetingRow({ meeting, wsId, zone, at, act, busy, leadLink }) {
+function MeetingRow({ meeting, wsId, zone, when, act, busy, leadLink }) {
+  const [open, setOpen] = useState(false);
   const [changing, setChanging] = useState(false);
-  const [when, setWhen] = useState(meeting.start ? zonedInput(meeting.start, zone) : "");
+  const [time, setTime] = useState(meeting.start ? zonedInput(meeting.start, zone) : "");
   const [note, setNote] = useState("");
   const [callLead, setCallLead] = useState(true);
   const confirmed = meeting.status === "confirmed";
   const save = async (useNewTime) => {
     let start;
-    try { start = useNewTime ? inputToUtc(when, zone) : undefined; } catch (err) { toast.error(err.message); return; }
+    try { start = useNewTime ? inputToUtc(time, zone) : undefined; } catch (err) { toast.error(err.message); return; }
     const result = await act(`meeting-${meeting.id}`, () => api.post(`/workspaces/${wsId}/ai-ops/meetings/${meeting.id}/confirm`, { start, note, call_lead: callLead }),
       (r) => (r.data.conflict ? "Saved, but this time overlaps something else in your calendar"
         : r.data.lead_call === "queued" ? `Saved. The lead ${r.data.lead_notified ? "has been emailed and " : ""}will be called to agree the new time.`
@@ -405,40 +317,35 @@ function MeetingRow({ meeting, wsId, zone, at, act, busy, leadLink }) {
   const replyText = meeting.lead_reply === "accepted" ? "The lead agreed to this time on a call."
     : meeting.lead_reply === "declined" ? "On a call the lead said they no longer want this meeting. Cancel it if you agree."
     : meeting.lead_reply === "other_time" ? `On a call the lead asked for a different time${meeting.lead_reply_text ? `: “${meeting.lead_reply_text}”` : "."}` : "";
-  return (
-    <li id={`item-${meeting.id}`} className="rounded-xl border bg-background p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-semibold"><Link to={leadLink(meeting.lead_id)} className="hover:underline">{meeting.lead_name}</Link>{meeting.topic && <span className="ml-2 text-xs font-normal text-muted-foreground">{meeting.topic}</span>}</p>
-        <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${confirmed ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" : "bg-amber-500/10 text-amber-600 dark:text-amber-400"}`}>{confirmed ? "Confirmed" : meeting.status === "link_sent" ? "Booking link sent" : meeting.status === "needs_time" ? "Needs a time" : "Proposed"}</span>
-      </div>
-      <p className="mt-1 text-sm">{meeting.start ? `${at(meeting.start, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} · ${meeting.duration_minutes} min` : meeting.status === "link_sent" ? "Waiting for the lead to pick a time" : "No time chosen yet"}</p>
-      {(contact || meeting.lead_stage) && <p className="mt-1 text-xs text-muted-foreground">{[contact, meeting.lead_stage].filter(Boolean).join(" · ")}</p>}
-      {meeting.call_summary && <p className="mt-1 text-xs text-muted-foreground">From the call: {meeting.call_summary}</p>}
-      {meeting.requested_text && <p className="mt-1 text-xs text-muted-foreground">The lead said: “{meeting.requested_text}”</p>}
-      {meeting.awaiting_lead_reply && <p className="mt-1 text-xs font-medium text-amber-600 dark:text-amber-400">The Follow-up Agent is calling the lead to agree this time. You will be emailed their answer.</p>}
-      {!meeting.awaiting_lead_reply && replyText && <p className="mt-1 text-xs font-medium">{replyText}</p>}
-      {meeting.call_note && <p className="mt-1 text-xs text-muted-foreground">{meeting.call_note}</p>}
-      {meeting.meeting_link && <p className="mt-1 text-xs"><a href={meeting.meeting_link} target="_blank" rel="noreferrer" className="font-semibold text-primary hover:underline">Join link: {meeting.meeting_link}</a></p>}
-      {meeting.slot_note && <p className="mt-1 text-xs text-muted-foreground">{meeting.slot_note}</p>}
-      {meeting.calendar_error && <p role="alert" className="mt-1 text-xs text-amber-600">{meeting.calendar_error}</p>}
-      {confirmed && <p className="mt-1 text-xs text-muted-foreground">{meeting.lead_notified ? "The lead has been emailed this time." : "The lead has not been emailed (no email address). Confirm by phone."}{meeting.calendar_link && <> · <a href={meeting.calendar_link} target="_blank" rel="noreferrer" className="font-semibold text-primary hover:underline">Open in calendar</a></>}</p>}
-      {changing && (
-        <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          <label className="text-xs font-semibold">New time ({zone.replaceAll("_", " ")})<input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className={control} /></label>
-          <label className="text-xs font-semibold">Note for the lead (optional)<input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} className={control} /></label>
-          <label className="flex items-start gap-2 text-xs sm:col-span-2"><input type="checkbox" checked={callLead} onChange={(e) => setCallLead(e.target.checked)} className="mt-0.5 h-4 w-4" />
-            <span>Also have the Follow-up Agent call the lead to agree the new time. If they ask for another time, you are emailed and decide.</span></label>
-        </div>
-      )}
-      <div className="mt-3 flex flex-wrap gap-2">
-        {changing
-          ? <><button type="button" disabled={!when || busy === `meeting-${meeting.id}`} onClick={() => save(true)} className={primary}>{busy === `meeting-${meeting.id}` && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{callLead ? "Save, email and call the lead" : "Save and email the lead"}</button><button type="button" onClick={() => setChanging(false)} className={small}>Back</button></>
-          : <>
-            {!confirmed && meeting.start && <button type="button" disabled={busy === `meeting-${meeting.id}`} onClick={() => save(false)} className={primary}><Check className="h-3.5 w-3.5" />Confirm this time</button>}
-            <button type="button" onClick={() => setChanging(true)} className={small}><CalendarClock className="h-3.5 w-3.5" />{meeting.start ? "Choose a different time" : meeting.status === "link_sent" ? "Set the time myself" : "Choose a time"}</button>
-            <button type="button" onClick={() => act(`cancel-${meeting.id}`, () => api.post(`/workspaces/${wsId}/ai-ops/meetings/${meeting.id}/cancel`, { notify_lead: true }), "Meeting cancelled")} className={small}><X className="h-3.5 w-3.5" />Cancel meeting</button>
-          </>}
-      </div>
-    </li>
-  );
+  const sub = [meeting.start ? when(meeting.start) : meeting.status === "link_sent" ? "Waiting for the lead to pick a time" : "No time chosen yet", meeting.topic].filter(Boolean).join(" · ");
+  return <li id={`item-${meeting.id}`}>
+    <div className="dp-meeting">
+      <span><b><Link to={leadLink(meeting.lead_id)}>{meeting.lead_name}</Link></b><span>{sub}</span></span>
+      {confirmed ? <span className="dp-pill" data-tone="ok">Confirmed</span>
+        : meeting.start ? <button type="button" className="dp-btn" data-kind="primary" disabled={busy === `meeting-${meeting.id}`} onClick={() => save(false)}>Confirm this time</button>
+        : <span className="dp-pill" data-tone="warn">{meeting.status === "link_sent" ? "Booking link sent" : "Needs a time"}</span>}
+    </div>
+    <button type="button" className="sm-link dp-small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide details" : "Details and changes"}</button>
+    {open && <div className="dp-meeting-more">
+      {meeting.start && <p>{meeting.duration_minutes} min{contact ? ` · ${contact}` : ""}{meeting.lead_stage ? ` · ${meeting.lead_stage}` : ""}</p>}
+      {meeting.call_summary && <p>From the call: {meeting.call_summary}</p>}
+      {meeting.requested_text && <p>The lead said: “{meeting.requested_text}”</p>}
+      {meeting.awaiting_lead_reply && <p className="dp-warn">The Follow-up Agent is calling the lead to agree this time. You will be emailed their answer.</p>}
+      {!meeting.awaiting_lead_reply && replyText && <p>{replyText}</p>}
+      {meeting.call_note && <p>{meeting.call_note}</p>}
+      {meeting.meeting_link && <p><a href={meeting.meeting_link} target="_blank" rel="noreferrer">Join link</a></p>}
+      {meeting.slot_note && <p>{meeting.slot_note}</p>}
+      {meeting.calendar_error && <p role="alert" className="dp-warn">{meeting.calendar_error}</p>}
+      {confirmed && <p>{meeting.lead_notified ? "The lead has been emailed this time." : "The lead has not been emailed (no email address). Confirm by phone."}{meeting.calendar_link && <> · <a href={meeting.calendar_link} target="_blank" rel="noreferrer">Open in calendar</a></>}</p>}
+      {changing && <div className="dp-fields" data-cols="1">
+        <label className="dp-field">New time ({zone.replaceAll("_", " ")})<input className="dp-input" type="datetime-local" value={time} onChange={(e) => setTime(e.target.value)} /></label>
+        <label className="dp-field">Note for the lead (optional)<input className="dp-input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></label>
+        <label className="dp-check"><input type="checkbox" checked={callLead} onChange={(e) => setCallLead(e.target.checked)} /><span>Also have the Follow-up Agent call the lead to agree the new time. If they ask for another time, you are emailed and decide.</span></label>
+      </div>}
+      <div className="dp-row-actions">{changing
+        ? <><button type="button" className="dp-btn" data-kind="primary" disabled={!time || busy === `meeting-${meeting.id}`} onClick={() => save(true)}>{callLead ? "Save, email and call the lead" : "Save and email the lead"}</button><button type="button" className="dp-btn" onClick={() => setChanging(false)}>Back</button></>
+        : <><button type="button" className="dp-btn" onClick={() => setChanging(true)}>{meeting.start ? "Choose a different time" : meeting.status === "link_sent" ? "Set the time myself" : "Choose a time"}</button>
+          <button type="button" className="dp-btn" data-kind="ghost" onClick={() => act(`cancel-${meeting.id}`, () => api.post(`/workspaces/${wsId}/ai-ops/meetings/${meeting.id}/cancel`, { notify_lead: true }), "Meeting cancelled")}>Cancel meeting</button></>}</div>
+    </div>}
+  </li>;
 }

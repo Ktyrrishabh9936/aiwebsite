@@ -56,6 +56,12 @@ export function AuthProvider({ children }) {
     persist(r.data);
     return r.data;
   };
+  const googleLogin = async (accessToken) => {
+    const r = await api.post("/auth/google", { access_token: accessToken });
+    persist(r.data);
+    return r.data;
+  };
+  const updateUser = (patch) => setUser((current) => (current ? { ...current, ...patch } : current));
   const updateOnboarding = (onboarding) => setUser((current) => (current ? { ...current, onboarding: { ...(current.onboarding || {}), ...onboarding } } : current));
   const logout = async () => {
     try { await removeDevicePush(); }
@@ -66,7 +72,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, ready, connectionError, retryAuth, login, register, logout, updateOnboarding }}>
+    <AuthContext.Provider value={{ user, ready, connectionError, retryAuth, login, googleLogin, register, logout, updateOnboarding, updateUser }}>
       {children}
     </AuthContext.Provider>
   );
