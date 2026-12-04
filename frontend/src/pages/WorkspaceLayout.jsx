@@ -47,15 +47,15 @@ export function mainNavigation(modules) {
     { key: "followups", label: "Follow-ups", to: "follow-ups" },
     { key: "crew", label: "AI crew", to: "agents" },
     catalogItem(modules),
-    { key: "reports", label: "Reports", to: "overview" },
+    { key: "reports", label: "Reports", to: "reports" },
   ];
 }
 
 // Pages that are not in the main navigation yet; they move into the new screens part by part.
-const MORE_PAGES = [["daily-plan", "Today’s plan"], ["ai", "AI control"], ["qualification", "Qualification"],
+const MORE_PAGES = [["daily-plan", "Today’s plan"], ["overview", "Charts and payments"], ["ai", "AI control"], ["qualification", "Qualification"],
   ["workflows", "Lead sources"], ["tasks", "Tasks"], ["blogs", "Blogs"], ["projects", "Code projects"]];
 // Screens that already bring their own page header in the new design.
-const OWN_HEADER = ["daily-plan", "leads", "follow-ups", "customers"];
+const OWN_HEADER = ["daily-plan", "leads", "follow-ups", "customers", "reports"];
 const TITLES = { crm: "Lead", settings: "Settings", manager: "AI Manager", setup: "AI setup", embed: "Blogs", ...Object.fromEntries(MORE_PAGES) };
 
 export function activeKey(section, search, modules) {
@@ -268,7 +268,7 @@ export default function WorkspaceLayout() {
   const initial = (user?.name || user?.email || "?").trim().charAt(0).toUpperCase();
 
   return (
-    <div className="app-shell sh" data-home={isHome || undefined} data-own-header={(!agentMode && OWN_HEADER.includes(currentSection)) || undefined} data-ai={agentMode || undefined}>
+    <div className="app-shell sh" data-home={isHome || undefined} data-own-header={(!agentMode && (OWN_HEADER.includes(currentSection) || /\/settings\/(usage|workspace)$/.test(location.pathname))) || undefined} data-ai={agentMode || undefined}>
       <a href="#workspace-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:bg-background focus:p-3 focus:rounded-lg">Skip to content</a>
       <aside aria-label="Sidebar" className="sm sh-side">
         <div className="sh-logo"><SalesMarsLogo to={base} /></div>

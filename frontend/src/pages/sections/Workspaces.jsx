@@ -1,0 +1,66 @@
+import { useEffect, useState } from "react";
+import { useNavigate, useOutletContext } from "react-router-dom";
+import { toast } from "sonner";
+import api, { formatError } from "../../lib/api";
+import SettingsNav from "../../components/SettingsNav";
+
+const MODULES = [["agency", "Agency", "Products and services linked to opportunities and stock"], ["real_estate", "Real Estate", "Property inventory linked to opportunities and sales"]];
+const CURRENCIES = ["INR", "USD", "GBP", "EUR", "AED", "AUD", "CAD", "SGD"];
+const host = (url) => String(url || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+
+export default function Workspaces() {
+  const { ws, setWs, refresh } = useOutletContext();
+  const navigate = useNavigate();
+  const [list, setList] = useState(null);
+  const [busy, setBusy] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [url, setUrl] = useState("");
+  useEffect(() => { api.get("/workspaces").then(({ data }) => setList(data || [])).catch(() => setList([])); }, []);
+
+  const save = async (key, body, message) => {
+    setBusy(key);
+    try { const { data } = await api.patch(`/workspaces/${ws.id}`, body); setWs(data); toast.success(message); }
+    catch (e) { toast.error(formatError(e.response?.data?.detail || e.message)); }
+    finally { setBusy(""); }
+  };
+  const retrain = async () => {
+    if (!window.confirm("Read the website again and rebuild the business brain? Your own edits to the brain may be replaced.")) return;
+    setBusy("brain");
+    try { await api.post(`/workspaces/${ws.id}/rebrain`); await refresh(); toast.success("Reading the website. The business brain updates in a few minutes."); }
+    catch (e) { toast.error(formatError(e.response?.data?.detail || e.message)); }
+    finally { setBusy(""); }
+  };
+  const create = async (event) => {
+    event.preventDefault();
+    setBusy("new");
+    try { const { data } = await api.post("/workspaces", { website_url: url, model_id: ws.model_id }); toast.success("Workspace created. Your AI Manager is reading the website."); navigate(`/app/w/${data.id}`); }
+    catch (e) { toast.error(formatError(e.response?.data?.detail || e.message)); setBusy(""); }
+  };
+  const shared = (item) => item.access_role && item.access_role !== "owner";
+
+  return <div className="sm st">
+    <SettingsNav ws={ws} current="workspace" title="Workspaces" subtitle="Each workspace is one campaign." actions={<button type="button" className="st-btn" data-kind="primary" onClick={() => setAdding(true)}>+ New workspace</button>} />
+    <div className="st-banner"><b>One workspace runs one campaign</b> with its own AI agent, questions and lead sources. To run a different campaign, add a workspace — or duplicate one to copy its setup. <span>Duplicate is coming soon.</span></div>
+    {adding && <form className="st-card st-form" onSubmit={create}><h2 style={{ margin: 0 }}>New workspace</h2>
+      <label className="sm-field">Website<input className="sm-input" autoFocus required value={url} onChange={(event) => setUrl(event.target.value)} placeholder="yourcompany.com" /></label>
+      <p className="st-muted">Paste a website URL; we train its business brain.</p>
+      <div className="st-actions"><button type="submit" className="st-btn" data-kind="primary" disabled={busy === "new" || !url.trim()}>{busy === "new" ? "Creating…" : "Create workspace"}</button><button type="button" className="st-btn" onClick={() => setAdding(false)}>Cancel</button></div></form>}
+    <div className="st-two">
+      <section className="st-card"><h2>Modules for this workspace</h2><ul className="st-rows">{MODULES.map(([key, name, text]) => { const on = Boolean(ws.modules?.[key]); return <li key={key}><span><b>{name}</b><span>{text}</span></span>
+        {on ? <span className="st-actions"><span className="st-on">On</span><button type="button" className="st-btn" disabled={busy === key} onClick={() => save(key, { modules: { ...ws.modules, [key]: false } }, `${name} turned off`)}>Turn off</button></span>
+          : <button type="button" className="st-btn" disabled={busy === key} onClick={() => save(key, { modules: { ...ws.modules, [key]: true } }, `${name} turned on`)}>Turn on</button>}</li>; })}</ul></section>
+      <section className="st-card st-form"><h2 style={{ margin: 0 }}>Workspace currency and brain</h2>
+        <label className="sm-field">Currency<select className="sm-input" value={ws.currency || "INR"} disabled={busy === "currency"} onChange={(event) => save("currency", { currency: event.target.value }, "Currency updated")}>
+          {[...new Set([ws.currency || "INR", ...CURRENCIES])].map((code) => <option key={code} value={code}>{code}</option>)}</select></label>
+        <p className="st-muted">{ws.website_url ? <>The business brain was trained from <b style={{ color: "var(--sm-warm-ivory)" }}>{host(ws.website_url)}</b>.</> : "This workspace has no website yet."}{ws.brain_status === "building" ? " It is being rebuilt now." : ""}</p>
+        <button type="button" className="st-btn" disabled={busy === "brain" || ws.brain_status === "building" || !ws.website_url} onClick={retrain}>Re-train from website</button></section>
+    </div>
+    <div className="st-grid">
+      {(list || []).map((item) => <article key={item.id} className="st-card st-ws"><div className="st-ws-head"><h2>{item.name}</h2>{item.id === ws.id ? <span className="st-tag">Current</span> : shared(item) ? <span className="st-tag">Shared</span> : null}</div>
+        <p>{shared(item) ? "Shared with you" : host(item.website_url) || "1 campaign"}</p>
+        <div className="st-actions"><button type="button" className="st-btn" disabled={item.id === ws.id} onClick={() => navigate(`/app/w/${item.id}`)}>Open</button>
+          {!shared(item) && <button type="button" className="st-btn" disabled title="Coming soon">Duplicate</button>}</div></article>)}
+      <button type="button" className="st-new" onClick={() => setAdding(true)}>+ New workspace<span>Paste a website URL; we train its business brain</span></button>
+    </div>
+  </div>;
+}

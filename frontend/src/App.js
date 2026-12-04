@@ -29,6 +29,9 @@ const WorkspaceLayout = lazy(() => import("./pages/WorkspaceLayout"));
 const Home = lazy(() => import("./pages/sections/Home"));
 const Leads = lazy(() => import("./pages/sections/Leads"));
 const LeadDetail = lazy(() => import("./pages/sections/LeadDetail"));
+const Reports = lazy(() => import("./pages/sections/Reports"));
+const SettingsUsage = lazy(() => import("./pages/sections/SettingsUsage"));
+const Workspaces = lazy(() => import("./pages/sections/Workspaces"));
 const FollowUps = lazy(() => import("./pages/sections/FollowUps"));
 const Overview = lazy(() => import("./pages/sections/Overview"));
 const Brain = lazy(() => import("./pages/sections/Brain"));
@@ -96,6 +99,9 @@ function App() {
                   <Route path="leads" element={<Leads />} />
                   <Route path="leads/:leadId" element={<LeadDetail />} />
                   <Route path="follow-ups" element={<FollowUps />} />
+                  <Route path="reports" element={<Reports />} />
+                  <Route path="settings/usage" element={<SettingsUsage />} />
+                  <Route path="settings/workspace" element={<Workspaces />} />
                   <Route path="sales-strategy" element={<Navigate to="../brain?tab=sales" replace />} />
                   <Route path="customers" element={<Customers />} />
                   <Route path="projects" element={<Projects />} />

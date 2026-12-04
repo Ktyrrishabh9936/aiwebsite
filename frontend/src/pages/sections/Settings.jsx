@@ -22,7 +22,7 @@ const SETTINGS_TABS = [
   { key: "billing", label: "Billing & usage", icon: CreditCard },
   { key: "developer", label: "Developer", icon: Code2 },
 ];
-const HASH_TABS = { "daily-ai": "ai", voice: "ai", connectors: "connections", sms: "connections", billing: "billing" };
+const HASH_TABS = { "daily-ai": "ai", voice: "ai", connectors: "connections", sms: "connections", billing: "billing", app: "app", developer: "developer" };
 
 export default function Settings() {
   const { user } = useAuth();

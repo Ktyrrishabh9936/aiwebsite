@@ -1,0 +1,14 @@
+/* Reports (Reports board). Tiles, tabs and cards come from Leads.css and FollowUps.css. */
+.rp .cu-stats .rp-delta { margin-top: 4px; font-size: 12px; font-weight: 400; color: var(--sm-text-secondary); }
+.rp .cu-stats .rp-delta[data-up] { color: var(--sm-success); }
+.rp-funnel { display: flex; flex-direction: column; gap: 12px; }
+.rp-funnel > div { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+.rp-funnel > div > span:first-child { width: 96px; color: var(--sm-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rp-bar { flex: 1; height: 14px; border-radius: var(--sm-radius-pill); background: var(--sm-surface-hover); overflow: hidden; }
+.rp-bar span { display: block; height: 14px; border-radius: var(--sm-radius-pill); background: var(--sm-mars-orange); }
+.rp-funnel > div > span:last-child { min-width: 36px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rp .rp-foot { margin-top: 16px; }
+.rp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rp-table th { padding: 8px 0; text-align: left; font-weight: 400; color: var(--sm-text-secondary); border-bottom: 1px solid var(--sm-surface-hover); }
+.rp-table td { padding: 8px 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; border-bottom: 1px solid var(--sm-surface-hover); }
+.rp-table tr:last-child :is(th, td) { border-bottom: 0; }

@@ -241,7 +241,7 @@ export default function Plans() {
       </section>
     </div>
 
-    <p className="pl-foot">Prices shown for your country. On paid plans, AI calls run on your own connected voice agent and are billed by your provider. AI and SMS use beyond your plan’s credits is billed by use. See {wsId ? <Link to={`/app/w/${wsId}/settings#billing`}>Settings › Usage</Link> : "Settings › Usage"}.</p>
+    <p className="pl-foot">Prices shown for your country. On paid plans, AI calls run on your own connected voice agent and are billed by your provider. AI and SMS use beyond your plan’s credits is billed by use. See {wsId ? <Link to={`/app/w/${wsId}/settings/usage`}>Settings › Usage</Link> : "Settings › Usage"}.</p>
   </div>
   <LimitPrompt data={data} onBuy={buy} />
   {paying && <BillingDialog item={paying} data={data} onClose={() => setPaying(null)} onPay={pay} />}</div>;
