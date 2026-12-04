@@ -28,6 +28,7 @@ const WorkspaceLayout = lazy(() => import("./pages/WorkspaceLayout"));
 
 const Home = lazy(() => import("./pages/sections/Home"));
 const Leads = lazy(() => import("./pages/sections/Leads"));
+const FollowUps = lazy(() => import("./pages/sections/FollowUps"));
 const Overview = lazy(() => import("./pages/sections/Overview"));
 const Brain = lazy(() => import("./pages/sections/Brain"));
 const Manager = lazy(() => import("./pages/sections/Manager"));
@@ -92,6 +93,7 @@ function App() {
                   <Route index element={<Home />} />
                   <Route path="overview" element={<Overview />} />
                   <Route path="leads" element={<Leads />} />
+                  <Route path="follow-ups" element={<FollowUps />} />
                   <Route path="sales-strategy" element={<Navigate to="../brain?tab=sales" replace />} />
                   <Route path="customers" element={<Customers />} />
                   <Route path="projects" element={<Projects />} />

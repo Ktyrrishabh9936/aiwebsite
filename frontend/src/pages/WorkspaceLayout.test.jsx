@@ -54,7 +54,7 @@ test("the shell shows the sidebar, counts, trial card and switches workspace", a
   const side = container.querySelector('[aria-label="Sidebar"]');
   expect([...side.querySelectorAll("nav a")].map((link) => link.textContent)).toEqual(["AI Manager", "Business brain", "Leads38", "Follow-ups5", "AI crew", "Projects", "Reports"]);
   expect(side.querySelector('[aria-current="page"]').textContent).toBe("AI Manager");
-  expect(side.querySelector('[data-testid="nav-followups"]').getAttribute("href")).toBe("/app/w/w1/crm?tab=reminders");
+  expect(side.querySelector('[data-testid="nav-followups"]').getAttribute("href")).toBe("/app/w/w1/follow-ups");
   expect(side.textContent).toContain("FREE TRIAL3 of 5 AI calls left");
   expect(side.querySelector(".sh-plan").getAttribute("href")).toBe("/app/plans?ws=w1");
   expect(container.querySelector("h1").textContent).toBe("AI Manager");
@@ -73,12 +73,11 @@ test("the shell shows the sidebar, counts, trial card and switches workspace", a
 });
 
 test("other pages keep the floating chat and team members get their own portal", async () => {
-  mockLocation = { pathname: "/app/w/w1/crm", search: "?tab=reminders" };
+  mockLocation = { pathname: "/app/w/w1/follow-ups", search: "" };
   serve();
   await act(async () => root.render(<WorkspaceLayout />));
   await flush();
   expect(container.querySelector('[aria-label="Sidebar"] [aria-current="page"]').textContent).toBe("Follow-ups5");
-  expect(container.querySelector(".sh-h1").textContent).toBe("Follow-ups");
   expect(container.querySelector('[data-testid="chat-widget"]')).not.toBeNull();
 
   act(() => root.unmount()); root = createRoot(container); api.get.mockClear();

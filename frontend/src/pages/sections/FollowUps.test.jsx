@@ -1,0 +1,63 @@
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import FollowUps from "./FollowUps";
+import api from "../../lib/api";
+
+const mockShell = { reloadCounts: jest.fn() };
+jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: { id: "w1" }, shell: mockShell }), useSearchParams: () => [new URLSearchParams(""), jest.fn()],
+  Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
+jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), post: jest.fn(), patch: jest.fn() } }));
+jest.mock("../../lib/timezone", () => ({ inputToUtc: (value) => `${value}:00Z` }));
+jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn(), message: jest.fn() } }));
+
+const at = (days, hour) => { const date = new Date(); date.setHours(hour, 0, 0, 0); date.setDate(date.getDate() + days); return date.toISOString(); };
+const reminder = (id, lead, title, when, extra = {}) => ({ id, lead_id: `lead-${id}`, lead_name: lead, title, scheduled_time: when, lead_available: true, ...extra });
+let root, container;
+const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
+const button = (text) => [...container.querySelectorAll("button")].find((node) => node.textContent.trim() === text);
+
+beforeEach(() => {
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
+  api.get.mockImplementation((url, options) => {
+    const params = options?.params || {};
+    if (url.endsWith("/ai-ops/today")) return Promise.resolve({ data: { actions: [
+      { id: "a1", kind: "call", status: "scheduled", lead_id: "lead-a1", lead_name: "Ananya Mehta", agent_name: "Ping", reason: "answer her question on timelines", scheduled_for: at(0, 16) },
+      { id: "a2", kind: "task", status: "suggested", lead_id: "x", lead_name: "Ignored", scheduled_for: at(0, 9) }] } });
+    if (params.status === "done") return Promise.resolve({ data: { items: [reminder("d1", "Tom Becker", "Send invoice", at(-1, 10), { outcome: "Sent" })], total: 1 } });
+    if (!params.start) return Promise.resolve({ data: { items: [reminder("o1", "Rahul Kapoor", "Chase the proposal", at(-4, 11))], total: 1 } });
+    return Promise.resolve({ data: { items: [reminder("r1", "Priya Sharma", "Send the proposal", at(0, 11)), reminder("r2", "Dev Rao", "Rebook meeting", at(2, 11))], total: 2 } });
+  });
+  api.patch.mockResolvedValue({ data: {} });
+});
+afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMocks(); });
+
+test("today mixes your follow-ups with the AI's, and the other tabs split them by time and owner", async () => {
+  await act(async () => root.render(<FollowUps />));
+  await flush();
+  expect([...container.querySelectorAll('[aria-label="When"] button')].map((tab) => tab.textContent)).toEqual(["Today 2", "Overdue 1", "This week 3", "Done"]);
+  const rows = () => [...container.querySelectorAll(".fu-list li")].map((row) => row.textContent);
+  expect(rows()).toEqual(["11:00Priya SharmaSend the proposalYouDone", "16:00Ananya MehtaAI call: answer her question on timelinesAI · Ping"]);
+  expect(container.querySelector(".fu-list a").getAttribute("href")).toBe("/app/w/w1/leads?lead=lead-r1");
+  expect(container.querySelector(".fu-side").textContent).toContain("Rahul Kapoor: Chase the proposal was due");
+
+  await act(async () => button("AI").click());
+  expect(rows()).toEqual(["16:00Ananya MehtaAI call: answer her question on timelinesAI · Ping"]);
+  await act(async () => button("Everyone").click());
+  await act(async () => button("Done").click());
+  expect(rows()[0]).toContain("Tom BeckerSend invoice — Sent");
+});
+
+test("marking a follow-up done records what happened", async () => {
+  await act(async () => root.render(<FollowUps />));
+  await flush();
+  await act(async () => container.querySelector(".fu-list li .ld-mini").click());
+  const dialog = container.querySelector('[role="dialog"]');
+  expect(dialog.textContent).toContain("Priya Sharma: Send the proposal");
+  const input = dialog.querySelector("input");
+  act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Sent it"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+  await act(async () => dialog.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  await flush();
+  expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/crm/reminders/r1", { status: "done", outcome: "Sent it" });
+  expect(mockShell.reloadCounts).toHaveBeenCalled();
+});

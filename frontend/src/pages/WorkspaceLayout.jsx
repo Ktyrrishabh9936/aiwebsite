@@ -44,7 +44,7 @@ export function mainNavigation(modules) {
     { key: "manager", label: "AI Manager", to: "" },
     { key: "brain", label: "Business brain", to: "brain" },
     { key: "leads", label: "Leads", to: "leads" },
-    { key: "followups", label: "Follow-ups", to: "crm?tab=reminders" },
+    { key: "followups", label: "Follow-ups", to: "follow-ups" },
     { key: "crew", label: "AI crew", to: "agents" },
     catalogItem(modules),
     { key: "reports", label: "Reports", to: "overview" },
@@ -52,10 +52,10 @@ export function mainNavigation(modules) {
 }
 
 // Pages that are not in the main navigation yet; they move into the new screens part by part.
-const MORE_PAGES = [["daily-plan", "Today’s plan"], ["customers", "Customers"], ["ai", "AI control"], ["qualification", "Qualification"],
+const MORE_PAGES = [["daily-plan", "Today’s plan"], ["ai", "AI control"], ["qualification", "Qualification"],
   ["workflows", "Lead sources"], ["tasks", "Tasks"], ["blogs", "Blogs"], ["projects", "Code projects"]];
 // Screens that already bring their own page header in the new design.
-const OWN_HEADER = ["daily-plan", "leads"];
+const OWN_HEADER = ["daily-plan", "leads", "follow-ups", "customers"];
 const TITLES = { crm: "Lead", settings: "Settings", manager: "AI Manager", setup: "AI setup", embed: "Blogs", ...Object.fromEntries(MORE_PAGES) };
 
 export function activeKey(section, search, modules) {
