@@ -41,7 +41,7 @@ export default function Customers() {
   };
   const repeat = async (event) => {
     event.preventDefault(); setBusy(true); setError("");
-    try { const { data: lead } = await api.post(`/workspaces/${ws.id}/crm/customers/${selected.id}/opportunities`, { request, kind }); nav(`/app/w/${ws.id}/crm?lead=${lead.id}`); }
+    try { const { data: lead } = await api.post(`/workspaces/${ws.id}/crm/customers/${selected.id}/opportunities`, { request, kind }); nav(`/app/w/${ws.id}/leads/${lead.id}`); }
     catch (err) { setError(typeof err.response?.data?.detail === "string" ? err.response.data.detail : "Could not create this opportunity."); }
     finally { setBusy(false); }
   };
@@ -81,7 +81,7 @@ export default function Customers() {
     {selected && <section className="cu-life" aria-label={`${selected.name} lifecycle`}>
       <div className="cu-life-head"><h2>{selected.name} · lifecycle</h2><button type="button" className="ld-mini" onClick={() => setSelected(null)}>Close</button></div>
       <p className="ld-muted">Collected LTV: <b>{full(selected.ltv)}</b>{Number(selected.outstanding) > 0 ? ` · ${full(selected.outstanding)} outstanding` : ""}</p>
-      <ul className="cu-deals">{(selected.deals || []).map((deal) => <li key={deal.id}><Link to={`/app/w/${ws.id}/crm?lead=${deal.id}`}>{deal.request}</Link>
+      <ul className="cu-deals">{(selected.deals || []).map((deal) => <li key={deal.id}><Link to={`/app/w/${ws.id}/leads/${deal.id}`}>{deal.request}</Link>
         {String(deal.kind).replace(/_/g, " ")} · {deal.status} · Collected {full(deal.paid)} · Due {full(deal.due)}{deal.archived ? " · archived" : ""}</li>)}</ul>
       {!selected.archived && <form onSubmit={repeat}><h3>New product or service request</h3>
         <label className="sm-field">Type<select aria-label="Opportunity type" className="sm-input" value={kind} onChange={(event) => setKind(event.target.value)}><option value="upsell">Upsell</option><option value="cross_sell">Cross-sell</option><option value="repeat_purchase">Repeat purchase</option></select></label>

@@ -38,7 +38,7 @@ test("today mixes your follow-ups with the AI's, and the other tabs split them b
   expect([...container.querySelectorAll('[aria-label="When"] button')].map((tab) => tab.textContent)).toEqual(["Today 2", "Overdue 1", "This week 3", "Done"]);
   const rows = () => [...container.querySelectorAll(".fu-list li")].map((row) => row.textContent);
   expect(rows()).toEqual(["11:00Priya SharmaSend the proposalYouDone", "16:00Ananya MehtaAI call: answer her question on timelinesAI · Ping"]);
-  expect(container.querySelector(".fu-list a").getAttribute("href")).toBe("/app/w/w1/leads?lead=lead-r1");
+  expect(container.querySelector(".fu-list a").getAttribute("href")).toBe("/app/w/w1/leads/lead-r1");
   expect(container.querySelector(".fu-side").textContent).toContain("Rahul Kapoor: Chase the proposal was due");
 
   await act(async () => button("AI").click());

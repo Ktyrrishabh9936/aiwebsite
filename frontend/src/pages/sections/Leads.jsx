@@ -193,7 +193,7 @@ function LeadPanel({ base, wsId, leadId, states, snapshot, onClose, onChanged, o
   if (!lead) return <section className="ld-panel ld-center"><Loader2 size={20} className="sm-spin" /></section>;
   const values = lead.field_values || {};
   const phone = String(values.phone || "").replace(/[^\d+]/g, "");
-  const full = `/app/w/${wsId}/crm?lead=${lead.id}`;
+  const full = `/app/w/${wsId}/leads/${lead.id}`;
   const setStage = async (status) => {
     try { const { data } = await api.patch(`${base}/leads/${lead.id}`, { status }); setLead(data.lead || data); onChanged(); toast.success("Stage updated"); }
     catch (e) { toast.error(formatError(e.response?.data?.detail || e.message)); }

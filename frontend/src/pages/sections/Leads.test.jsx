@@ -80,7 +80,7 @@ test("a selected lead opens beside the list with stage, contact actions and a fo
   await render();
   const panel = container.querySelector('[aria-label="Lead: Priya Sharma"]');
   expect(panel.textContent).toContain("Lumen Labs · +919820144518 · priya@lumenlabs.io");
-  expect(panel.querySelector('a[href="/app/w/w1/crm?lead=l1"]').textContent).toBe("Open full view");
+  expect(panel.querySelector('a[href="/app/w/w1/leads/l1"]').textContent).toBe("Open full view");
   expect([...panel.querySelectorAll(".ld-panel-actions a")].map((link) => link.getAttribute("href"))).toEqual(["tel:+919820144518", "https://wa.me/919820144518", "sms:+919820144518", "mailto:priya@lumenlabs.io"]);
   expect(panel.textContent).toContain("82 / 100 · qualified");
   expect(panel.textContent).toContain("Lead with the 6-week launch plan.");

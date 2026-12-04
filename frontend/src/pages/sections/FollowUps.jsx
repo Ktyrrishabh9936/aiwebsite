@@ -100,7 +100,7 @@ export default function FollowUps() {
     try { await api.patch(`${base}/reminders/${closing.id}`, { status: "done", outcome: outcome.trim() }); toast.success("Outcome recorded"); setClosing(null); setOutcome(""); setRevision((value) => value + 1); shell?.reloadCounts?.(); }
     catch (e) { toast.error(formatError(e.response?.data?.detail || e.message)); }
   };
-  const leadLink = (id) => `/app/w/${ws.id}/leads?lead=${id}`;
+  const leadLink = (id) => `/app/w/${ws.id}/leads/${id}`;
   const TABS = [["today", "Today", rows.today.length], ["overdue", "Overdue", mine?.overdue.total ?? rows.overdue.length], ["week", "This week", rows.week.length], ["done", "Done", null]];
 
   return <div className="sm ld fu">
