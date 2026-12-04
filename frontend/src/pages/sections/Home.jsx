@@ -153,7 +153,7 @@ export default function Home() {
           </ul>
         </section>
         <section className="hm-card">
-          <div className="hm-card-head"><h2>Pipeline</h2><Link to={`${base}/crm`}>View board</Link></div>
+          <div className="hm-card-head"><h2>Pipeline</h2><Link to={`${base}/leads?view=pipeline`}>View board</Link></div>
           <div className="hm-pipe">{stages.map((stage) => <div key={stage.key}><span>{stage.label}</span><span className="hm-bar"><span style={{ width: `${Math.round((stage.count / top) * 100)}%` }} /></span><span>{stage.count}</span></div>)}</div>
         </section>
         <section className="hm-card">

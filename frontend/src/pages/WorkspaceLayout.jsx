@@ -43,7 +43,7 @@ export function mainNavigation(modules) {
   return [
     { key: "manager", label: "AI Manager", to: "" },
     { key: "brain", label: "Business brain", to: "brain" },
-    { key: "leads", label: "Leads", to: "crm" },
+    { key: "leads", label: "Leads", to: "leads" },
     { key: "followups", label: "Follow-ups", to: "crm?tab=reminders" },
     { key: "crew", label: "AI crew", to: "agents" },
     catalogItem(modules),
@@ -55,11 +55,12 @@ export function mainNavigation(modules) {
 const MORE_PAGES = [["daily-plan", "Today’s plan"], ["customers", "Customers"], ["ai", "AI control"], ["qualification", "Qualification"],
   ["workflows", "Lead sources"], ["tasks", "Tasks"], ["blogs", "Blogs"], ["projects", "Code projects"]];
 // Screens that already bring their own page header in the new design.
-const OWN_HEADER = ["daily-plan"];
-const TITLES = { settings: "Settings", manager: "AI Manager", setup: "AI setup", embed: "Blogs", ...Object.fromEntries(MORE_PAGES) };
+const OWN_HEADER = ["daily-plan", "leads"];
+const TITLES = { crm: "Lead", settings: "Settings", manager: "AI Manager", setup: "AI setup", embed: "Blogs", ...Object.fromEntries(MORE_PAGES) };
 
 export function activeKey(section, search, modules) {
   if (section === "crm") return new URLSearchParams(search).get("tab") === "reminders" ? "followups" : "leads";
+  if (section === "customers") return "leads";
   return mainNavigation(modules).find((item) => item.to === section)?.key || (section === "settings" ? "settings" : "");
 }
 
@@ -200,7 +201,7 @@ export default function WorkspaceLayout() {
       timer = setTimeout(() => {
         refresh(); loadNotes(); loadCounts();
         // The home chat and CRM refresh in place; the blog editor must keep unsaved edits.
-        if (!["", "crm"].includes(sectionRef.current) && !/\/blogs\/[^/]+$/.test(window.location.pathname)) setDataVersion((value) => value + 1);
+        if (!["", "crm", "leads"].includes(sectionRef.current) && !/\/blogs\/[^/]+$/.test(window.location.pathname)) setDataVersion((value) => value + 1);
       }, 600);
     };
     window.addEventListener("arevei:manager-changed", changed);
