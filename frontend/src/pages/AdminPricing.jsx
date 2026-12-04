@@ -66,7 +66,8 @@ export default function AdminPricing() {
   return <AdminLayout current="Region pricing" title="Region pricing" subtitle="Plan prices by country. Edit a row to change what visitors there see."
     actions={<button type="button" className="al-btn" data-kind="primary" onClick={() => setEditing("new")}>+ Add region</button>}>
     <p className="ad-info">Visitors see prices for the country of their IP address. Checkout confirms the country from the <b>billing address</b>, so a VPN can’t unlock India pricing. Setup prices are internal and always shown as “Get a quote”.</p>
-    {data && !data.payments_enabled && <p className="ad-info" data-tone="warn">Online payment is not switched on yet (no Razorpay keys). Customers in every region can send an upgrade request, but cannot pay in the app.</p>}
+    {data && !data.payments_enabled && <p className="ad-info" data-tone="warn">Online payment is not switched on yet (the Dodo Payments keys and product ids are missing). Customers in every region can send an upgrade request, but cannot pay in the app.</p>}
+    <p className="ad-info">These are the prices the app shows. The amount actually charged, and the tax, come from the Growth and Growth Pro products in Dodo Payments, so keep the price for each country the same there (Products › Localized pricing).</p>
     {error && <p role="alert" className="sm-alert">{error}</p>}
     {!data && !error && <p className="ad-info"><Loader2 size={16} className="sm-spin" /> Loading regions…</p>}
     {data && <div className="ad-scroll"><table className="ad-table">

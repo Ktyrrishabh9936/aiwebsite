@@ -1,7 +1,10 @@
 """Plans: the 5-call trial, region pricing, coupons, checkout and the lead-limit grace period."""
 import asyncio
+import base64
 import hashlib
 import hmac
+import json
+import time
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -23,8 +26,8 @@ def environment(monkeypatch):
     monkeypatch.setenv("VOICE_CREDENTIAL_KEYS", Fernet.generate_key().decode())
     for key, value in PLATFORM.items():
         monkeypatch.setenv(key, value)
-    monkeypatch.delenv("RAZORPAY_KEY_ID", raising=False)
-    monkeypatch.delenv("RAZORPAY_KEY_SECRET", raising=False)
+    for name in ("DODO_PAYMENTS_API_KEY", "DODO_PAYMENTS_WEBHOOK_SECRET", "DODO_PAYMENTS_MODE", "DODO_PRODUCT_GROWTH", "DODO_PRODUCT_GROWTH_PRO", "DODO_ADDON_LEADS_100"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(plans, "send_email_background", lambda *args: None)
 
     async def current_user(request, db):
@@ -40,7 +43,7 @@ def app_for(db):
 
 
 async def client_for(db, headers=None):
-    await db.users.insert_one({**USER, "name": "Riya", "role": "admin"})
+    await db.users.insert_one({**USER, "name": "Riya", "role": "admin"})  # USER email: owner@example.com
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app_for(db)), base_url="https://app.example", headers=headers or {})
 
 
@@ -99,53 +102,6 @@ def test_checkout_without_a_payment_provider_asks_for_a_request_instead():
     asyncio.run(isolated(run))
 
 
-def test_coupon_rules_and_a_full_discount_activates_the_plan():
-    async def run(db):
-        async with await client_for(db) as client:
-            saved = await client.put("/api/plans/admin/coupons", json={"code": "realty-1y", "value": 100, "plans": ["growth_pro"], "months": 12, "max_uses": 1})
-            assert saved.status_code == 200 and saved.json()["code"] == "REALTY1Y"
-            assert (await client.post("/api/plans/coupon", json={"code": "NOPE"})).status_code == 404
-            assert (await client.post("/api/plans/coupon", json={"code": "REALTY1Y", "plan": "growth"})).status_code == 409
-            applied = await client.post("/api/plans/coupon", json={"code": "realty1y", "plan": "growth_pro"})
-            assert applied.json()["label"] == "100% off Growth Pro for 12 months"
-            paid = await client.post("/api/plans/checkout", json={"plan": "growth_pro", "country": "IN"})
-            assert paid.status_code == 200 and paid.json()["status"] == "active"
-            state = paid.json()["plan"]
-            assert state["current"]["plan"] == "growth_pro" and state["limits"] == {"leads": 900, "team": 7, "workspaces": None}
-            assert state["coupon"]["code"] == "REALTY1Y" and len(state["invoices"]) == 1 and state["invoices"][0]["total"] == 0
-            assert (await db.coupons.find_one({"code": "REALTY1Y"}))["used"] == 1
-            assert (await db.account_plans.find_one({"user_id": str(USER["_id"])}))["coupon"]["months_left"] == 11
-            # The code is now fully used, so nobody else can apply it.
-            assert (await client.post("/api/plans/coupon", json={"code": "REALTY1Y", "plan": "growth_pro"})).status_code == 409
-    asyncio.run(isolated(run))
-
-
-def test_verified_payment_activates_once_with_gst(monkeypatch):
-    monkeypatch.setenv("RAZORPAY_KEY_ID", "rzp_test_key")
-    monkeypatch.setenv("RAZORPAY_KEY_SECRET", "secret")
-
-    async def order(amount, currency, receipt, notes):
-        assert (amount, currency) == (5900, "INR")
-        return "order_1"
-    monkeypatch.setattr(plans, "razorpay_order", order)
-
-    async def run(db):
-        async with await client_for(db) as client:
-            started = (await client.post("/api/plans/checkout", json={"plan": "growth", "country": "IN"})).json()
-            assert started["status"] == "payment_required" and started["amount"] == 590000 and started["key_id"] == "rzp_test_key"
-            bad = await client.post("/api/plans/checkout/verify", json={"order_id": "order_1", "payment_id": "pay_1", "signature": "wrong"})
-            assert bad.status_code == 400
-            signature = hmac.new(b"secret", b"order_1|pay_1", hashlib.sha256).hexdigest()
-            body = {"order_id": "order_1", "payment_id": "pay_1", "signature": signature}
-            first = await client.post("/api/plans/checkout/verify", json=body)
-            again = await client.post("/api/plans/checkout/verify", json=body)
-            assert first.status_code == again.status_code == 200
-            state = again.json()["plan"]
-            assert state["current"]["plan"] == "growth" and len(state["invoices"]) == 1
-            assert (state["invoices"][0]["amount"], state["invoices"][0]["tax"], state["invoices"][0]["total"]) == (5000, 900, 5900)
-            # Add-ons are sold only for the plan the account is on.
-            assert (await client.post("/api/plans/checkout", json={"addon": "member_5", "country": "IN"})).status_code == 409
-    asyncio.run(isolated(run))
 
 
 def test_reaching_the_lead_limit_starts_a_fifteen_day_grace_period():
@@ -241,38 +197,6 @@ def test_india_pricing_needs_both_the_ip_and_the_billing_country():
     asyncio.run(isolated(run))
 
 
-def test_admin_adds_a_region_and_customers_there_pay_in_its_currency(monkeypatch):
-    monkeypatch.setenv("RAZORPAY_KEY_ID", "rzp_test_key")
-    monkeypatch.setenv("RAZORPAY_KEY_SECRET", "secret")
-    orders = []
-
-    async def order(amount, currency, receipt, notes):
-        orders.append((amount, currency))
-        return "order_eu"
-    monkeypatch.setattr(plans, "razorpay_order", order)
-
-    async def run(db):
-        try:
-            async with await client_for(db, {"cf-ipcountry": "DE"}) as client:
-                assert (await client.get("/api/plans")).json()["region"]["code"] == "ROW"
-                region = {"code": "eu", "name": "Eurozone", "currency": "eur", "symbol": "€", "growth": 155, "growth_pro": 459, "tax_rate": 19, "tax_name": "VAT", "countries": ["de", "fr"]}
-                saved = await client.put("/api/plans/admin/regions", json=region)
-                assert saved.status_code == 200 and any(row["code"] == "EU" and row["countries"] == ["DE", "FR"] for row in saved.json()["regions"])
-                clash = await client.put("/api/plans/admin/regions", json={**region, "code": "DACH", "countries": ["DE"]})
-                assert clash.status_code == 422  # codes are 2-3 letters
-                clash = await client.put("/api/plans/admin/regions", json={**region, "code": "DA", "countries": ["DE"]})
-                assert clash.status_code == 409 and "DE (EU)" in clash.json()["detail"]
-                state = (await client.get("/api/plans")).json()
-                assert state["region"]["code"] == "EU" and state["region"]["currency"] == "EUR" and state["region"]["tax_name"] == "VAT"
-                assert {plan["id"]: plan["price"] for plan in state["plans"]}["growth"] == 155
-                started = (await client.post("/api/plans/checkout", json={"plan": "growth", "country": "DE"})).json()
-                assert started["currency"] == "EUR" and started["amount"] == 18445 and orders == [(184.45, "EUR")]
-            assert plans.minor_units(1500, "JPY") == 1500 and plans.minor_units(12.5, "KWD") == 12500
-        finally:
-            plans.apply_regions([])
-            plans._regions_loaded[0] = 0.0
-    asyncio.run(isolated(run))
-
 
 def test_admin_coupon_list_shows_status_and_totals_from_paid_orders():
     async def run(db):
@@ -288,4 +212,158 @@ def test_admin_coupon_list_shows_status_and_totals_from_paid_orders():
             data = (await client.get("/api/plans/admin/coupons")).json()
         assert {coupon["code"]: coupon["status"] for coupon in data["coupons"]} == {"PARTNER20": "active", "OLD": "ended"}
         assert data["stats"] == {"active": 1, "redemptions_this_month": 1, "partner_signups": 1, "discount_given": {"INR": 2000}}
+    asyncio.run(isolated(run))
+
+
+class FakeDodo:
+    """Stands in for the Dodo API: records every call and answers like the documented endpoints."""
+
+    def __init__(self, monkeypatch, subscription=None):
+        self.calls, self.subscription = [], subscription or {}
+        monkeypatch.setenv("DODO_PAYMENTS_API_KEY", "dodo_test_key")
+        monkeypatch.setenv("DODO_PAYMENTS_WEBHOOK_SECRET", "whsec_" + base64.b64encode(b"secret").decode())
+        monkeypatch.setenv("DODO_PRODUCT_GROWTH", "pdt_growth")
+        monkeypatch.setenv("DODO_PRODUCT_GROWTH_PRO", "pdt_pro")
+        monkeypatch.setenv("DODO_ADDON_LEADS_100", "adn_leads100")
+        monkeypatch.setattr(plans, "dodo", self)
+
+    async def __call__(self, method, path, **kwargs):
+        self.calls.append((method, path, kwargs.get("json") or kwargs.get("params")))
+        answers = {"/checkouts": {"session_id": "cks_1", "checkout_url": "https://test.checkout.dodopayments.com/session/cks_1"},
+                   "/discounts": {"discount_id": "dsc_1"}}
+        body = answers.get(path) or ({"link": "https://portal.example/session"} if path.endswith("/customer-portal/session")
+                                     else self.subscription if method == "GET" else {"payment_link": None})
+        return type("Answer", (), {"json": lambda self: body, "content": b"%PDF-1.4"})()
+
+
+def signed(event, event_id="evt_1", secret=b"secret", stamp=None):
+    raw = json.dumps(event).encode()
+    stamp = str(stamp or int(time.time()))
+    signature = base64.b64encode(hmac.new(secret, f"{event_id}.{stamp}.".encode() + raw, hashlib.sha256).digest()).decode()
+    return raw, {"webhook-id": event_id, "webhook-timestamp": stamp, "webhook-signature": f"v1,{signature}", "content-type": "application/json"}
+
+
+def subscription(status="active", product="pdt_growth", **extra):
+    ends = (datetime.now(timezone.utc) + timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {"subscription_id": "sub_1", "status": status, "product_id": product, "next_billing_date": ends, "currency": "INR",
+            "recurring_pre_tax_amount": 500000, "customer": {"customer_id": "cus_1", "email": "owner@example.com"},
+            "metadata": {"user_id": str(USER["_id"]), "plan": "growth"}, **extra}
+
+
+def test_checkout_opens_the_dodo_payment_page_with_the_plan_country_and_coupon(monkeypatch):
+    fake = FakeDodo(monkeypatch)
+
+    async def run(db):
+        async with await client_for(db, {"cf-ipcountry": "IN"}) as client:
+            saved = await client.put("/api/plans/admin/coupons", json={"code": "partner-20", "value": 20, "plans": ["growth"], "months": 3, "max_uses": 50})
+            assert saved.status_code == 200 and saved.json()["dodo_discount_id"] == "dsc_1"
+            assert fake.calls[0] == ("POST", "/discounts", {"type": "percentage", "amount": 2000, "code": "PARTNER20", "name": "PARTNER20",
+                                                           "subscription_cycles": 3, "restricted_to": ["pdt_growth"], "usage_limit": 50})
+            assert (await client.put("/api/plans/admin/coupons", json={"code": "FLAT500", "kind": "fixed", "value": 500})).status_code == 422
+            assert (await client.post("/api/plans/coupon", json={"code": "NOPE"})).status_code == 404
+            assert (await client.post("/api/plans/coupon", json={"code": "PARTNER20", "plan": "growth_pro"})).status_code == 409
+            assert (await client.post("/api/plans/coupon", json={"code": "partner20", "plan": "growth"})).json()["label"] == "20% off Growth for 3 months"
+            started = await client.post("/api/plans/checkout", json={"plan": "growth", "country": "IN"})
+            assert started.json() == {"status": "redirect", "url": "https://test.checkout.dodopayments.com/session/cks_1"}
+            method, path, sent = fake.calls[-1]
+            assert (method, path) == ("POST", "/checkouts")
+            assert sent == {"product_cart": [{"product_id": "pdt_growth", "quantity": 1}], "customer": {"email": "owner@example.com", "name": "Riya"},
+                            "return_url": "http://localhost:3000/app/plans", "metadata": {"user_id": str(USER["_id"]), "plan": "growth"},
+                            "billing_address": {"country": "IN"}, "discount_codes": ["PARTNER20"]}
+            order = await db.plan_orders.find_one({"session_id": "cks_1"})
+            assert order["status"] == "created" and order["discount"] == 1000 and order["coupon"]["code"] == "PARTNER20"
+            # Nothing is active until Dodo says the subscription started.
+            assert (await client.get("/api/plans")).json()["current"]["plan"] == "free"
+            # Add-ons need a running subscription.
+            assert (await client.post("/api/plans/checkout", json={"addon": "leads_100", "country": "IN"})).status_code == 409
+    monkeypatch.setenv("FRONTEND_URL", "http://localhost:3000")
+    asyncio.run(isolated(run))
+
+
+def test_webhook_starts_renews_and_stops_the_plan_and_each_event_counts_once(monkeypatch):
+    fake = FakeDodo(monkeypatch)
+
+    async def run(db):
+        async with await client_for(db) as client:
+            await db.coupons.insert_one({"code": "PARTNER20", "kind": "percent", "value": 20, "used": 0})
+            await db.plan_orders.insert_one({"user_id": str(USER["_id"]), "kind": "plan", "item": "growth", "status": "created", "created_at": "2026-12-01",
+                                             "coupon": {"code": "PARTNER20", "label": "20% off Growth for 3 months", "months": 3}})
+            raw, headers = signed({"type": "subscription.active", "data": subscription(payment_id="pay_1")})
+            assert (await client.post("/api/plans/dodo/webhook", content=raw, headers={**headers, "webhook-signature": "v1,wrong"})).status_code == 401
+            old = signed({"type": "subscription.active", "data": subscription()}, stamp=int(time.time()) - 3600)
+            assert (await client.post("/api/plans/dodo/webhook", content=old[0], headers=old[1])).status_code == 401
+            assert (await client.post("/api/plans/dodo/webhook", content=raw, headers=headers)).json() == {"ok": True}
+            assert (await client.post("/api/plans/dodo/webhook", content=raw, headers=headers)).json() == {"ok": True, "duplicate": True}
+            state = (await client.get("/api/plans")).json()
+            assert state["current"]["plan"] == "growth" and state["subscription"] == {"status": "active", "auto_renew": True, "can_manage": True}
+            assert state["limits"]["leads"] == 500 and state["coupon"]["code"] == "PARTNER20"
+            assert [(row["number"], row["amount"], row["currency"]) for row in state["invoices"]] == [("pay_1", 5000.0, "INR")]
+            assert (await db.coupons.find_one({"code": "PARTNER20"}))["used"] == 1
+            assert (await db.plan_orders.find_one({"kind": "plan"}))["status"] == "paid"
+            # A subscription renews by itself, so no reminder email is due.
+            await db.account_plans.update_one({}, {"$set": {"period_end": (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()}})
+            assert await plans.renewal_reminders(db) == 0
+
+            renewed = signed({"type": "subscription.renewed", "data": subscription(payment_id="pay_2")}, "evt_2")
+            assert (await client.post("/api/plans/dodo/webhook", content=renewed[0], headers=renewed[1])).status_code == 200
+            assert len((await client.get("/api/plans")).json()["invoices"]) == 2
+            assert (await client.get("/api/plans/invoices/pay_2/pdf")).content == b"%PDF-1.4"
+            assert (await client.get("/api/plans/invoices/pay_x/pdf")).status_code == 404
+            assert (await client.post("/api/plans/portal")).json() == {"url": "https://portal.example/session"}
+            assert fake.calls[-1][:2] == ("POST", "/customers/cus_1/customer-portal/session")
+
+            # An add-on is added to the running subscription, and a bigger plan replaces it.
+            added = await client.post("/api/plans/checkout", json={"addon": "leads_100", "country": "IN"})
+            assert added.json()["status"] == "active" and added.json()["plan"]["limits"]["leads"] == 600
+            assert fake.calls[-1] == ("POST", "/subscriptions/sub_1/change-plan", {
+                "product_id": "pdt_growth", "quantity": 1, "proration_billing_mode": "prorated_immediately", "on_payment_failure": "prevent_change",
+                "addons": [{"addon_id": "adn_leads100", "quantity": 1}], "metadata": {"user_id": str(USER["_id"]), "plan": "growth"}})
+            assert (await client.post("/api/plans/checkout", json={"plan": "growth", "country": "IN"})).status_code == 409
+            upgraded = await client.post("/api/plans/checkout", json={"plan": "growth_pro", "country": "IN"})
+            assert upgraded.json()["plan"]["current"]["plan"] == "growth_pro" and fake.calls[-1][2]["product_id"] == "pdt_pro"
+
+            # A failed renewal keeps the plan until the paid month ends; a cancelled one stops renewing.
+            held = signed({"type": "subscription.on_hold", "data": subscription(status="on_hold", product="pdt_pro")}, "evt_3")
+            await client.post("/api/plans/dodo/webhook", content=held[0], headers=held[1])
+            state = (await client.get("/api/plans")).json()
+            assert state["current"]["plan"] == "growth_pro" and state["subscription"]["auto_renew"] is False and state["subscription"]["status"] == "on_hold"
+            await db.account_plans.update_one({}, {"$set": {"period_end": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()}})
+            assert (await client.get("/api/plans")).json()["current"]["plan"] == "free"
+    asyncio.run(isolated(run))
+
+
+def test_returning_from_the_payment_page_reads_the_subscription_only_for_its_owner(monkeypatch):
+    async def run(db):
+        async with await client_for(db) as client:
+            FakeDodo(monkeypatch, subscription(metadata={"user_id": "someone-else"}, customer={"customer_id": "cus_9", "email": "other@example.com"}))
+            assert (await client.post("/api/plans/dodo/sync", json={"subscription_id": "sub_1"})).json()["current"]["plan"] == "free"
+            FakeDodo(monkeypatch, subscription(product="pdt_pro"))
+            state = (await client.post("/api/plans/dodo/sync", json={"subscription_id": "sub_1"})).json()
+            assert state["current"]["plan"] == "growth_pro" and state["subscription"]["auto_renew"] is True
+    asyncio.run(isolated(run))
+
+
+def test_admin_adds_a_region_and_checkout_sends_that_billing_country(monkeypatch):
+    fake = FakeDodo(monkeypatch)
+
+    async def run(db):
+        try:
+            async with await client_for(db, {"cf-ipcountry": "DE"}) as client:
+                assert (await client.get("/api/plans")).json()["region"]["code"] == "ROW"
+                region = {"code": "eu", "name": "Eurozone", "currency": "eur", "symbol": "€", "growth": 155, "growth_pro": 459, "tax_rate": 19, "tax_name": "VAT", "countries": ["de", "fr"]}
+                saved = await client.put("/api/plans/admin/regions", json=region)
+                assert saved.status_code == 200 and any(row["code"] == "EU" and row["countries"] == ["DE", "FR"] for row in saved.json()["regions"])
+                assert (await client.put("/api/plans/admin/regions", json={**region, "code": "DACH", "countries": ["DE"]})).status_code == 422
+                clash = await client.put("/api/plans/admin/regions", json={**region, "code": "DA", "countries": ["DE"]})
+                assert clash.status_code == 409 and "DE (EU)" in clash.json()["detail"]
+                state = (await client.get("/api/plans")).json()
+                assert state["region"]["code"] == "EU" and state["region"]["currency"] == "EUR" and state["payments_enabled"] is True
+                assert {plan["id"]: plan["price"] for plan in state["plans"]}["growth"] == 155
+                assert (await client.post("/api/plans/checkout", json={"plan": "growth", "country": "DE"})).json()["status"] == "redirect"
+                assert fake.calls[-1][2]["billing_address"] == {"country": "DE"}
+                assert (await db.plan_orders.find_one({}))["currency"] == "EUR"
+            assert plans.minor_units(1500, "JPY") == 1500 and plans.from_minor(12500, "KWD") == 12.5
+        finally:
+            plans.apply_regions([])
+            plans._regions_loaded[0] = 0.0
     asyncio.run(isolated(run))

@@ -63,7 +63,7 @@ def test_flag_saves_unmarks_and_survives_other_edits(monkeypatch):
         monkeypatch.setattr(crm, "db_from", lambda request: db)
         monkeypatch.setattr(google_sheets, "sync_lead_status", AsyncMock())
         monkeypatch.setattr(crm, "ensure_crm_settings", AsyncMock(return_value={"states": deepcopy(crm.DEFAULT_STATES), "fields": deepcopy(crm.DEFAULT_FIELDS)}))
-        for body, expected in [({"is_test_lead": True}, True), ({"status": "contacted"}, True), ({"is_test_lead": False}, False)]:
+        for body, expected in [({"is_test_lead": True}, True), ({"status": "meeting"}, True), ({"is_test_lead": False}, False)]:
             result = await crm.update_lead("workspace", str(lead_id), None, body)
             assert result["is_test_lead"] is expected
         writes = collection.update_one.call_count

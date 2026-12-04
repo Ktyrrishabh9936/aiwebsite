@@ -116,15 +116,15 @@ def test_workspace_membership_lifecycle(monkeypatch):
             assert "won" in [state["key"] for state in config["states"]]
             assert {field["key"]: field["editable"] for field in config["fields"]}["phone"] is False
             assert "source" not in [field["key"] for field in config["fields"]]
-            staged = await client.patch(portal + f"/leads/{lead}", json={"status": "contacted", "field_values": {"full_name": "Diya Rao", "address": "Pune"}})
+            staged = await client.patch(portal + f"/leads/{lead}", json={"status": "meeting", "field_values": {"full_name": "Diya Rao", "address": "Pune"}})
             assert staged.status_code == 200, staged.text
-            assert staged.json()["lead"]["status"] == "contacted" and staged.json()["lead"]["full_name"] == "Diya Rao"
+            assert staged.json()["lead"]["status"] == "meeting" and staged.json()["lead"]["full_name"] == "Diya Rao"
             stored = await db.crm_leads.find_one({"_id": lead})
             assert stored["status_changed_by"]["user_id"] == str(agent) and stored["field_values"]["address"] == "Pune"
             assert (await client.patch(portal + f"/leads/{lead}", json={"field_values": {"phone": "+14155550999"}})).status_code == 422
             assert (await client.patch(portal + f"/leads/{lead}", json={"payments": []})).status_code == 422
-            assert (await client.patch(portal + f"/leads/{hidden}", json={"status": "contacted"})).status_code == 404
-            column = (await client.get(portal + "/pipeline", params={"status": "contacted"})).json()
+            assert (await client.patch(portal + f"/leads/{hidden}", json={"status": "meeting"})).status_code == 404
+            column = (await client.get(portal + "/pipeline", params={"status": "meeting"})).json()
             assert [row["id"] for row in column["items"]] == [str(lead)]
             assert (await client.get(portal + "/pipeline-value")).status_code == 200
             snapshots = await client.get(portal + "/follow-ups/snapshots", params={"lead_ids": f"{lead},{hidden}"})
@@ -149,7 +149,7 @@ def test_workspace_membership_lifecycle(monkeypatch):
             invoice = await client.post(portal + f"/leads/{lead}/final-invoice", json={})
             assert invoice.status_code == 200, invoice.text
             assert (await client.get(portal + f"/leads/{lead}/final-invoice/html")).status_code == 200
-            assert (await client.patch(portal + f"/leads/{lead}", json={"status": "contacted"})).status_code == 200
+            assert (await client.patch(portal + f"/leads/{lead}", json={"status": "meeting"})).status_code == 200
             assert (await client.post(portal + f"/leads/{hidden}/notes", json={"body": "Forbidden"})).status_code == 404
             assert (await client.post(portal + "/leads", json={"phone": "+14155550124", "sales_assignment": {"sales_agent_id": "other"}})).status_code == 422
             assert (await client.get("/crm/shared-leads/old-token")).status_code == 410

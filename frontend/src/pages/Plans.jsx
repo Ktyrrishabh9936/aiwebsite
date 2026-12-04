@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import api, { formatError } from "../lib/api";
-import { money, startCheckout, taxNote } from "../lib/checkout";
+import { money, openBillingPortal, startCheckout, taxNote } from "../lib/checkout";
 import { SalesMarsLogo } from "../components/AuthLayout";
 import LimitPrompt from "../components/LimitPrompt";
 import "../styles/salesmars.css";
@@ -59,8 +59,10 @@ function TrialBanner({ data }) {
     return <section className="pl-trial" aria-label="Your plan">
       <div className="pl-trial-main"><PhoneMark /><div>
         <p className="pl-trial-title">{current.name} · {money(region, current.price)}/month{taxNote(region)}</p>
-        <p className="pl-trial-sub">Renews {shortDate(current.period_end)} · {region.name} pricing. AI calls run on your own connected voice agent.</p>
+        <p className="pl-trial-sub">{data.subscription?.auto_renew ? `Renews automatically on ${shortDate(current.period_end)}` : `Paid until ${shortDate(current.period_end)}${data.subscription ? " · will not renew" : ""}`} · {region.name} pricing. AI calls run on your own connected voice agent.</p>
+        {data.subscription && !data.subscription.auto_renew && data.subscription.status !== "cancelled" && data.subscription.status !== "active" && <p className="pl-trial-sub pl-warn">The last payment did not go through. Update your card to keep the plan.</p>}
       </div></div>
+      {data.subscription?.can_manage && <button type="button" className="pl-btn" onClick={() => openBillingPortal().catch(() => {})}>Manage billing</button>}
     </section>;
   }
   if (!trial || trial.status === "unavailable") return null;
@@ -102,9 +104,9 @@ function BillingDialog({ item, data, onClose, onPay }) {
       <dl className="pl-quote">
         <div><dt>{row.name || row.label.replace("+", "Extra ")}</dt><dd>{money(region, row.price)} / month</dd></div>
         {region.tax_rate > 0 && <div><dt>{region.tax_name} {region.tax_rate}%</dt><dd>{money(region, total - row.price)}</dd></div>}
-        <div data-total><dt>To pay now</dt><dd>{money(region, total)}</dd></div>
+        <div data-total><dt>Every month{region.tax_rate > 0 ? "" : ", before tax"}</dt><dd>{money(region, total)}</dd></div>
       </dl>
-      <p className="pl-dialog-note">{quote.coupon ? `Your code ${quote.coupon.code} is taken off at payment. ` : ""}This pays for one month. We email you 3 days before it ends so you can renew.</p>
+      <p className="pl-dialog-note">{quote.coupon ? `Your code ${quote.coupon.code} is taken off at payment. ` : ""}You enter your card on our payment partner’s secure page, which shows the exact total with any tax for your country. The plan then renews by itself every month until you cancel, and you can cancel any time from this page.</p>
       <div className="pl-dialog-actions"><button type="button" className="pl-btn" onClick={onClose}>Cancel</button><button type="submit" className="pl-btn" data-kind="primary">Continue to payment</button></div>
     </form>
   </div>;
@@ -132,6 +134,18 @@ export default function Plans() {
   const load = useCallback(() => api.get("/plans", { params: wsId ? { workspace_id: wsId } : {} })
     .then(({ data: state }) => setData(state)).catch((e) => setError(formatError(e.response?.data?.detail || e.message))), [wsId]);
   useEffect(() => { load(); }, [load]);
+  // Back from the payment page: read the new subscription straight away and tidy the address bar.
+  const returned = params.get("subscription_id");
+  const returnedStatus = params.get("status");
+  useEffect(() => {
+    if (!returned) return;
+    api.post("/plans/dodo/sync", { subscription_id: returned }).then(({ data: state }) => {
+      setData(state);
+      setNotice(state.current.plan !== "free" ? { tone: "ok", text: `You’re on ${state.current.name}. It renews automatically every month. Connect your own voice agent in Settings to start calling.` }
+        : { tone: returnedStatus === "failed" ? "error" : "info", text: returnedStatus === "failed" ? "The payment did not go through. Nothing was charged; you can try again." : "We’re confirming your payment. This page updates in a minute." });
+    }).catch(() => {}).finally(() => setParams(wsId ? { ws: wsId } : {}, { replace: true }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [returned]);
 
   const sendRequest = async (kind, plan) => {
     setBusy(`request:${kind}`);

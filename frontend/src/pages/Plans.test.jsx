@@ -52,7 +52,8 @@ test("when online payment is off, choosing a plan offers a request to Arevei", a
   await flush();
   const dialog = container.querySelector('[role="dialog"]');
   expect(dialog.textContent).toContain("Confirm your billing country");
-  expect(dialog.querySelector("[data-total]").textContent).toBe("To pay now₹17,700");
+  expect(dialog.querySelector("[data-total]").textContent).toBe("Every month₹17,700");
+  expect(dialog.textContent).toContain("renews by itself every month until you cancel");
   expect(api.post).not.toHaveBeenCalled();
   await act(async () => dialog.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
   await flush();

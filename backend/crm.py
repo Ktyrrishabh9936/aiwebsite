@@ -42,12 +42,15 @@ DEFAULT_FIELDS = [
     {"key": "assigned_salesperson", "label": "Assigned Salesperson", "type": "text", "required": False, "system": False, "active": True, "options": []},
     {"key": "requirement", "label": "Requirement / Query", "type": "long_text", "required": False, "system": False, "active": True, "options": []},
 ]
+# Stages a new workspace starts with (the SalesMars pipeline). Workspaces created earlier keep the
+# stages saved in their CRM settings; nothing here rewrites them.
 DEFAULT_STATES = [
     {"key": "new", "label": "New", "color": "blue", "order": 1},
-    {"key": "contacted", "label": "Contacted", "color": "amber", "order": 2},
-    {"key": "ai_qualified", "label": "AI Qualified", "color": "emerald", "order": 3},
-    {"key": "won", "label": "Won", "color": "emerald", "order": 4},
-    {"key": "lost", "label": "Lost", "color": "red", "order": 5},
+    {"key": "ai_qualified", "label": "Qualified", "color": "emerald", "order": 2},
+    {"key": "meeting", "label": "Meeting", "color": "cyan", "order": 3},
+    {"key": "proposal", "label": "Proposal", "color": "amber", "order": 4},
+    {"key": "won", "label": "Won", "color": "emerald", "order": 5},
+    {"key": "lost", "label": "Lost", "color": "red", "order": 6},
 ]
 TAG_COLORS = {"emerald", "amber", "blue", "violet", "rose", "slate", "cyan", "orange"}
 DEFAULT_TAG_LIBRARY = [
