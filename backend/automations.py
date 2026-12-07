@@ -37,7 +37,11 @@ KINDS = ("email", "whatsapp", "call", "notify")
 KIND_LABELS = {"email": "Email", "whatsapp": "WhatsApp", "call": "AI call", "notify": "Notify you"}
 CONDITIONS = {"always": "Always", "link_not_opened": "Join link not opened", "nobody_joined": "Nobody joined",
               "call_answered": "Call answered", "call_not_answered": "No answer / busy"}
-UNAVAILABLE_CONDITIONS = {"nobody_joined"}   # the app cannot see who joined a meeting
+UNAVAILABLE_CONDITIONS = set()
+# The app cannot see who is in a meeting room (leads also join from the calendar invite), so a "Nobody joined" step
+# first asks the owner. It runs only after the owner says nobody joined.
+ASK_OWNER_CONDITIONS = {"nobody_joined"}
+EVENING = "18:30"
 TRIGGERS = ("lead_added", "stage", "meeting", "flow_ended")
 ANSWERED = {"CONNECTED", "CALLBACK_REQUESTED"}
 TERMINAL_CALL = {"completed", "failed", "busy", "no_answer", "rejected", "cancelled", "canceled", "hangup"}
@@ -322,7 +326,7 @@ def step_out(row, trigger_type, plan="growth_pro"):
     return {**row, "when": when_text(row, trigger_type), "kind_label": KIND_LABELS[row["kind"]], "condition_label": CONDITIONS[row["condition"]],
             "plan": needs, "plan_label": "Growth Pro" if needs == "growth_pro" else "All plans",
             "locked": needs == "growth_pro" and not PLAN_LIMITS[plan]["pro_steps"],
-            "unavailable": row["condition"] in UNAVAILABLE_CONDITIONS,
+            "unavailable": row["condition"] in UNAVAILABLE_CONDITIONS, "asks_you": row["condition"] in ASK_OWNER_CONDITIONS,
             "manual": row["kind"] == "whatsapp"}
 
 
@@ -397,7 +401,43 @@ def suggestion_for(doc):
             "strong": "24 h + 1 h + 10 min", "keep": "Keep mine", "apply": "Use 24 h + 1 h + 10 min"}
 
 
-def apply_suggestion(doc, name):
+async def timing_suggestion(db, ws, docs, plan):
+    """Growth Pro: a timing change backed by this workspace's own call results. None until there is enough to go on."""
+    if not PLAN_LIMITS[plan]["pro_steps"]:
+        return None
+    zone, ws_id = zone_of(ws), str(ws["_id"])
+    calls = await db.automation_runs.find({"workspace_id": ws_id, "kind": "call", "status": "done", "result": {"$in": ["answered", "no_answer"]}}).sort("started_at", -1).limit(400).to_list(400)
+    late, early = [0, 0], [0, 0]   # [answered, placed]
+    for run in calls:
+        moment = parse(run.get("started_at"))
+        if not moment:
+            continue
+        bucket = late if moment.astimezone(zone).hour >= 17 else early
+        bucket[1] += 1
+        bucket[0] += run.get("result") == "answered"
+    if late[1] < 5 or early[1] < 5 or late[0] < 3 or late[0] * early[1] < 1.5 * early[0] * late[1]:
+        return None
+    for doc in docs:
+        if (doc.get("trigger") or {}).get("type") == "meeting":
+            continue
+        for row in doc.get("steps") or []:
+            if row["kind"] == "call" and not row.get("parent") and row["offset_minutes"] >= DAY and (not row.get("at") or row["at"] < "17:00"):
+                rate = lambda pair: round(100 * pair[0] / pair[1])
+                return {"key": "evening_call", "automation_id": str(doc["_id"]), "step_id": row["id"],
+                        "text": f"Leads answer evening calls more often here: {rate(late)}% after 5 pm against {rate(early)}% earlier.",
+                        "action": f"Move the {when_text(row, doc['trigger'].get('type'))} call in “{doc.get('name')}” to {clock(EVENING)}.",
+                        "why": f"From your own automation calls: {late[0]} of {late[1]} answered after 5 pm, {early[0]} of {early[1]} answered earlier in the day."}
+    return None
+
+
+def apply_suggestion(doc, name, step_id=""):
+    if name == "evening_call":
+        steps = [dict(row) for row in doc.get("steps") or []]
+        target = next((row for row in steps if row["id"] == step_id and row["kind"] == "call" and not row.get("parent") and row["offset_minutes"] >= DAY), None)
+        if not target:
+            raise HTTPException(422, "That step is no longer in this automation")
+        target["at"] = EVENING
+        return steps
     if name != "meeting_spread":
         raise HTTPException(422, "Unknown suggestion")
     steps = doc.get("steps") or []
@@ -744,11 +784,18 @@ async def perform(db, run, now):
     if step_plan(row) == "growth_pro" and not PLAN_LIMITS[plan]["pro_steps"]:
         return "skipped", "This step needs Growth Pro.", {}
     if row["condition"] in UNAVAILABLE_CONDITIONS:
-        return "skipped", "The app cannot tell yet whether anyone joined the meeting.", {}
+        return "skipped", "This condition is not available.", {}
     if row["condition"] == "link_not_opened" and enrolment.get("link_opened_at"):
         return "skipped", "The lead already opened the join link.", {}
     late = now - (parse(run["run_at"]) or now)
-    if row.get("anchor") == "meeting" and late > timedelta(minutes=10):
+    if row["condition"] in ASK_OWNER_CONDITIONS and not run.get("owner_confirmed"):
+        name = contact_of(lead)["name"]
+        if late > timedelta(minutes=30):
+            return "skipped", "The time for this step had already passed.", {}
+        question = f"Did {name} join the meeting? If nobody joined, say so and this step runs: {KIND_LABELS[row['kind']]}{' to reschedule' if row['kind'] == 'call' else ''}."
+        await tell_owner(db, ws, f"Did {name} join?", question, f"/app/w/{ws_id}/agents/automations")
+        return "needs_you", "Waiting for you to say whether anyone joined.", {"ask": "no_show", "message": question, "lead_name": name}
+    if row.get("anchor") == "meeting" and late > timedelta(minutes=10) and not run.get("owner_confirmed"):
         return "skipped", "The time for this reminder had already passed.", {}
     meeting = await db.ai_ops_meetings.find_one({"_id": ObjectId(enrolment["meeting_id"])}) if ObjectId.is_valid(enrolment.get("meeting_id") or "") else None
     values = await message_values(db, ws, lead, enrolment, meeting)
@@ -772,6 +819,8 @@ async def finish_enrolment(db, enrolment_id, now):
     """When no step is left, the flow is complete; a new-lead flow with no reply hands over to the 'quiet' flows."""
     if await db.automation_runs.count_documents({"enrolment_id": enrolment_id, "status": {"$in": OPEN_RUNS}}):
         return
+    if await db.automation_runs.count_documents({"enrolment_id": enrolment_id, "status": "needs_you", "ask": "no_show"}):
+        return   # the owner has not said yet whether anyone joined
     done = await db.automation_enrolments.update_one({"_id": enrolment_id, "status": "active"},
                                                      {"$set": {"status": "completed", "ended_at": now.isoformat()}})
     if not done.modified_count:
@@ -864,6 +913,11 @@ async def sweep(db, now):
     stale = (now - timedelta(minutes=10)).isoformat()
     await db.automation_runs.update_many({"status": "running", "started_at": {"$lt": stale}},
                                          {"$set": {"status": "failed", "detail": "This step was interrupted and was not repeated.", "finished_at": now.isoformat()}})
+    # A "did anyone join?" question nobody answered within a day is closed without calling.
+    old = (now - timedelta(days=1)).isoformat()
+    for run in await db.automation_runs.find({"status": "needs_you", "ask": "no_show", "started_at": {"$lt": old}}).limit(50).to_list(50):
+        await db.automation_runs.update_one({"_id": run["_id"], "status": "needs_you"}, {"$set": {"status": "skipped", "detail": "You did not say whether anyone joined.", "finished_at": now.isoformat()}})
+        await finish_enrolment(db, run["enrolment_id"], now)
 
 
 async def tick(db, now=None, budget_seconds=20):
@@ -938,7 +992,8 @@ async def page(db, ws, now=None):
                           for name, item in TEMPLATES.items()],
             "stages": [{"key": state["key"], "label": labels[state["key"]]} for state in states],
             "outbox": [{"id": run["_id"], "lead_id": run["lead_id"], "lead_name": run.get("lead_name") or "Lead", "message": run.get("message") or "",
-                        "wa_link": run.get("wa_link") or "", "at": run.get("started_at")} for run in waiting],
+                        "wa_link": run.get("wa_link") or "", "ask": run.get("ask") or "", "at": run.get("started_at")} for run in waiting],
+            "suggestion": await timing_suggestion(db, ws, docs, plan),
             "tokens": TOKENS, "persistence": PERSISTENCE}
 
 
@@ -1010,6 +1065,26 @@ async def mark_sent(ws_id: str, run_id: str, request: Request):
     run = await db.automation_runs.find_one({"_id": run_id})
     await finish_enrolment(db, run["enrolment_id"], now)
     return {"ok": True}
+
+
+async def answer_no_show(db, ws_id, run_id, joined, now=None):
+    """The owner's answer to 'did anyone join?'. Nobody joined: the step runs now. Someone joined: it is skipped."""
+    now = now or utcnow()
+    updates = ({"status": "skipped", "detail": "You said the lead joined the meeting.", "finished_at": now.isoformat()} if joined
+               else {"status": "scheduled", "detail": "You said nobody joined.", "owner_confirmed": True, "run_at": now.isoformat()})
+    done = await db.automation_runs.update_one({"_id": run_id, "workspace_id": ws_id, "status": "needs_you", "ask": "no_show"}, {"$set": updates})
+    if not done.matched_count:
+        raise HTTPException(404, "Question not found")
+    if joined:
+        run = await db.automation_runs.find_one({"_id": run_id})
+        await finish_enrolment(db, run["enrolment_id"], now)
+    return {"ok": True, "joined": bool(joined)}
+
+
+@router.post("/outbox/{run_id}/joined")
+async def answer_joined(ws_id: str, run_id: str, request: Request, body: dict = Body(...)):
+    db, _, ws = await access(request, ws_id)
+    return await answer_no_show(db, str(ws["_id"]), run_id, bool(body.get("joined")))
 
 
 @router.post("/setup/answer")
@@ -1140,7 +1215,7 @@ async def delete_automation(ws_id: str, automation_id: str, request: Request):
 async def use_suggestion(ws_id: str, automation_id: str, request: Request, body: dict = Body(...)):
     db, _, ws = await access(request, ws_id)
     doc = await find_automation(db, str(ws["_id"]), automation_id)
-    doc = await update(db, ws, doc, {"steps": apply_suggestion(doc, str(body.get("key") or ""))})
+    doc = await update(db, ws, doc, {"steps": apply_suggestion(doc, str(body.get("key") or ""), str(body.get("step_id") or ""))})
     return await detail(db, ws, doc)
 
 

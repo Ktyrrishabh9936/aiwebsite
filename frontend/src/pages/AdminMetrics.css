@@ -26,6 +26,7 @@
 .ax-card h2, .ax-wide h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .ax-card h2 + p, .ax-wide h2 + p { margin: 2px 0 0; font-size: 13px; color: var(--sm-text-secondary); }
 .ax-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.ax-seg { display: flex; gap: 6px; }
 .ax-legend { display: flex; gap: 14px; font-size: 12px; color: var(--sm-text-secondary); }
 .ax-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .ax-legend i { width: 14px; height: 3px; border-radius: 2px; background: var(--sm-mars-orange); }

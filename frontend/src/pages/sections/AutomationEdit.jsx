@@ -10,7 +10,7 @@ const DAY = 1440;
 const STARTS = [["lead_added", "a lead is added"], ["stage", "a lead moves to a stage"], ["meeting", "a meeting is booked"], ["flow_ended", "the new-lead flow ends with no reply"]];
 const UNITS = [["1", "minutes"], ["60", "hours"], [String(DAY), "days"]];
 const STOPS = {
-  meeting: [["The meeting is cancelled", "stop, and tell you"], ["The meeting is moved", "restart from the new time"], ["The lead asks for no contact", "stop"], ["You switch this off", "every step still waiting is cancelled"]],
+  meeting: [["The meeting is cancelled", "stop, and tell you"], ["The meeting is moved", "restart from the new time"], ["You say the lead joined", "the no-show step is skipped"], ["The lead asks for no contact", "stop"], ["You switch this off", "every step still waiting is cancelled"]],
   stage: [["The lead leaves this stage", "stop"], ["The lead answers a call or calls back", "stop, if your rules say so"], ["The lead asks for no contact", "stop"], ["You switch this off", "every step still waiting is cancelled"]],
   lead_added: [["The lead answers a call or calls back", "stop, if your rules say so"], ["The lead becomes a customer or is marked lost", "stop"], ["The lead asks for no contact", "stop"], ["You switch this off", "every step still waiting is cancelled"]],
   flow_ended: [["The lead answers a call or calls back", "stop, if your rules say so"], ["The lead becomes a customer", "stop"], ["The lead asks for no contact", "stop"], ["You switch this off", "every step still waiting is cancelled"]],
@@ -73,7 +73,7 @@ function StepDialog({ step, trigger, tokens, conditions, calls, onSave, onRemove
       </div></div>
     <label className="am-label">Send if
       <select className="am-select" aria-label="Send if" value={form.condition} onChange={(event) => set("condition", event.target.value)}>
-        {usable.map((item) => <option key={item.key} value={item.key} disabled={item.unavailable}>{item.label}{item.unavailable ? " (not available yet)" : item.key === "link_not_opened" ? " (Growth Pro)" : ""}</option>)}</select></label>
+        {usable.map((item) => <option key={item.key} value={item.key} disabled={item.unavailable}>{item.label}{item.unavailable ? " (not available yet)" : item.key === "nobody_joined" ? " (asks you first · Growth Pro)" : item.key === "link_not_opened" ? " (Growth Pro)" : ""}</option>)}</select></label>
     {form.kind === "email" && <label className="am-label">Subject<input className="am-input" data-wide maxLength={200} value={form.subject || ""} onChange={(event) => set("subject", event.target.value)} /></label>}
     <label className="am-label">{form.kind === "call" ? "What the AI should do on this call" : form.kind === "notify" ? "What to tell you" : "Message"}
       <textarea ref={area} className="am-input" aria-label="Message" rows={4} maxLength={2000} value={form.message} onChange={(event) => set("message", event.target.value)} />
@@ -106,6 +106,7 @@ export default function AutomationEdit() {
   const [hideTip, setHideTip] = useState(false);
   const [chat, setChat] = useState([]);
   const [say, setSay] = useState("");
+  const [dragged, setDragged] = useState("");
 
   const take = useCallback((data) => { setDoc(data); setName(data.name); setTrigger(data.trigger); setSteps(ordered(data.steps)); setDirty(false); }, []);
   useEffect(() => { let live = true; api.get(url).then(({ data }) => { if (live) take(data); }).catch((e) => { if (live) setError(problem(e)); }); return () => { live = false; }; }, [url, take]);
@@ -161,15 +162,23 @@ export default function AutomationEdit() {
   };
 
   const counted = type === "meeting" ? "Times count from the meeting start" : "Times count from when the lead enters";
+  const tipCard = doc.suggestion && !hideTip && <section className="am-card" data-tone="warm"><h2 data-eyebrow>AI Manager suggests</h2>
+    <p className="am-muted">{doc.suggestion.text} Try <b style={{ color: "var(--sm-warm-ivory)" }}>{doc.suggestion.strong}</b>.</p>
+    <div className="am-actions" style={{ marginTop: 12 }}><button type="button" className="am-btn" data-size="sm" onClick={() => setHideTip(true)}>{doc.suggestion.keep}</button>
+      <button type="button" className="am-btn" data-size="sm" data-kind="primary" disabled={dirty || busy === "tip"} title={dirty ? "Save your changes first" : undefined} onClick={useTip}>{doc.suggestion.apply}</button></div></section>;
   const previewCard = <section className="am-card"><h2>Preview for one lead</h2>
     {doc.preview.rows.length === 0 ? <p className="am-muted">Add a step to see what a lead gets.</p> : <ul className="am-list">{doc.preview.rows.map((row, index) => <li key={index}><span>{row.when}</span><Chip kind={row.kind}>{row.kind_label}</Chip><span>{row.subject || row.message || row.label}</span></li>)}</ul>}
     <p className="am-small" style={{ marginTop: 10 }}>{doc.preview.meeting ? `For a meeting on ${doc.preview.meeting}. ` : ""}{dirty ? "Save to refresh this preview." : "Calls move into your calling hours."}</p></section>;
-  const row = (item) => <tr key={item.id} data-branch={item.parent ? "" : undefined} data-testid={`step-${numberOf(item)}`}>
+  const drop = (target) => { const from = tops.find((item) => item.id === dragged); setDragged(""); if (!from || from.id === target.id) return;
+    const list = tops.filter((item) => item.id !== from.id); list.splice(list.indexOf(target) + (tops.indexOf(from) < tops.indexOf(target) ? 1 : 0), 0, from); change([...list, ...steps.filter((item) => item.parent)]); };
+  const row = (item) => <tr key={item.id} data-branch={item.parent ? "" : undefined} data-testid={`step-${numberOf(item)}`} data-dragging={dragged === item.id ? "" : undefined}
+    draggable={!item.parent} onDragStart={item.parent ? undefined : (event) => { event.dataTransfer.effectAllowed = "move"; setDragged(item.id); }} onDragEnd={() => setDragged("")}
+    onDragOver={!item.parent && dragged ? (event) => event.preventDefault() : undefined} onDrop={!item.parent && dragged ? (event) => { event.preventDefault(); drop(item); } : undefined}>
     <td data-col="n">{numberOf(item)}</td>
     <td><span className="am-when">{whenText(item, type)}</span></td>
     <td><Chip kind={item.kind}>{KIND_LABELS[item.kind]}</Chip>{item.kind === "whatsapp" && <span className="am-note">{WHATSAPP_NOTE}</span>}</td>
     <td>{item.parent ? (item.condition === "call_answered" ? "Call answered" : "No answer / busy") : doc.conditions.find((entry) => entry.key === item.condition)?.label || "Always"}
-      {item.condition === "nobody_joined" && <span className="am-note" data-tone="warn">Not available yet: this step is skipped</span>}</td>
+      {item.condition === "nobody_joined" && <span className="am-note">Asks you first: runs only when you say nobody joined</span>}</td>
     <td data-col="msg">{item.subject && <strong><Message text={item.subject} tokens={doc.tokens} /></strong>}<Message text={item.message} tokens={doc.tokens} /></td>
     <td>{item.kind === "call" ? "Your voice agent" : item.label || "—"}</td>
     <td>{needsPro(item) ? (pro ? <span className="am-pill">Growth Pro</span> : <Link className="am-pill" to="/app/plans" title="This step is skipped until you are on Growth Pro">🔒 Growth Pro</Link>) : <span className="am-pill" data-tone="muted">All plans</span>}</td>
@@ -203,13 +212,10 @@ export default function AutomationEdit() {
         <div className="am-table-wrap"><table className="am-table"><thead><tr><th>#</th><th>When</th><th>Channel</th><th>Send if</th><th>Message</th><th>Template / agent</th><th>Plan</th><th /></tr></thead>
           <tbody>{steps.map(row)}{steps.length === 0 && <tr><td colSpan={8} className="am-muted">No steps yet. Add the first one below.</td></tr>}</tbody></table></div>
         <div className="am-table-foot"><button type="button" className="am-text" onClick={addStep}>+ Add step</button><button type="button" className="am-text" onClick={addBranch}>+ Add branch</button>
-          <span>{counted} · use the arrows to reorder</span></div>
+          <span>{counted} · drag rows to reorder, or use the arrows</span></div>
       </section>
       <div className="am-three">
-        {doc.suggestion && !hideTip && <section className="am-card" data-tone="warm"><h2 data-eyebrow>AI Manager suggests</h2>
-          <p className="am-muted">{doc.suggestion.text} Try <b style={{ color: "var(--sm-warm-ivory)" }}>{doc.suggestion.strong}</b>.</p>
-          <div className="am-actions" style={{ marginTop: 12 }}><button type="button" className="am-btn" data-size="sm" onClick={() => setHideTip(true)}>{doc.suggestion.keep}</button>
-            <button type="button" className="am-btn" data-size="sm" data-kind="primary" disabled={dirty || busy === "tip"} title={dirty ? "Save your changes first" : undefined} onClick={useTip}>{doc.suggestion.apply}</button></div></section>}
+        {tipCard}
         {previewCard}
         <section className="am-card"><h2>Stops or restarts when</h2><ul className="am-ticks">{STOPS[type].map(([what, then]) => <li key={what}><b>{what}</b> → {then}</li>)}</ul></section>
       </div>
@@ -231,6 +237,7 @@ export default function AutomationEdit() {
         <section className="am-card"><h2 style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>The flow so far<Chip>{tops.length} {tops.length === 1 ? "step" : "steps"}</Chip></h2>
           <p className="am-small" style={{ marginBottom: 8 }}>Updates as you chat. Switch to Grid to fine-tune.</p>
           <ul className="am-list">{steps.map((item) => <li key={item.id}><span>{whenText(item, type)}</span><Chip kind={item.kind}>{KIND_LABELS[item.kind]}</Chip><span>{item.label || item.subject || item.message}</span></li>)}</ul></section>
+        {tipCard}
         {previewCard}
       </aside>
     </div>}

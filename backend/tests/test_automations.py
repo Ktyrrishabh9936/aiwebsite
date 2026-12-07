@@ -360,6 +360,56 @@ def test_meeting_reminders_count_from_the_meeting_and_stop_when_it_is_cancelled(
     run(scenario())
 
 
+def test_nobody_joined_asks_the_owner_first_and_calls_only_when_they_say_so(monkeypatch):
+    async def scenario(joined):
+        world = World(monkeypatch)
+        auto = await world.automation(automations.meeting_steps(), trigger={"type": "meeting"})
+        assert not any(row["unavailable"] for row in automations.automation_out(auto, {})["steps"])
+        lead = await world.lead(created=NOW - timedelta(days=3), call_attempt_count=1)
+        start = NOW + timedelta(days=1)
+        meeting = {"workspace_id": world.ws_id, "lead_id": str(lead["_id"]), "status": "confirmed", "start": start.isoformat(),
+                   "meeting_link": "https://meet.example/abc", "created_at": (NOW + timedelta(minutes=1)).isoformat()}
+        await world.db.ai_ops_meetings.insert_one(meeting)
+        await world.tick(NOW + timedelta(minutes=2))
+        await world.tick(start + timedelta(minutes=10))
+        asked = world.runs(ask="no_show")
+        assert len(asked) == 1 and asked[0]["status"] == "needs_you" and not world.calls
+        assert world.told[-1][0] == "Did Priya Sharma join?"
+        page = await automations.page(world.db, world.ws, now=start + timedelta(minutes=10))
+        assert [item["ask"] for item in page["outbox"] if item["id"] == asked[0]["_id"]] == ["no_show"]
+        await automations.answer_no_show(world.db, world.ws_id, asked[0]["_id"], joined, now=start + timedelta(minutes=25))
+        await world.tick(start + timedelta(minutes=26))
+        if joined:
+            assert not world.calls and world.runs(ask="no_show")[0]["status"] == "skipped"
+        else:
+            assert len(world.calls) == 1 and world.runs(ask="no_show")[0]["status"] == "calling"
+        with pytest.raises(HTTPException):
+            await automations.answer_no_show(world.db, world.ws_id, asked[0]["_id"], False)
+    run(scenario(False))
+    run(scenario(True))
+
+
+def test_evening_call_suggestion_comes_only_from_real_call_results_and_only_on_growth_pro(monkeypatch):
+    async def scenario():
+        world = World(monkeypatch)
+        auto = await world.automation([step("call", 0, "First"), step("call", 1440, "Second", step_id="d1")], on=False)
+        assert await automations.timing_suggestion(world.db, world.ws, [auto], "growth_pro") is None   # no call results yet
+        for index in range(12):
+            evening = index < 6
+            moment = NOW.replace(hour=13 if evening else 5) - timedelta(days=index + 1)   # 18:30 or 10:30 in India
+            await world.db.automation_runs.insert_one({"workspace_id": world.ws_id, "kind": "call", "status": "done", "started_at": moment.isoformat(),
+                                                       "result": "answered" if (evening and index < 4) or index == 6 else "no_answer"})
+        assert await automations.timing_suggestion(world.db, world.ws, [auto], "growth") is None
+        tip = await automations.timing_suggestion(world.db, world.ws, [auto], "growth_pro")
+        assert tip["key"] == "evening_call" and tip["step_id"] == "d1" and "67%" in tip["text"] and "17%" in tip["text"] and "4 of 6" in tip["why"]
+        steps = automations.clean_steps(automations.apply_suggestion(auto, "evening_call", "d1"), "lead_added")
+        assert [row["at"] for row in steps] == ["", "18:30"]
+        assert await automations.timing_suggestion(world.db, world.ws, [{**auto, "steps": steps}], "growth_pro") is None
+        with pytest.raises(HTTPException):
+            automations.apply_suggestion(auto, "evening_call", "missing")
+    run(scenario())
+
+
 def test_steps_are_validated_with_a_sentence_the_owner_can_act_on():
     with pytest.raises(HTTPException) as error:
         automations.clean_steps([{"kind": "sms"}], "lead_added")

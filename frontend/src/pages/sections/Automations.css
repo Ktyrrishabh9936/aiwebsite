@@ -167,3 +167,10 @@
   .sm .am-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sm .am-head h1 { font-size: 22px; line-height: 30px; }
 }
+
+/* Pulse: a timing change backed by the workspace's own call results */
+.sm .am-tip { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: 14px; background: var(--sm-surface-elevated); border: 1px solid rgba(255, 90, 31, 0.45); }
+.sm .am-tip p { margin: 0; font-size: 14px; line-height: 21px; }
+.sm .am-tip p > span { color: var(--sm-text-secondary); }
+.sm .am-table tr[draggable="true"] td[data-col="n"] { cursor: grab; }
+.sm .am-table tr[data-dragging] { opacity: 0.5; }

@@ -65,6 +65,8 @@ async def load(db, now):
             "id": str(doc["_id"]), "name": doc.get("name") or "", "owner": owner, "created": created,
             "signup": when((user or {}).get("created_at")) or created, "team": is_team(user) or not user,
             "plan": plans.effective_plan(plan_docs.get(owner), now),
+            "country": str((plan_docs.get(owner) or {}).get("billing_country") or "").upper(),
+            "zone": ((user or {}).get("onboarding") or {}).get("timezone") or "",
             "company": "real_estate" if modules.get("real_estate") else "agency" if modules.get("agency") else "other"}
     data = {"users": users, "plans": plan_docs, "spaces": spaces, "active": defaultdict(set), "first_call": {}, "calls": defaultdict(list),
             "qualified": defaultdict(list), "leads": defaultdict(list), "actions": defaultdict(list), "tasks": defaultdict(list), "sources": set()}
@@ -117,16 +119,31 @@ async def load(db, now):
         for row in await rows(db[name], None, {"workspace_id": 1}):
             data["sources"].add(str(row.get("workspace_id")))
     await load_activity_log(db, data, mark)
+    set_countries(data)
     return data
+
+
+def set_countries(data):
+    """Country of each workspace's owner: the billing country given at checkout, else the country their visits
+    came from (activity log), else India when their saved timezone is India's. Otherwise '' (not known)."""
+    for info in data["spaces"].values():
+        if not info.get("country"):
+            seen = data.get("seen_country", {}).get(info["owner"])
+            info["country"] = seen.most_common(1)[0][0] if seen else "IN" if info.get("zone") in plans.INDIA_ZONES else ""
 
 
 async def load_activity_log(db, data, mark):
     """The activity log (activity_log.py) is the accurate record of who used a workspace, from the day it started.
     Days before that keep the estimate from key actions above."""
-    data.update({"members": defaultdict(lambda: defaultdict(set)), "devices": defaultdict(list), "log_start": None, "steps": defaultdict(dict)})
+    data.update({"members": defaultdict(lambda: defaultdict(set)), "devices": defaultdict(list), "log_start": None, "steps": defaultdict(dict),
+                 "user_days": defaultdict(set), "seen_country": defaultdict(Counter)})
     try:
-        for event in await rows(db.activity_events, None, {"workspace_id": 1, "user_id": 1, "day": 1, "device": 1}):
+        for event in await rows(db.activity_events, None, {"workspace_id": 1, "user_id": 1, "day": 1, "device": 1, "country": 1}):
             ws, moment = event.get("workspace_id"), when(event.get("day"))
+            if moment and event.get("user_id"):
+                data["user_days"][str(event["user_id"])].add(moment.date())
+                if event.get("country"):
+                    data["seen_country"][str(event["user_id"])][str(event["country"]).upper()] += 1
             if ws not in data["spaces"] or not moment:
                 continue
             day = moment.date()
@@ -248,9 +265,36 @@ def cohorts(data, ids, now, weeks=9):
     return table
 
 
+def user_cohorts(data, ids, now, exclude_team, everyone_counts, weeks=9):
+    """The same table per person: people who signed up each week, and the share of them who used the app in week N.
+    A person's use is known only from the activity log, so a week that ended before the log started stays empty."""
+    owners = {data["spaces"][ws]["owner"] for ws in ids}
+    people = {uid: moment for uid, user in data["users"].items() if (moment := when(user.get("created_at")))
+              and not (exclude_team and is_team(user)) and (everyone_counts or uid in owners)}
+    log_start = data.get("log_start")
+    monday = (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    table = []
+    for back in range(weeks - 1, -1, -1):
+        start = monday - timedelta(days=7 * back)
+        group = [uid for uid, moment in people.items() if start <= moment < start + timedelta(days=7)]
+        cells = []
+        for week in range(5):
+            if not group or (week and start + timedelta(days=7 * (week + 1)) > now) or start > now:
+                cells.append(None)
+            elif week == 0:
+                cells.append(100)
+            elif not log_start or (start + timedelta(days=7 * week)).date() < log_start:
+                cells.append(None)
+            else:
+                cells.append(share(sum(any(7 * week <= (day - people[uid].date()).days <= 7 * week + 6 for day in data.get("user_days", {}).get(uid, ())) for uid in group), len(group)))
+        table.append({"week": start.date().isoformat(), "signups": len(group), "weeks": cells})
+    return table
+
+
 @router.get("/metrics")
 async def metrics(request: Request, days: int = 30, plan: Literal["", "free", "growth", "growth_pro"] = "",
-                  company: Literal["", "agency", "real_estate", "other"] = "", exclude_test: bool = True):
+                  company: Literal["", "agency", "real_estate", "other"] = "", exclude_test: bool = True,
+                  country: str = "", cohort: Literal["workspaces", "users"] = "workspaces"):
     db, _ = await plans.admin_user(request)
     if days not in (0, 7, 30, 90):
         raise HTTPException(422, "Period must be 7, 30, 90 or 0 (since launch)")
@@ -258,7 +302,12 @@ async def metrics(request: Request, days: int = 30, plan: Literal["", "free", "g
     data = await load(db, now)
     spaces = data["spaces"]
     everyone = [ws for ws, info in spaces.items() if info["created"] and not (exclude_test and info["team"])]
-    ids = [ws for ws in everyone if (not plan or spaces[ws]["plan"] == plan) and (not company or spaces[ws]["company"] == company)]
+    country = country.strip().upper()
+    if country and country != "UNKNOWN" and not (len(country) == 2 and country.isalpha()):
+        raise HTTPException(422, "Country must be a two-letter code, or unknown")
+    in_country = lambda ws: not country or (spaces[ws]["country"] or "UNKNOWN") == country
+    ids = [ws for ws in everyone if (not plan or spaces[ws]["plan"] == plan) and (not company or spaces[ws]["company"] == company) and in_country(ws)]
+    by_country = Counter(spaces[ws]["country"] or "UNKNOWN" for ws in everyone)
     launch = min((spaces[ws]["created"] for ws in everyone), default=now)
     start = now - timedelta(days=days) if days else launch
     current = figures(data, ids, start, now, now)
@@ -280,7 +329,9 @@ async def metrics(request: Request, days: int = 30, plan: Literal["", "free", "g
     return {"as_of": now.isoformat(), "days": days, "start": start.isoformat(), "workspaces": len(ids), "hidden_team_workspaces": len(spaces) - len(everyone) if exclude_test else 0,
             "log_since": data["log_start"].isoformat() if data.get("log_start") else None,
             "current": current, "previous": previous, "series": series, "funnel": funnel(data, ids, start, now, exclude_test),
-            "cohorts": cohorts(data, ids, now), "segments": segments}
+            "cohorts": cohorts(data, ids, now) if cohort == "workspaces" else user_cohorts(data, ids, now, exclude_test, not (plan or company or country)),
+            "cohort_unit": cohort, "segments": segments,
+            "countries": [{"code": code, "workspaces": count} for code, count in sorted(by_country.items(), key=lambda item: (item[0] == "UNKNOWN", -item[1], item[0]))]}
 
 
 # ---------------------------------------------------------------- workspaces

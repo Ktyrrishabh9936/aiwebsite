@@ -21,6 +21,7 @@ const METRICS = { as_of: "2026-12-04T12:00:00+00:00", days: 30, workspaces: 20, 
   series: Array.from({ length: 30 }, (_, index) => ({ day: `2026-11-${String(index + 5).padStart(2, "0")}`.replace("2026-11-3", "2026-12-0"), active: index % 5, average: 2 })),
   funnel: [{ label: "Signed up", note: "", count: 20 }, { label: "Picked company type", note: "Quick start 1", count: 18 }, { label: "Connected a lead source", note: "Sheet, form or workflow", count: 9 }],
   cohorts: [{ week: "2026-11-23", signups: 5, weeks: [100, 60, null, null, null] }, { week: "2026-11-30", signups: 0, weeks: [null, null, null, null, null] }],
+  countries: [{ code: "IN", workspaces: 14 }, { code: "UNKNOWN", workspaces: 6 }], cohort_unit: "workspaces",
   segments: [{ label: "Growth", workspaces: 6, active: 4, time_to_value: 16, acceptance: 71, tasks_done: 78, week1: 74, week4: null }] };
 const WORKSPACES = { totals: { workspaces: 2, customers: 1, paying_accounts: 1, active_30_days: 1 }, workspaces: [
   { id: "w1", name: "Northlight", owner_name: "Riya", owner_email: "riya@northlight.studio", team: false, plan: "growth", plan_name: "Growth", period_end: "2027-01-01T00:00:00+00:00", company: "agency", created_at: "2026-11-24T10:00:00+00:00", leads: 412, leads_this_month: 38, ai_calls: 120, members: 2, last_active: "2026-12-02" },
@@ -62,7 +63,7 @@ test("product metrics shows live figures, changes against the period before, and
   await show(<AdminMetrics />);
   expect(current()).toBe("Product metrics");
   expect(container.querySelector("h1").textContent).toBe("Product metricsLive data");
-  expect(api.get).toHaveBeenCalledWith("/admin/metrics", { params: { days: 30, plan: "", company: "", exclude_test: true } });
+  expect(api.get).toHaveBeenCalledWith("/admin/metrics", { params: { days: 30, plan: "", company: "", country: "", cohort: "workspaces", exclude_test: true } });
   const cards = [...container.querySelectorAll(".ax-kpi")].map((card) => card.textContent);
   expect(cards).toHaveLength(8);
   expect(cards[0]).toContain("TIME TO FIRST VALUE18 minmedian↓ 6 min vs the 30 days before");
@@ -80,10 +81,17 @@ test("product metrics shows live figures, changes against the period before, and
   expect(container.querySelector("svg[role=img]").getAttribute("aria-label")).toContain("Daily active teams over 30 days");
   await act(async () => [...container.querySelectorAll('[aria-label="Period"] button')].find((node) => node.textContent === "Since launch").click());
   await flush();
-  expect(api.get).toHaveBeenLastCalledWith("/admin/metrics", { params: { days: 0, plan: "", company: "", exclude_test: true } });
+  expect(api.get).toHaveBeenLastCalledWith("/admin/metrics", { params: { days: 0, plan: "", company: "", country: "", cohort: "workspaces", exclude_test: true } });
   await setValue(container.querySelector('select[aria-label="Plan"]'), "growth");
   await flush();
-  expect(api.get).toHaveBeenLastCalledWith("/admin/metrics", { params: { days: 0, plan: "growth", company: "", exclude_test: true } });
+  expect(api.get).toHaveBeenLastCalledWith("/admin/metrics", { params: { days: 0, plan: "growth", company: "", country: "", cohort: "workspaces", exclude_test: true } });
+  expect([...container.querySelectorAll('select[aria-label="Country"] option')].map((node) => node.textContent)).toEqual(["Country: All", "Country: India (14)", "Country: Not known (6)"]);
+  await setValue(container.querySelector('select[aria-label="Country"]'), "IN");
+  await flush();
+  expect(api.get).toHaveBeenLastCalledWith("/admin/metrics", { params: { days: 0, plan: "growth", company: "", country: "IN", cohort: "workspaces", exclude_test: true } });
+  await act(async () => [...container.querySelectorAll('[aria-label="Cohort unit"] button')][1].click());
+  await flush();
+  expect(api.get).toHaveBeenLastCalledWith("/admin/metrics", { params: { days: 0, plan: "growth", company: "", country: "IN", cohort: "users", exclude_test: true } });
 });
 
 test("the admin area stays closed to people who are not Arevei admins", async () => {

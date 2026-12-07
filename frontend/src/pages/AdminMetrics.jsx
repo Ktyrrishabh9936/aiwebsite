@@ -8,6 +8,8 @@ import "./AdminMetrics.css";
 const PERIODS = [[7, "7 days"], [30, "30 days"], [90, "90 days"], [0, "Since launch"]];
 const pct = (value) => (value == null ? "—" : `${value}%`);
 const minutes = (value) => (value == null ? "—" : value >= 2880 ? `${Math.round(value / 1440)} days` : value >= 120 ? `${Math.round(value / 60)} h` : `${value} min`);
+const REGION_NAMES = typeof Intl !== "undefined" && Intl.DisplayNames ? new Intl.DisplayNames(["en"], { type: "region" }) : null;
+const countryName = (code) => { if (code === "UNKNOWN") return "Not known"; try { return REGION_NAMES?.of(code) || code; } catch { return code; } };
 const dayLabel = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 /** Change against the period before, e.g. "↑ 9 pts vs the 30 days before". lowerIsBetter flips the colour. */
@@ -60,7 +62,9 @@ export default function AdminMetrics() {
   const [plan, setPlan] = useState("");
   const [company, setCompany] = useState("");
   const [excludeTest, setExcludeTest] = useState(true);
-  const [data, error] = useAdminData("/admin/metrics", { days, plan, company, exclude_test: excludeTest });
+  const [country, setCountry] = useState("");
+  const [cohort, setCohort] = useState("workspaces");
+  const [data, error] = useAdminData("/admin/metrics", { days, plan, company, country, cohort, exclude_test: excludeTest });
   const now = data?.current;
   const before = data?.previous;
   const cmp = (key, unit, lowerIsBetter) => <Delta now={now[key]} before={before?.[key]} unit={unit} days={data.days} lowerIsBetter={lowerIsBetter} />;
@@ -75,6 +79,9 @@ export default function AdminMetrics() {
       <div>
         <select className="ax-tab" aria-label="Plan" value={plan} onChange={(event) => setPlan(event.target.value)}><option value="">Plan: All</option><option value="free">Plan: Free</option><option value="growth">Plan: Growth</option><option value="growth_pro">Plan: Growth Pro</option></select>
         <select className="ax-tab" aria-label="Company type" value={company} onChange={(event) => setCompany(event.target.value)}><option value="">Company type: All</option><option value="agency">Company type: Agency</option><option value="real_estate">Company type: Real estate</option><option value="other">Company type: Other</option></select>
+        <select className="ax-tab" aria-label="Country" value={country} onChange={(event) => setCountry(event.target.value)}><option value="">Country: All</option>
+          {(data?.countries || []).map((row) => <option key={row.code} value={row.code}>{`Country: ${countryName(row.code)} (${row.workspaces})`}</option>)}
+          {country && !(data?.countries || []).some((row) => row.code === country) && <option value={country}>{`Country: ${countryName(country)}`}</option>}</select>
         <button type="button" className="ax-tab" aria-pressed={excludeTest} onClick={() => setExcludeTest(!excludeTest)}>Exclude Arevei test workspaces{excludeTest ? " ✓" : ""}</button>
       </div>
     </div>
@@ -107,11 +114,12 @@ export default function AdminMetrics() {
       </div>
 
       <div className="ax-two">
-        <section className="ax-card"><div><h2>Weekly retention by sign-up cohort</h2><p>% of the workspaces created each week that did a key action in week N</p></div>
+        <section className="ax-card"><div className="ax-card-head"><div><h2>Weekly retention by sign-up cohort</h2><p>{(data.cohort_unit || "workspaces") === "users" ? "% of the people who signed up each week that used the app in week N" : "% of the workspaces created each week that did a key action in week N"}</p></div>
+          <div className="ax-seg" role="group" aria-label="Cohort unit">{[["workspaces", "Workspaces"], ["users", "Users"]].map(([value, label]) => <button key={value} type="button" className="ax-tab" aria-pressed={cohort === value} onClick={() => setCohort(value)}>{label}</button>)}</div></div>
           <div className="ax-scroll"><table className="ax-cohort"><thead><tr><th scope="col">Cohort (week of)</th><th scope="col">Sign-ups</th>{[0, 1, 2, 3, 4].map((week) => <th key={week} scope="col" data-key={week === 1 || week === 4 || undefined}>Week {week}</th>)}</tr></thead>
             <tbody>{data.cohorts.map((row) => <tr key={row.week}><th scope="row">{dayLabel(row.week)}</th><td>{row.signups}</td>
               {row.weeks.map((value, week) => <td key={week}><div className="ax-cell" style={value == null ? undefined : { background: `rgba(255,90,31,${(0.12 + 0.78 * (value / 100)).toFixed(2)})`, color: value >= 55 ? "#100806" : "#F5F0E8" }}>{value == null ? "" : `${value}%`}</div></td>)}</tr>)}</tbody></table></div>
-          <p className="ax-what" style={{ margin: 0, fontSize: 13, color: "var(--sm-text-secondary)" }}>An empty cell means that week has not finished yet, or nobody signed up that week.</p></section>
+          <p className="ax-what" style={{ margin: 0, fontSize: 13, color: "var(--sm-text-secondary)" }}>An empty cell means that week has not finished yet, or nobody signed up that week.{(data.cohort_unit || "workspaces") === "users" && ` A person’s use is counted from the activity log${data.log_since ? `, which started on ${dayLabel(data.log_since)}` : ", which has no rows yet"}; weeks before it stay empty.`}</p></section>
         <section className="ax-card"><div><h2>AI action acceptance by type</h2><p>Approved, of approved or removed · {period}</p></div>
           {now.by_kind.length === 0 ? <p className="ax-note">No plan action was approved or removed in this period.</p> : <div className="ax-bars">{now.by_kind.map((row) => { const value = Math.round((row.approved / row.decided) * 100); return <div key={row.kind}>
             <div><span>{row.label}</span><span><b>{value}%</b> <span>of {row.decided.toLocaleString()}</span></span></div><div><div style={{ width: `${value}%` }} /></div></div>; })}</div>}
@@ -131,11 +139,11 @@ export default function AdminMetrics() {
           <li><code>ai_ops_actions (approved / removed)</code><span>AI action acceptance</span></li>
           <li><code>manager_runs, follow-up timeline, plan approvals</code><span>key actions → daily active teams and retention</span></li>
           <li><code>activity_events (one row per person, per hour)</code><span>signed-in use and device → active teams, retention, members per team, phone share. Only from the day the log started.</span></li>
+          <li><code>billing country, visit country, timezone</code><span>country filter: the billing country given at checkout, else the country the owner’s visits come from (logged from now on), else India when the saved timezone is India’s. The rest show as “Not known”.</span></li>
           <li><code>onboarding_steps</code><span>when each quick start step was first reached → activation funnel. Sign-ups from before the log use the saved quick start position instead.</span></li></ul></div>
           <div><p>NOT STORED YET, SO NOT SHOWN</p><ul>
             <li><code>ai_ops_actions.edited</code><span>“edited, then approved” cannot be told apart from plain approved</span></li>
-            <li><code>stage changes and bulk updates by AI</code><span>not recorded as proposals, so they are not in acceptance</span></li>
-            <li><code>country</code><span>known only for accounts that reached checkout, so a country filter would hide most free teams. It is left out until sign-up stores a country.</span></li></ul></div></div>
+            <li><code>stage changes and bulk updates by AI</code><span>not recorded as proposals, so they are not in acceptance</span></li></ul></div></div>
         <p className="ax-what" style={{ margin: 0, fontSize: 12, color: "var(--sm-text-secondary)" }}>Key action = approve an AI action, create or finish a follow-up, or message AI Manager. Opening the app alone doesn’t count, so “active” means real work.</p></section>
     </>}
   </AdminLayout>;

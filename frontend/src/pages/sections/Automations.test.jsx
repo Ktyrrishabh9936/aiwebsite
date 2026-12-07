@@ -145,3 +145,20 @@ test("the chat setup asks four questions, then saves the rules and a switched-of
   expect(api.post).toHaveBeenCalledWith("/workspaces/w1/automations/a1/toggle", { enabled: true });
   expect(mockNavigate).toHaveBeenCalledWith("/app/w/w1/agents/automations");
 });
+
+test("the list asks whether the lead joined before a no-show step runs, and applies a timing tip only on Apply", async () => {
+  const page = { ...PAGE, outbox: [{ id: "q1", lead_id: "l1", lead_name: "Priya Sharma", message: "Did Priya Sharma join the meeting?", wa_link: "", ask: "no_show", at: "2026-12-07T06:00:00Z" }],
+    suggestion: { key: "evening_call", automation_id: "a1", step_id: "s3", text: "Leads answer evening calls more often here: 67% after 5 pm against 17% earlier.", action: "Move the day 1 call to 6:30 pm.", why: "4 of 6 answered after 5 pm." } };
+  api.get.mockImplementation(() => Promise.resolve({ data: page }));
+  await show(<Automations />);
+  expect(container.textContent).not.toContain("WhatsApp messages for you to send");
+  expect(container.textContent).toContain("Pulse: Leads answer evening calls more often here");
+  expect(container.textContent).not.toContain("4 of 6 answered");
+  await click(button("See why"));
+  expect(container.textContent).toContain("4 of 6 answered after 5 pm.");
+  expect(api.post).not.toHaveBeenCalled();
+  await click(button("Apply"));
+  expect(api.post).toHaveBeenCalledWith("/workspaces/w1/automations/a1/suggestion", { key: "evening_call", step_id: "s3" });
+  await click(button("Nobody joined"));
+  expect(api.post).toHaveBeenCalledWith("/workspaces/w1/automations/outbox/q1/joined", { joined: false });
+});

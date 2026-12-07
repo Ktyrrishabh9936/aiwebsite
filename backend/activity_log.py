@@ -19,6 +19,21 @@ def device_of(request):
     return "phone" if any(mark in agent for mark in ("mobi", "android", "iphone")) else "web" if agent else ""
 
 
+COUNTRY_HEADERS = ("cf-ipcountry", "x-vercel-ip-country", "cloudfront-viewer-country", "x-country-code")
+
+
+def country_of(request):
+    """Two-letter country of the visitor's IP when the edge reports one, else ''."""
+    try:
+        for header in COUNTRY_HEADERS:
+            code = (request.headers.get(header) or "").strip().upper()
+            if len(code) == 2 and code.isalpha() and code != "XX":
+                return code
+    except Exception:
+        pass
+    return ""
+
+
 async def record(db, workspace_id, user_id, kind="active", request=None, now=None):
     """Note that this person used this workspace in this hour. Returns True when a row was written."""
     try:
@@ -32,7 +47,7 @@ async def record(db, workspace_id, user_id, kind="active", request=None, now=Non
         _seen[key] = True
         await db.activity_events.update_one(
             {"workspace_id": key[0], "user_id": key[1], "kind": key[2], "hour": hour},
-            {"$setOnInsert": {"day": hour[:10], "at": now.isoformat(), "device": device_of(request)}}, upsert=True)
+            {"$setOnInsert": {"day": hour[:10], "at": now.isoformat(), "device": device_of(request), "country": country_of(request)}}, upsert=True)
         return True
     except Exception:
         return False

@@ -87,6 +87,8 @@ export default function Automations() {
   const [error, setError] = useState("");
   const [dialog, setDialog] = useState(null);   // "new" | "rules" | {on: automation}
   const [busy, setBusy] = useState("");
+  const [why, setWhy] = useState(false);
+  const [hideTip, setHideTip] = useState(false);
 
   const load = useCallback(() => api.get(`/workspaces/${ws.id}/automations`).then(({ data: page }) => { setData(page); setError(""); }).catch((e) => setError(problem(e))), [ws.id]);
   useEffect(() => { load(); }, [load]);
@@ -101,17 +103,26 @@ export default function Automations() {
     try { const { data: made } = await api.post(`/workspaces/${ws.id}/automations`, { template }); navigate(`${base}/automations/${made.id}`); }
     catch (e) { toast.error(problem(e)); } finally { setBusy(""); }
   };
+  const joined = async (run, value) => {
+    try { await api.post(`/workspaces/${ws.id}/automations/outbox/${run.id}/joined`, { joined: value }); toast.success(value ? "Good. The no-show step was skipped." : "The no-show step runs now."); await load(); } catch (e) { toast.error(problem(e)); }
+  };
+  const applyTip = async () => {
+    const tip = data.suggestion; setBusy("tip");
+    try { await api.post(`/workspaces/${ws.id}/automations/${tip.automation_id}/suggestion`, { key: tip.key, step_id: tip.step_id }); toast.success("Timing updated"); await load(); }
+    catch (e) { toast.error(problem(e)); } finally { setBusy(""); }
+  };
   const sent = async (run) => {
     try { await api.post(`/workspaces/${ws.id}/automations/outbox/${run.id}/sent`); await load(); } catch (e) { toast.error(problem(e)); }
   };
 
   const crumb = <p className="am-crumb"><Link to={base}>AI crew</Link> › Automations</p>;
-  const head = <header className="am-head"><div><h1>Automations</h1><p>When the AI calls, emails and reminds, stage by stage. Each one runs only while it is switched on.</p></div>
+  const head = <header className="am-head"><div><h1>Automations</h1><p>When the AI calls, messages and reminds, by stage. Ping runs them.</p></div>
     <div className="am-actions"><button type="button" className="am-btn" disabled={!data} onClick={() => setDialog("new")}>+ New automation</button>
       <Link className="am-btn" data-kind="primary" to={`${base}/automations/setup`}>Set up with AI Manager</Link></div></header>;
   if (!data) return <div className="sm am">{crumb}{head}{error ? <p role="alert" className="sm-alert">{error}</p> : <p className="am-muted">Loading…</p>}</div>;
 
   const { stats, rules, plan } = data;
+  const questions = data.outbox.filter((run) => run.ask === "no_show"), toSend = data.outbox.filter((run) => !run.ask);
   return <div className="sm am">
     {crumb}{head}
     <section className="am-stats" aria-label="Automation figures">
@@ -121,9 +132,22 @@ export default function Automations() {
       <div className="am-stat" data-text><span>Best touch</span><strong>{stats.best_touch ? <>{stats.best_touch.label} <small>{stats.best_touch.replies} {stats.best_touch.replies === 1 ? "reply" : "replies"}</small></> : <small>No replies yet</small>}</strong></div>
     </section>
 
-    {data.outbox.length > 0 && <section className="am-card" data-tone="warm" aria-label="WhatsApp messages for you to send">
+    {data.suggestion && !hideTip && <section className="am-tip" aria-label="Suggested timing change">
+      <p><b>Pulse:</b> {data.suggestion.text} <span>{data.suggestion.action}</span>{" "}
+        <button type="button" className="am-text" disabled={busy === "tip"} onClick={applyTip}>Apply</button> · <button type="button" className="am-text" aria-expanded={why} onClick={() => setWhy(!why)}>See why</button> · <button type="button" className="am-text" onClick={() => setHideTip(true)}>Not now</button></p>
+      {why && <p className="am-small">{data.suggestion.why} Applying changes only that step’s time of day; the automation stays {data.automations.find((item) => item.id === data.suggestion.automation_id)?.enabled ? "on" : "off"}.</p>}
+    </section>}
+
+    {questions.length > 0 && <section className="am-card" data-tone="warm" aria-label="Did the lead join?">
+      <h2>Did the lead join the meeting?</h2>
+      <ul className="am-outbox">{questions.map((run) => <li key={run.id}><div><strong>{run.lead_name}</strong><p>{run.message}</p></div>
+        <div className="am-actions"><button type="button" className="am-btn" data-size="sm" data-kind="primary" onClick={() => joined(run, false)}>Nobody joined</button>
+          <button type="button" className="am-btn" data-size="sm" onClick={() => joined(run, true)}>They joined</button></div></li>)}</ul>
+    </section>}
+
+    {toSend.length > 0 && <section className="am-card" data-tone="warm" aria-label="WhatsApp messages for you to send">
       <h2>WhatsApp messages for you to send</h2>
-      <ul className="am-outbox">{data.outbox.map((run) => <li key={run.id}><div><strong>{run.lead_name}</strong><p>{run.message}</p></div>
+      <ul className="am-outbox">{toSend.map((run) => <li key={run.id}><div><strong>{run.lead_name}</strong><p>{run.message}</p></div>
         <div className="am-actions"><a className="am-btn" data-size="sm" data-kind="primary" href={run.wa_link} target="_blank" rel="noreferrer">Open WhatsApp</a>
           <button type="button" className="am-btn" data-size="sm" onClick={() => sent(run)}>Mark as sent</button></div></li>)}</ul>
     </section>}
@@ -148,7 +172,7 @@ export default function Automations() {
       <aside className="am-col">
         <section className="am-card"><h2>Rules for every automation</h2>
           <dl className="am-rules">
-            <div><dt>Calling hours</dt><dd>{hoursText(rules)}</dd></div>
+            <div><dt>Calling hours</dt><dd>{hoursText(rules)}, {rules.timezone} time</dd></div>
             <div><dt>Days off</dt><dd>{daysOffText(rules)}</dd></div>
             <div><dt>Calls per lead</dt><dd>At most {rules.max_calls_per_lead_per_day} a day</dd></div>
             <div><dt>When a lead replies</dt><dd>{rules.stop_on_reply ? "The flow stops (answered call or call back)" : "The flow goes on"}</dd></div>
