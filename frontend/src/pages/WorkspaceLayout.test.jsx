@@ -45,6 +45,8 @@ test("navigation has the seven destinations and names the catalogue for the work
   expect(activeKey("crm", "?tab=reminders")).toBe("followups");
   expect(activeKey("crm", "")).toBe("leads");
   expect(activeKey("", "")).toBe("manager");
+  expect(["daily-plan", "customers", "qualification", "ai", "properties", "overview", "workflows", "settings", "tasks"].map((section) => activeKey(section, "")))
+    .toEqual(["manager", "leads", "crew", "crew", "catalog", "reports", "settings", "settings", ""]);
 });
 
 test("the shell shows the sidebar, counts, trial card and switches workspace", async () => {

@@ -53,6 +53,8 @@
 .sh:not([data-home]) .sm.sh-top { padding-bottom: 16px; border-bottom: 1px solid var(--sm-border); }
 .sh-top-phone { display: none; }
 .sh-top-title :is(h1, .sh-h1) { margin: 0; font-size: 26px; line-height: 34px; font-weight: 700; }
+.sm .sh-crumb { display: block; font-size: 13px; line-height: 18px; color: var(--sm-text-secondary); text-decoration: none; }
+.sm .sh-crumb:hover { color: var(--sm-warm-ivory); }
 .sh-top-title p:not(.sh-h1) { margin: 0; font-size: 14px; color: var(--sm-text-secondary); }
 .sh-top-actions { display: flex; align-items: center; gap: 12px; }
 .sh-mode { display: flex; padding: 4px; border-radius: var(--sm-radius-pill); background: var(--sm-bg-secondary); border: 1px solid var(--sm-border); }

@@ -51,17 +51,23 @@ export function mainNavigation(modules) {
   ];
 }
 
-// Pages that are not in the main navigation yet; they move into the new screens part by part.
-const MORE_PAGES = [["daily-plan", "Today’s plan"], ["overview", "Charts and payments"], ["ai", "AI control"], ["qualification", "Qualification"],
-  ["workflows", "Lead sources"], ["tasks", "Tasks"], ["blogs", "Blogs"], ["projects", "Code projects"]];
-// Screens that already bring their own page header in the new design.
-const OWN_HEADER = ["daily-plan", "leads", "follow-ups", "customers", "reports"];
-const TITLES = { crm: "Lead", settings: "Settings", manager: "AI Manager", setup: "AI setup", embed: "Blogs", ...Object.fromEntries(MORE_PAGES) };
+// Arevei tools sit outside the SalesMars navigation; they open from the account menu.
+const TOOLS = [["tasks", "Content tasks"], ["blogs", "Blogs"], ["projects", "Code projects"]];
+// Every page belongs to one sidebar destination, so the sidebar always shows where you are.
+const HOME_OF = { "": "manager", "daily-plan": "manager", manager: "manager", brain: "brain", leads: "leads", crm: "leads", customers: "leads", "follow-ups": "followups",
+  agents: "crew", ai: "crew", qualification: "crew", setup: "crew", properties: "catalog", "products-services": "catalog", reports: "reports", overview: "reports",
+  settings: "settings", workflows: "settings" };
+// Pages that still use the shell's title bar, with the page they are opened from.
+const TITLES = { crm: "Lead", manager: "AI Manager chat", setup: "AI setup", embed: "Blogs", overview: "Charts and payments", ai: "AI control", qualification: "Qualification questions",
+  workflows: "Lead sources", tasks: "Content tasks", blogs: "Blogs", projects: "Code projects" };
+const PARENTS = { crm: ["leads", "Leads"], manager: ["", "AI Manager"], setup: ["agents", "AI crew"], overview: ["reports", "Reports"], ai: ["agents", "AI crew"],
+  qualification: ["agents", "AI crew"], workflows: ["settings", "Settings"] };
+// Screens that bring their own page header in the new design.
+const OWN_HEADER = ["daily-plan", "leads", "follow-ups", "customers", "reports", "settings", "agents", "brain", "properties", "products-services"];
 
-export function activeKey(section, search, modules) {
-  if (section === "crm") return new URLSearchParams(search).get("tab") === "reminders" ? "followups" : "leads";
-  if (section === "customers") return "leads";
-  return mainNavigation(modules).find((item) => item.to === section)?.key || (section === "settings" ? "settings" : "");
+export function activeKey(section, search) {
+  if (section === "crm" && new URLSearchParams(search).get("tab") === "reminders") return "followups";
+  return HOME_OF[section] || "";
 }
 
 function useDismiss(open, close) {
@@ -252,8 +258,10 @@ export default function WorkspaceLayout() {
 
   const base = `/app/w/${wsId}`;
   const items = mainNavigation(ws.modules);
-  const active = agentMode ? "" : activeKey(currentSection, location.search, ws.modules);
-  const title = agentMode ? "AI Manager" : items.find((item) => item.key === active)?.label || TITLES[currentSection] || "Workspace";
+  const active = agentMode ? "" : activeKey(currentSection, location.search);
+  const title = agentMode ? "AI Manager" : /\/agents\/directory$/.test(location.pathname) ? "All AI roles" : TITLES[currentSection] || items.find((item) => item.key === active)?.label || "Workspace";
+  const isDirectory = /\/agents\/directory$/.test(location.pathname);
+  const parent = agentMode ? null : isDirectory ? ["agents", "AI crew"] : PARENTS[currentSection];
   const zone = user?.onboarding?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
   const zoneLabel = /^Asia\/(Kolkata|Calcutta)$/.test(zone) ? "IST" : new Intl.DateTimeFormat("en-GB", { timeZone: zone, timeZoneName: "short" }).formatToParts(new Date()).find((part) => part.type === "timeZoneName")?.value || zone;
   const today = new Date().toLocaleDateString("en-GB", { timeZone: zone, weekday: "long", day: "numeric", month: "long" }).replace(/^(\w+) /, "$1, ");
@@ -268,7 +276,7 @@ export default function WorkspaceLayout() {
   const initial = (user?.name || user?.email || "?").trim().charAt(0).toUpperCase();
 
   return (
-    <div className="app-shell sh" data-home={isHome || undefined} data-own-header={(!agentMode && (OWN_HEADER.includes(currentSection) || /\/settings\/(usage|workspace)$/.test(location.pathname))) || undefined} data-ai={agentMode || undefined}>
+    <div className="app-shell sh" data-home={isHome || undefined} data-own-header={(!agentMode && OWN_HEADER.includes(currentSection) && !isDirectory) || undefined} data-ai={agentMode || undefined}>
       <a href="#workspace-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:bg-background focus:p-3 focus:rounded-lg">Skip to content</a>
       <aside aria-label="Sidebar" className="sm sh-side">
         <div className="sh-logo"><SalesMarsLogo to={base} /></div>
@@ -291,7 +299,7 @@ export default function WorkspaceLayout() {
         </header>}
         <header className="sm sh-top">
           <div className="sh-top-phone">{switcher(true)}{freeCalls && <Link className="sh-free" to={`/app/plans?ws=${wsId}`}>{freeCalls}</Link>}</div>
-          <div className="sh-top-title">{isHome && !agentMode ? <h1>{title}</h1> : <p className="sh-h1">{title}</p>}{isHome && <p>{today} · {zoneLabel}</p>}</div>
+          <div className="sh-top-title">{parent && <Link className="sh-crumb" to={`${base}${parent[0] ? `/${parent[0]}` : ""}`}>← {parent[1]}</Link>}{isHome && !agentMode ? <h1>{title}</h1> : <p className="sh-h1">{title}</p>}{isHome && <p>{today} · {zoneLabel}</p>}</div>
           <div className="sh-top-actions">
             <div role="group" aria-label="Mode" className="sh-mode">
               <button type="button" aria-pressed={!agentMode} onClick={() => setAgentMode(false)}>Human mode</button>
@@ -308,11 +316,11 @@ export default function WorkspaceLayout() {
                 <div className="sh-who"><b>{user?.name || "Account"}</b><span>{user?.email}</span></div>
                 <div className="sh-model"><span>AI model</span><ModelPicker value={ws.model_id} onChange={changeModel} /></div>
                 <div className="sh-model"><span>What’s new</span><ProductUpdates userId={user?.id} wsId={wsId} onExplore={(path) => { setPanel(""); navigate(path); }} /></div>
-                <p className="sh-panel-label">MORE PAGES</p>
-                <div className="sh-links">{MORE_PAGES.map(([to, label]) => <Link key={to} to={`${base}/${to}`}>{label}</Link>)}</div>
-                <div className="sh-links sh-links-end"><Link to={`/app/plans?ws=${wsId}`}>Plans and billing</Link><Link to={`${base}/settings`}>Settings</Link>
-                  {user?.role === "admin" && <Link to="/app/admin/coupons">Admin · Coupons & offers</Link>}
-                  {user?.role === "admin" && <Link to="/app/admin/pricing">Admin · Region pricing</Link>}
+                <div className="sh-links"><Link to={`${base}/settings/usage`}>Plan and usage</Link><Link to={`/app/plans?ws=${wsId}`}>Plans and billing</Link>
+                  <Link to={`${base}/settings/workspace`}>Workspaces</Link><Link to={`${base}/settings`}>Settings</Link></div>
+                <p className="sh-panel-label">AREVEI TOOLS</p>
+                <div className="sh-links">{TOOLS.map(([to, label]) => <Link key={to} to={`${base}/${to}`}>{label}</Link>)}</div>
+                <div className="sh-links sh-links-end">{user?.role === "admin" && <Link to="/app/admin/metrics">Arevei admin</Link>}
                   <button type="button" data-testid="account-logout" onClick={signOut}>Log out</button></div>
               </div>}
             </div>
@@ -335,8 +343,8 @@ export default function WorkspaceLayout() {
         <div className="sh-sheet" role="dialog" aria-modal="true" aria-label="More">
           <nav aria-label="More pages" className="sh-nav">{items.filter((item) => !["manager", "leads", "followups"].includes(item.key)).map((item) => navLink(item, { "data-testid": `more-${item.key}` }))}
             <Link to={`${base}/settings`} aria-current={active === "settings" ? "page" : undefined}>{ICONS.settings}<span>Settings</span></Link></nav>
-          <p className="sh-panel-label">MORE PAGES</p>
-          <div className="sh-links">{MORE_PAGES.map(([to, label]) => <Link key={to} to={`${base}/${to}`}>{label}</Link>)}</div>
+          <p className="sh-panel-label">AREVEI TOOLS</p>
+          <div className="sh-links">{TOOLS.map(([to, label]) => <Link key={to} to={`${base}/${to}`}>{label}</Link>)}</div>
           <div className="sh-links sh-links-end"><button type="button" onClick={() => { setPanel(""); setAgentVisited(true); setAgentMode(true); }}>AI mode</button>
             <Link to={`/app/plans?ws=${wsId}`}>Plans and billing</Link><button type="button" onClick={signOut}>Log out</button></div>
         </div>

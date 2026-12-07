@@ -39,6 +39,7 @@
 .cu-deals { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .cu-deals li { padding: 14px; border-radius: var(--sm-radius-card); background: var(--sm-bg-secondary); border: 1px solid var(--sm-border); font-size: 13px; color: var(--sm-text-secondary); }
 .sm .cu-deals a { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--sm-warm-ivory); text-decoration: none; }
+.sm .cu-deals a.cu-pay { display: inline; margin: 0; font-size: 13px; font-weight: 500; color: var(--sm-solar-amber); text-decoration: underline; }
 .cu-life form { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid var(--sm-border); }
 .cu-life textarea { min-height: 88px; padding: 10px 14px; height: auto; }
 .cu-life select.sm-input, .cu-life .sm-input { color-scheme: dark; }

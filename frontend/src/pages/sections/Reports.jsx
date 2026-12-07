@@ -94,7 +94,7 @@ export default function Reports() {
     <div className="fu-split">
       <section className="fu-card"><h2>Funnel · {{ month: new Date().toLocaleDateString("en-GB", { month: "long" }), quarter: "last 3 months", year: String(new Date().getFullYear()) }[period]}</h2>
         {!data ? <p className="ld-muted">Loading…</p> : <div className="rp-funnel">{funnel.map((row) => <div key={row.key}><span>{row.label}</span><span className="rp-bar"><span style={{ width: `${Math.round((row.count / top) * 100)}%` }} /></span><span>{row.count}</span></div>)}</div>}
-        <p className="ld-muted rp-foot">Counts leads created in this period by the stage they have reached. Lost leads are left out. <Link to={`/app/w/${ws.id}/crm?tab=performance`}>Detailed call and qualification report</Link></p></section>
+        <p className="ld-muted rp-foot">Counts leads created in this period by the stage they have reached. Lost leads are left out. <Link to={`/app/w/${ws.id}/crm?tab=performance`}>Detailed call and qualification report</Link> · <Link to={`/app/w/${ws.id}/overview`}>Charts and payments</Link></p></section>
       <div className="fu-side">
         <section className="fu-card"><h2>{finding?.title || "Bottleneck"}</h2><p>{!data ? "…" : finding ? finding.text : "Not enough leads in this period to point at one step yet."}</p></section>
         <section className="fu-card"><h2>AI calling</h2><table className="rp-table"><tbody>

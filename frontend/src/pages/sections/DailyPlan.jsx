@@ -82,7 +82,7 @@ export default function DailyPlan() {
   const { settings, run } = data;
   const agents = data.agents || [];
   const base = `/app/w/${wsId}`;
-  const leadLink = (id) => `${base}/crm?lead=${id}`;
+  const leadLink = (id) => `${base}/leads/${id}`;
   const preparing = run && ["strategy", "ready"].includes(run.status);
   const approval = run?.approval?.status;
   const pending = approval === "pending" && groups.waiting.length > 0;
@@ -183,7 +183,7 @@ export default function DailyPlan() {
 
       <div className="dp-col">
         <section className="dp-card">
-          <div className="dp-card-head"><h2>Meetings</h2>{data.connectors?.calendar?.connected ? null : <Link to={`${base}/ai?tab=connections`}>Connect a calendar</Link>}</div>
+          <div className="dp-card-head"><h2>Meetings</h2>{data.connectors?.calendar?.connected ? null : <Link to={`${base}/settings/voice`}>Connect a calendar</Link>}</div>
           {groups.meetings.length === 0 ? <p className="dp-muted">When a lead asks for a meeting on a call, it is arranged and shown here.</p>
             : <ul className="dp-meetings">{groups.meetings.map((meeting) => <MeetingRow key={meeting.id} meeting={meeting} wsId={wsId} zone={zone} when={when} act={act} busy={busy} leadLink={leadLink} />)}</ul>}
         </section>
@@ -198,7 +198,7 @@ export default function DailyPlan() {
               {run.strategy.risks?.length > 0 && <ul data-tone="warn">{run.strategy.risks.map((text) => <li key={text}>{text}</li>)}</ul>}</div>}
             {(run.stats?.resting > 0 || run.deferred > 0) && <p className="dp-muted dp-small">{run.stats?.resting > 0 && `${plural(run.stats.resting, "lead")} left alone today. `}{run.deferred > 0 && `${plural(run.deferred, "lead")} moved to tomorrow because of today’s limits or calling hours.`}</p>}
           </>}
-          <p className="dp-small"><Link to={`${base}/ai?tab=daily`}>Change the run time</Link> · <Link to={`${base}/ai`}>Agents</Link></p>
+          <p className="dp-small"><Link to={`${base}/agents/autonomy`}>Change the run time</Link> · <Link to={`${base}/agents`}>AI crew</Link></p>
         </section>
       </div>
     </div>

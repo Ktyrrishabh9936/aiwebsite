@@ -88,7 +88,7 @@ function Submissions({ wsId, formId, refreshKey }) {
               <td className="p-3"><div className="font-medium">{r.name || "—"}</div><div className="text-xs text-muted-foreground">{[r.phone, r.email].filter(Boolean).join(" · ")}</div>{r.error && <div className="mt-1 max-w-xs truncate text-xs text-destructive" title={r.error}>{r.error}</div>}</td>
               <td className="p-3"><span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize ${RESULT_STYLE[r.result] || "bg-muted"}`}>{r.result}</span></td>
               <td className="p-3 text-xs text-muted-foreground">{r.utm?.utm_source ? <><span className="font-medium text-foreground">{r.utm.utm_source}</span>{r.utm.utm_campaign ? ` / ${r.utm.utm_campaign}` : ""}</> : "Direct"}</td>
-              <td className="p-3 text-right">{r.lead_id && <Link to={`/app/w/${wsId}/crm?lead=${r.lead_id}`} className="text-xs font-semibold text-primary hover:underline">Open lead</Link>}</td>
+              <td className="p-3 text-right">{r.lead_id && <Link to={`/app/w/${wsId}/leads/${r.lead_id}`} className="text-xs font-semibold text-primary hover:underline">Open lead</Link>}</td>
             </tr>
           ))}
         </tbody>
@@ -164,7 +164,7 @@ export default function LandingFormsWorkflow() {
     setTesting(true);
     try {
       const { data } = await api.post(`/workspaces/${wsId}/lead-forms/${selectedId}/test`, {});
-      toast.success("Test lead created in your CRM", { action: { label: "Open", onClick: () => window.open(`/app/w/${wsId}/crm?lead=${data.lead_id}`, "_self") } });
+      toast.success("Test lead created in your CRM", { action: { label: "Open", onClick: () => window.open(`/app/w/${wsId}/leads/${data.lead_id}`, "_self") } });
       await load(); setSubsKey((k) => k + 1);
     } catch (e) { toast.error(formatError(e.response?.data?.detail?.message || e.response?.data?.detail)); }
     finally { setTesting(false); }

@@ -2,11 +2,16 @@ import { Link } from "react-router-dom";
 import "../styles/salesmars.css";
 import "./SettingsNav.css";
 
-// The seven settings sections of the design. Sections that are not rebuilt yet open the screen that holds them today.
+// The seven settings sections of the design, each on its own route under /settings.
 export const SETTINGS_SECTIONS = [
-  ["sources", "Lead sources & team", "workflows"], ["voice", "Voice & channels", "settings#voice"], ["crm", "CRM setup", "crm?tab=settings"],
-  ["usage", "Plan & usage", "settings/usage"], ["workspace", "Workspace", "settings/workspace"], ["app", "App & alerts", "settings#app"], ["developer", "Developer", "settings#developer"],
+  ["sources", "Lead sources & team", "settings"], ["voice", "Voice & channels", "settings/voice"], ["crm", "CRM setup", "settings/crm"],
+  ["usage", "Plan & usage", "settings/usage"], ["workspace", "Workspace", "settings/workspace"], ["app", "App & alerts", "settings/app"], ["developer", "Developer", "settings/developer"],
 ];
+// Older links such as settings#voice or settings#sms open the tab that now holds that section.
+export const OLD_HASHES = { voice: "settings/voice", "daily-ai": "settings/voice", connectors: "settings/voice", sms: "settings/voice", app: "settings/app", developer: "settings/developer", billing: "settings/usage" };
+
+/** True for the workspace owner (and Arevei admins), who may change connections and setup. */
+export const canManage = (ws, user) => !ws.access_role || ws.access_role === "owner" || user?.role === "admin";
 
 /** Page title and section tabs shared by the Settings screens. */
 export default function SettingsNav({ ws, current, title = "Settings", subtitle, actions }) {

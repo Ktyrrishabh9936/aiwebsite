@@ -33,7 +33,7 @@ export default function JoinWorkspace() {
       localStorage.setItem("arevei_onboarded", "true");
       // Invited teammates join an existing workspace and skip owner onboarding.
       await api.post("/onboarding/complete", { skipped: false }).catch(() => {});
-      navigate(`/app/w/${data.workspace_id}/crm`, { replace: true });
+      navigate(`/app/w/${data.workspace_id}`, { replace: true });
     } catch (err) { setError(formatError(err.response?.data?.detail)); }
     finally { setBusy(false); }
   };

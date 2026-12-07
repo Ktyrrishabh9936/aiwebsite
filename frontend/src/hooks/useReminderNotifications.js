@@ -41,7 +41,7 @@ export default function useReminderNotifications(wsId, navigate) {
               body: `${item.lead_name || "Lead"} · Due ${formatTime(dueAt, { hour: "numeric", minute: "2-digit" })}`,
               tag: `crm-reminder-${wsId}-${item.id}`,
             });
-            notification.onclick = () => { window.focus(); navigate(`/app/w/${wsId}/crm?tab=reminders`); notification.close(); };
+            notification.onclick = () => { window.focus(); navigate(`/app/w/${wsId}/follow-ups`); notification.close(); };
             notified[item.id] = item.scheduled_time;
             localStorage.setItem(storageKey, JSON.stringify(notified));
           }

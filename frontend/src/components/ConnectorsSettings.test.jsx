@@ -31,7 +31,7 @@ test("lists every connector with its state and one button each", async () => {
   expect([...container.querySelectorAll("li")].map((item) => item.querySelector("p").textContent.replace("Connected", ""))).toEqual(["Email", "Google Calendar", "Calendly", "Voice agent", "SMS"]);
   expect(row("Email").textContent).toContain("Working now from hello@arevei.test. Nothing to set up.");
   expect(button("Connect", row("Google Calendar"))).toBeTruthy();
-  expect(row("Voice agent").querySelector("a").getAttribute("href")).toBe("/app/w/ws/ai?agent=voice");
+  expect(row("Voice agent").querySelector("a").getAttribute("href")).toBe("/app/w/ws/agents/voice");
   expect(container.querySelector('input[type="password"]')).toBeNull(); // no form until the owner asks for one
 });
 

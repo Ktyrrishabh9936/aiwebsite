@@ -10,6 +10,10 @@ import ShareLead from "../../components/ShareLead";
 import OpportunitySelector from "../../components/OpportunitySelector";
 import LeadSmsCompose from "../../components/LeadSmsCompose";
 import LeadWhatsAppCompose from "../../components/LeadWhatsAppCompose";
+import LeadPayments from "../../components/LeadPayments";
+import LeadContactSetting from "../../components/LeadContactSetting";
+import LeadAttribution from "../../components/LeadAttribution";
+import { SalesAssignment } from "../../components/SalesTeam";
 import { dayLabel, leadName, stageTone } from "./Leads";
 import "../../styles/salesmars.css";
 import "./Leads.css";
@@ -18,7 +22,17 @@ import "./LeadDetail.css";
 const unwrap = (data) => data?.lead || data;
 const stamp = (value) => (value ? `${dayLabel(value)} ${new Date(value).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "");
 const SOURCE_LABELS = { ai_manager: "AI Manager", qualification_engine: "AI call · qualification", manual: "Note", manual_whatsapp: "WhatsApp", sms: "SMS", email: "Email", crm_reminder: "Follow-up" };
-const symbol = (currency) => ({ INR: "₹", USD: "$", GBP: "£", EUR: "€" }[currency] || `${currency} `);
+const INPUT_TYPES = { email: "email", phone: "tel", number: "number", currency: "number", date: "date", datetime: "datetime-local", url: "url" };
+
+/** One editable lead field, drawn from the workspace's field definition. */
+function FieldInput({ field, value, onChange }) {
+  const set = (event) => onChange(event.target.value);
+  const control = field.type === "long_text" || field.type === "json" ? <textarea className="sm-input lx-note-input" rows={3} value={value} onChange={set} />
+    : field.type === "boolean" ? <select className="sm-input" value={value === true || value === "true" ? "true" : "false"} onChange={(event) => onChange(event.target.value === "true")}><option value="false">No</option><option value="true">Yes</option></select>
+    : field.type === "select" ? <select className="sm-input" value={value} onChange={set}><option value="">Select</option>{(field.options || []).map((option) => <option key={option}>{option}</option>)}</select>
+    : <input className="sm-input" type={INPUT_TYPES[field.type] || "text"} value={value} onChange={set} required={field.required} />;
+  return <label className="sm-field">{field.label}{control}</label>;
+}
 
 /** What a history row is called, from the note that recorded it. */
 export function historyTitle(note) {
@@ -44,6 +58,8 @@ export default function LeadDetail() {
   const [when, setWhen] = useState("");
   const [sms, setSms] = useState(false);
   const [whatsapp, setWhatsapp] = useState(false);
+  const [draft, setDraft] = useState(null); // lead details being edited
+  const [owner, setOwner] = useState(false);
 
   const loadSnapshot = useCallback(() => api.get(`${base}/follow-ups/snapshots`, { params: { lead_ids: leadId } }).then(({ data }) => setSnapshot(data[leadId] || {})).catch(() => setSnapshot({})), [base, leadId]);
   useEffect(() => {
@@ -70,7 +86,27 @@ export default function LeadDetail() {
   const phone = String(values.phone || "").replace(/[^\d+]/g, "");
   const trashed = Boolean(lead.deleted_at);
   const next = snapshot?.next_action;
-  const full = `/app/w/${wsId}/crm?lead=${lead.id}`;
+  const merge = (updated) => setLead((current) => ({ ...current, ...unwrap(updated) }));
+  const fields = (settings.fields || []).filter((field) => field.active !== false && field.editable !== false && field.type !== "multi_select");
+  const saveDetails = async (event) => {
+    event.preventDefault();
+    const result = await act("details", () => api.patch(`${base}/leads/${lead.id}`, { field_values: draft }), "Details saved");
+    if (result) { setLead(unwrap(result.data)); setDraft(null); }
+  };
+  const removeNote = async (item) => {
+    if (!window.confirm("Remove this note?")) return;
+    const result = await act("note", () => api.delete(`${base}/leads/${lead.id}/notes/${item.id}`), "Note removed");
+    if (result) setLead(unwrap(result.data));
+  };
+  const callWithAi = async () => {
+    setPanel("");
+    if (!window.confirm(`Start an AI call to ${leadName(lead)} now? Your voice agent phones ${values.phone} straight away.`)) return;
+    const result = await act("call", () => api.post(`${base}/leads/${lead.id}/calls/outbound`, {}));
+    if (!result) return;
+    if (result.data?.status === "already_active") toast.message(result.data.reason || "An AI call to this lead is already in progress.");
+    else toast.success(`AI call started${result.data?.agent_display_name ? ` with ${result.data.agent_display_name}` : ""}.`);
+    if (result.data?.lead) merge(result.data.lead);
+  };
   const setStage = async (status) => { const result = await act("stage", () => api.patch(`${base}/leads/${lead.id}`, { status }), "Stage updated"); if (result) setLead(unwrap(result.data)); };
   const addNote = async (body) => {
     const payload = typeof body === "string" ? { body } : body;
@@ -94,11 +130,6 @@ export default function LeadDetail() {
   const copyLink = () => navigator.clipboard?.writeText(window.location.href).then(() => toast.success("Lead link copied")).catch(() => toast.error("Could not copy the link"));
   const history = [...(lead.lead_notes || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 12);
   const notes = (lead.lead_notes || []).filter((item) => !item.call_key && (!item.source || item.source === "manual")).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 5);
-  const plan = lead.payment_plan || {};
-  const summary = lead.payment_summary || {};
-  const converted = Boolean(lead.conversion_type);
-  const paid = Number(summary.paid_amount ?? plan.paid_amount ?? 0);
-  const due = Number(summary.due_amount ?? plan.due_amount ?? 0);
   const currency = ws.currency || "INR";
   const details = [["Phone", values.phone], ["Email", values.email], ["Company", values.company || values.company_name], ["Campaign", values.campaign || values.campaign_name], ["Source", values.source || lead.source],
     ["Address", values.address], ["Created", stamp(lead.created_at)]].filter(([, value]) => value);
@@ -111,7 +142,7 @@ export default function LeadDetail() {
         {phone && <button type="button" className="ld-btn" data-size="lg" onClick={() => setSms(true)}>SMS</button>}
         {values.email && <a className="ld-btn" data-size="lg" href={`mailto:${values.email}`}>Email</a>}
         <div className="lx-more"><button type="button" className="ld-btn" data-size="lg" aria-expanded={panel === "more"} onClick={() => setPanel(panel === "more" ? "" : "more")}>More ▾</button>
-          {panel === "more" && <div className="lx-menu" role="menu"><button type="button" role="menuitem" onClick={toggleTest}>{lead.is_test_lead ? "Not a test lead" : "Mark as test lead"}</button>
+          {panel === "more" && <div className="lx-menu" role="menu">{phone && !trashed && <button type="button" role="menuitem" disabled={busy === "call"} onClick={callWithAi}>Call with AI</button>}<button type="button" role="menuitem" onClick={toggleTest}>{lead.is_test_lead ? "Not a test lead" : "Mark as test lead"}</button>
             <button type="button" role="menuitem" onClick={copyLink}>Copy lead link</button>{!trashed && <button type="button" role="menuitem" data-danger onClick={trash}>Move to Trash</button>}</div>}</div></div></header>
 
     <div className="lx-split">
@@ -145,7 +176,11 @@ export default function LeadDetail() {
         <section className="lx-card"><div className="lx-fields">
           <label className="sm-field">Stage<select className="sm-input" value={lead.status || "new"} disabled={trashed || busy === "stage"} onChange={(event) => setStage(event.target.value)}>{states.map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}</select></label></div>
           {!trashed && <div className="lx-legacy"><OpportunitySelector wsId={wsId} lead={lead} onUpdated={(updated) => setLead({ ...lead, ...unwrap(updated) })} /></div>}
-          <dl className="lx-details">{details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+          {draft ? <form className="lx-edit" onSubmit={saveDetails}>{fields.map((field) => <FieldInput key={field.key} field={field} value={draft[field.key] ?? ""} onChange={(value) => setDraft({ ...draft, [field.key]: value })} />)}
+            <div className="ld-box-actions"><button type="submit" className="ld-btn" data-kind="primary" disabled={busy === "details"}>{busy === "details" ? "Saving…" : "Save details"}</button><button type="button" className="ld-btn" onClick={() => setDraft(null)}>Cancel</button></div></form>
+            : <><dl className="lx-details">{details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+              {!trashed && fields.length > 0 && <button type="button" className="sm-link lx-edit-link" onClick={() => setDraft(Object.fromEntries(fields.map((field) => [field.key, values[field.key] ?? (field.type === "boolean" ? false : "")])))}>Edit details</button>}</>}
+          <div className="lx-legacy"><LeadAttribution lead={lead} /></div>
           <div className="lx-legacy"><LeadLabels wsId={wsId} lead={lead} library={settings.tag_library} onLibraryUpdated={(library) => setSettings({ ...settings, tag_library: library })} onUpdated={(updated) => setLead({ ...lead, tags: updated.tags })} disabled={trashed} /></div>
           <span className="ld-pill" data-tone={stageTone(lead.status)}>{stage}</span></section>
 
@@ -153,19 +188,18 @@ export default function LeadDetail() {
           <dl className="lx-details"><div><dt>Sales agent</dt><dd>{lead.sales_assignment?.sales_agent_name || values.assigned_salesperson || "Not assigned"}</dd></div>
             <div><dt>Channel partner</dt><dd>{lead.sales_assignment?.channel_partner_name || "None"}</dd></div></dl>
           {!trashed && <div className="lx-legacy"><ShareLead wsId={wsId} lead={lead} onUpdated={(updated) => setLead({ ...lead, ...unwrap(updated) })} /></div>}
-          <div className="ld-box-actions"><button type="button" className="ld-btn" onClick={copyLink}>Copy lead link</button><Link className="ld-btn" to={`${full}`}>Change owner</Link></div></section>
+          <div className="ld-box-actions"><button type="button" className="ld-btn" onClick={copyLink}>Copy lead link</button>{!trashed && <button type="button" className="ld-btn" aria-expanded={owner} onClick={() => setOwner(!owner)}>Change owner</button>}</div>
+          {owner && !trashed && <div className="lx-legacy"><SalesAssignment wsId={wsId} lead={lead} onUpdated={merge} /></div>}
+          {!trashed && <details className="lx-fold"><summary>AI contact rules</summary><div className="lx-legacy"><LeadContactSetting wsId={wsId} lead={lead} onUpdated={merge} disabled={Boolean(busy)} /></div></details>}</section>
 
         <section className="lx-card"><div className="lx-card-head"><h2>Payments</h2></div>
-          {converted ? <><dl className="lx-details"><div><dt>Collected</dt><dd>{symbol(currency)}{paid.toLocaleString()}</dd></div><div><dt>Outstanding</dt><dd>{symbol(currency)}{due.toLocaleString()}</dd></div><div><dt>Receipts</dt><dd>{(lead.receipts || []).length}</dd></div></dl>
-            <div className="ld-box-actions"><Link className="ld-btn" data-kind="primary" to={full}>Record a payment</Link><Link className="ld-btn" to={full}>Receipts and invoice</Link></div></>
-            : <><p className="ld-muted">Convert this lead to a customer to collect payments, generate receipts and the final invoice.</p>
-              <div className="ld-box-actions"><Link className="ld-btn" data-kind="primary" to={full}>Convert lead</Link></div></>}</section>
+          <LeadPayments base={base} lead={lead} currency={currency} disabled={trashed} onUpdated={merge} /></section>
 
         <section className="lx-card"><div className="lx-card-head"><h2>Notes</h2></div>
           <form onSubmit={async (event) => { event.preventDefault(); if (note.trim() && await addNote(note.trim())) setNote(""); }}>
             <label><span className="ld-hidden">Add a note</span><textarea className="sm-input lx-note-input" rows={3} placeholder="Add a note…" value={note} onChange={(event) => setNote(event.target.value)} disabled={trashed} /></label>
             {note.trim() && <button type="submit" className="ld-btn" data-kind="primary" disabled={busy === "note"}>Save note</button>}</form>
-          {notes.map((item, index) => <p key={item.id || index} className="lx-note-row"><b>{item.author || "You"} · {dayLabel(item.created_at)}</b> <span>— {item.body}</span></p>)}</section>
+          {notes.map((item, index) => <p key={item.id || index} className="lx-note-row"><b>{item.author || "You"} · {dayLabel(item.created_at)}</b> <span>— {item.body}</span>{item.id && !trashed && <button type="button" className="sm-link lx-note-remove" aria-label="Remove note" disabled={busy === "note"} onClick={() => removeNote(item)}>Remove</button>}</p>)}</section>
       </div>
     </div>
     <LeadWhatsAppCompose open={whatsapp} onOpenChange={setWhatsapp} phone={values.phone} leadName={leadName(lead)} onMarkSent={addNote} />

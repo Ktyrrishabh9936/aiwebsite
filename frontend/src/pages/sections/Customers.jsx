@@ -82,7 +82,7 @@ export default function Customers() {
       <div className="cu-life-head"><h2>{selected.name} · lifecycle</h2><button type="button" className="ld-mini" onClick={() => setSelected(null)}>Close</button></div>
       <p className="ld-muted">Collected LTV: <b>{full(selected.ltv)}</b>{Number(selected.outstanding) > 0 ? ` · ${full(selected.outstanding)} outstanding` : ""}</p>
       <ul className="cu-deals">{(selected.deals || []).map((deal) => <li key={deal.id}><Link to={`/app/w/${ws.id}/leads/${deal.id}`}>{deal.request}</Link>
-        {String(deal.kind).replace(/_/g, " ")} · {deal.status} · Collected {full(deal.paid)} · Due {full(deal.due)}{deal.archived ? " · archived" : ""}</li>)}</ul>
+        {String(deal.kind).replace(/_/g, " ")} · {deal.status} · Collected {full(deal.paid)} · Due {full(deal.due)}{deal.archived ? " · archived" : ""}{Number(deal.due) > 0 && !deal.archived ? <> · <Link className="cu-pay" to={`/app/w/${ws.id}/leads/${deal.id}`}>Record a payment</Link></> : null}</li>)}</ul>
       {!selected.archived && <form onSubmit={repeat}><h3>New product or service request</h3>
         <label className="sm-field">Type<select aria-label="Opportunity type" className="sm-input" value={kind} onChange={(event) => setKind(event.target.value)}><option value="upsell">Upsell</option><option value="cross_sell">Cross-sell</option><option value="repeat_purchase">Repeat purchase</option></select></label>
         <label className="sm-field">What do they want?<textarea className="sm-input" required value={request} onChange={(event) => setRequest(event.target.value)} placeholder="Describe what the customer has requested" /></label>

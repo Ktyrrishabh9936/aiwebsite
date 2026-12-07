@@ -1,22 +1,28 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
-import { Box, Loader2, PackageOpen, Pencil, Plus, Trash2, Wrench, X } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
 import { formatMoney } from "../../lib/currency";
+import "../../styles/salesmars.css";
+import "./Catalog.css";
 
-const EMPTY = { kind: "service", name: "", description: "", sku: "", price: "", stock_quantity: 0, status: "active" };
+const EMPTY = { kind: "service", name: "", description: "", sku: "", price: "", stock_quantity: 0, status: "active", timeline: "" };
+const fail = (error) => toast.error(formatError(error.response?.data?.detail || error.message));
+const STATUS = { active: "Active", inactive: "Inactive", sold_out: "Sold out" };
 
+/** Projects (agency) or Products & services: what the workspace sells, linked to the leads who want it. */
 export default function ProductsServices() {
   const { ws } = useOutletContext();
   const [items, setItems] = useState([]);
+  const [linked, setLinked] = useState({});
   const [currency, setCurrency] = useState(ws.currency || "INR");
   const [form, setForm] = useState(EMPTY);
-  const [editing, setEditing] = useState("");
+  const [editing, setEditing] = useState(null);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const enabled = ws.modules?.agency === true;
+  const title = enabled ? "Projects" : "Products & services";
 
   const load = useCallback(async () => {
     if (!enabled) { setLoading(false); return; }
@@ -24,39 +30,72 @@ export default function ProductsServices() {
       const { data } = await api.get(`/workspaces/${ws.id}/catalog`);
       setItems(data.items || []);
       setCurrency(data.currency || ws.currency || "INR");
-    } catch (error) { toast.error(formatError(error.response?.data?.detail)); }
+    } catch (error) { fail(error); }
     finally { setLoading(false); }
+    api.get(`/workspaces/${ws.id}/catalog/linked`).then(({ data }) => setLinked(data.counts || {})).catch(() => {});
   }, [enabled, ws.currency, ws.id]);
   useEffect(() => { load(); }, [load]);
 
-  const close = () => { setOpen(false); setEditing(""); setForm(EMPTY); };
+  const close = () => { setOpen(false); setEditing(null); setForm(EMPTY); };
   const edit = (item) => {
-    setEditing(item.id);
-    setForm({ kind: item.kind, name: item.name, description: item.description || "", sku: item.sku || "", price: item.price || "", stock_quantity: item.stock_quantity || 0, status: item.status || "active" });
+    setEditing(item);
+    setForm({ kind: item.kind, name: item.name, description: item.description || "", sku: item.sku || "", price: item.price || "", stock_quantity: item.stock_quantity || 0, status: item.status || "active", timeline: item.details?.timeline || "" });
     setOpen(true);
   };
   const save = async (event) => {
     event.preventDefault(); setSaving(true);
+    const { timeline, ...rest } = form;
+    const body = { ...rest, details: { ...(editing?.details || {}), timeline: timeline.trim() } };
     try {
-      if (editing) await api.patch(`/workspaces/${ws.id}/catalog/${editing}`, form);
-      else await api.post(`/workspaces/${ws.id}/catalog`, form);
-      toast.success(editing ? "Item updated" : "Item added"); close(); await load();
-    } catch (error) { toast.error(formatError(error.response?.data?.detail)); }
+      if (editing) await api.patch(`/workspaces/${ws.id}/catalog/${editing.id}`, body);
+      else await api.post(`/workspaces/${ws.id}/catalog`, body);
+      toast.success(editing ? "Saved" : "Added"); close(); await load();
+    } catch (error) { fail(error); }
     finally { setSaving(false); }
   };
-  const remove = async (item) => {
-    if (!window.confirm(`Delete ${item.name}?`)) return;
-    try { await api.delete(`/workspaces/${ws.id}/catalog/${item.id}`); setItems((current) => current.filter((row) => row.id !== item.id)); }
-    catch (error) { toast.error(formatError(error.response?.data?.detail)); }
+  const remove = async () => {
+    if (!window.confirm(`Delete ${editing.name}?`)) return;
+    setSaving(true);
+    try { await api.delete(`/workspaces/${ws.id}/catalog/${editing.id}`); setItems((current) => current.filter((row) => row.id !== editing.id)); close(); }
+    catch (error) { fail(error); }
+    finally { setSaving(false); }
   };
 
-  if (!enabled) return <ModuleDisabled title="Products & Services" wsId={ws.id} />;
-  return <div className="p-6 sm:p-10 max-w-7xl mx-auto space-y-8">
-    <header className="flex items-end justify-between gap-4 flex-wrap"><div><div className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.2em] font-bold text-primary"><PackageOpen className="w-4 h-4" /> Agency module</div><h1 className="mt-2 font-display text-3xl font-black tracking-tight">Products & Services</h1><p className="text-muted-foreground mt-1">Manage what your team sells and connect it to CRM opportunities.</p></div><button onClick={() => setOpen(true)} className="inline-flex items-center gap-2 px-4 h-10 rounded-full bg-primary text-primary-foreground text-sm font-semibold"><Plus className="w-4 h-4" /> Add item</button></header>
-    {loading ? <div className="flex items-center gap-2 text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Loading catalog...</div> : !items.length ? <div className="border border-dashed rounded-xl p-12 text-center bg-card"><PackageOpen className="w-10 h-10 mx-auto text-muted-foreground" /><h2 className="mt-4 font-display text-xl font-bold">No products or services yet</h2><p className="mt-1 text-sm text-muted-foreground">Create the first item your sales team can attach to a lead.</p></div> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{items.map((item) => <article key={item.id} className="rounded-xl border bg-card p-5"><div className="flex items-start justify-between"><div className="w-10 h-10 rounded-lg bg-primary/10 text-primary grid place-items-center">{item.kind === "product" ? <Box className="w-5 h-5" /> : <Wrench className="w-5 h-5" />}</div><div className="flex gap-1"><button onClick={() => edit(item)} className="p-2 text-muted-foreground hover:text-foreground" title="Edit"><Pencil className="w-4 h-4" /></button><button onClick={() => remove(item)} className="p-2 text-muted-foreground hover:text-destructive" title="Delete"><Trash2 className="w-4 h-4" /></button></div></div><h2 className="mt-4 font-display text-lg font-bold">{item.name}</h2><p className="mt-1 text-sm text-muted-foreground min-h-10">{item.description || "No description"}</p><div className="mt-4 flex items-center justify-between text-sm"><span className="capitalize rounded border px-2 py-1 text-xs">{item.kind} · {item.status.replaceAll("_", " ")}</span><strong>{formatMoney(item.price, currency)}</strong></div>{item.kind === "product" && <p className="mt-3 text-xs text-muted-foreground">{item.stock_quantity} in stock{item.sku ? ` · ${item.sku}` : ""}</p>}</article>)}</div>}
-    {open && <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm p-4 overflow-y-auto"><form onSubmit={save} className="max-w-xl mx-auto my-8 rounded-xl border bg-card p-6 space-y-5"><div className="flex justify-between"><div><p className="text-xs uppercase tracking-widest font-bold text-primary">Agency catalog</p><h2 className="font-display text-2xl font-black mt-1">{editing ? "Edit item" : "Add item"}</h2></div><button type="button" onClick={close} aria-label="Close"><X className="w-5 h-5" /></button></div><div className="grid sm:grid-cols-2 gap-4"><Field label="Type"><select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })} className="w-full h-10 rounded-md border bg-background px-3 text-sm"><option value="service">Service</option><option value="product">Product</option></select></Field><Field label="Status"><select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className="w-full h-10 rounded-md border bg-background px-3 text-sm"><option value="active">Active</option><option value="inactive">Inactive</option><option value="sold_out">Sold out</option></select></Field><Field label="Name"><input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full h-10 rounded-md border bg-background px-3 text-sm" /></Field><Field label={`Price (${currency})`}><input required type="number" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="w-full h-10 rounded-md border bg-background px-3 text-sm" /></Field>{form.kind === "product" && <><Field label="SKU"><input value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} className="w-full h-10 rounded-md border bg-background px-3 text-sm" /></Field><Field label="Stock quantity"><input type="number" min="0" step="1" value={form.stock_quantity} onChange={(e) => setForm({ ...form, stock_quantity: e.target.value })} className="w-full h-10 rounded-md border bg-background px-3 text-sm" /></Field></>}</div><Field label="Description"><textarea rows="4" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="w-full rounded-md border bg-background px-3 py-2 text-sm" /></Field><button disabled={saving} className="w-full h-11 rounded-lg bg-primary text-primary-foreground font-semibold disabled:opacity-60">{saving ? "Saving..." : editing ? "Save changes" : "Add item"}</button></form></div>}
+  if (!enabled) return <div className="sm ct"><header className="ct-head"><div><h1>{title}</h1><p>What you sell, linked to the leads who want it.</p></div></header>
+    <div className="ct-empty"><h2>The catalogue is switched off for this workspace</h2><p>Turn on the Agency module to list your products and services. Real estate workspaces use Properties instead.</p>
+      <Link className="ct-btn" data-kind="primary" data-size="lg" to={`/app/w/${ws.id}/settings/workspace`}>Open workspace settings</Link></div></div>;
+
+  return <div className="sm ct">
+    <header className="ct-head"><div><h1>{title}</h1><p>Your services, linked to the leads who want them.</p></div>
+      <div className="ct-head-actions"><button type="button" className="ct-btn" data-kind="primary" data-size="lg" onClick={() => setOpen(true)}>+ Add project</button></div></header>
+    <p className="ct-intro">What you sell. The AI uses these to answer pricing questions and match leads to the right offer. Real estate workspaces see <b>Properties</b> here; other businesses see <b>Products & services</b>.</p>
+    {loading ? <p className="ct-muted">Loading…</p> : !items.length ? <div className="ct-empty"><h2>Nothing listed yet</h2><p>Add the first product or service your team can attach to a lead.</p>
+      <button type="button" className="ct-btn" data-kind="primary" data-size="lg" onClick={() => setOpen(true)}>+ Add project</button></div>
+      : <div className="ct-grid">{items.map((item) => { const count = linked[item.id] || 0; return <article key={item.id} className="ct-card">
+        <div className="ct-card-head"><h2>{item.name}</h2>{item.status !== "active" && <span className="ct-pill" data-tone="warn">{STATUS[item.status] || item.status}</span>}</div>
+        {item.description && <p>{item.description}</p>}
+        <dl><dt>Price</dt><dd>{formatMoney(item.price, currency)}</dd>
+          <dt>Timeline</dt><dd>{item.details?.timeline || "—"}</dd>
+          {item.kind === "product" && <><dt>Stock</dt><dd>{item.stock_quantity}{item.sku ? ` · ${item.sku}` : ""}</dd></>}
+          <dt>Linked</dt><dd data-linked={count > 0 || undefined}>{count} {count === 1 ? "lead" : "leads"}</dd></dl>
+        <div className="ct-card-actions"><button type="button" className="ct-btn" aria-label={`Edit ${item.name}`} onClick={() => edit(item)}>Edit</button></div>
+      </article>; })}</div>}
+
+    {open && <div className="sm ct-veil" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
+      <form className="ct ct-dialog" role="dialog" aria-modal="true" aria-label={editing ? "Edit project" : "Add project"} onSubmit={save}>
+        <div className="ct-dialog-head"><h2>{editing ? "Edit project" : "Add project"}</h2><button type="button" className="ct-btn" onClick={close}>Close</button></div>
+        <div className="ct-fields">
+          <label className="sm-field ct-span">Name<input className="sm-input" required autoFocus value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
+          <label className="sm-field">Type<select className="sm-input" value={form.kind} onChange={(event) => setForm({ ...form, kind: event.target.value })}><option value="service">Service</option><option value="product">Product</option></select></label>
+          <label className="sm-field">Status<select className="sm-input" value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}><option value="active">Active</option><option value="inactive">Inactive</option>{form.kind === "product" && <option value="sold_out">Sold out</option>}</select></label>
+          <label className="sm-field">Price ({currency})<input className="sm-input" required type="number" min="0" step="0.01" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label>
+          <label className="sm-field">Timeline<input className="sm-input" placeholder="6–8 weeks" maxLength={60} value={form.timeline} onChange={(event) => setForm({ ...form, timeline: event.target.value })} /></label>
+          {form.kind === "product" && <><label className="sm-field">SKU<input className="sm-input" value={form.sku} onChange={(event) => setForm({ ...form, sku: event.target.value })} /></label>
+            <label className="sm-field">Stock quantity<input className="sm-input" type="number" min="0" step="1" value={form.stock_quantity} onChange={(event) => setForm({ ...form, stock_quantity: event.target.value })} /></label></>}
+          <label className="sm-field ct-span">Description<textarea className="sm-input" rows={4} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
+        </div>
+        <div className="ct-dialog-actions">{editing ? <button type="button" className="ct-btn" data-kind="danger" disabled={saving} onClick={remove}>Delete</button> : <span />}
+          <div><button type="button" className="ct-btn" onClick={close}>Cancel</button><button type="submit" className="ct-btn" data-kind="primary" disabled={saving}>{saving ? "Saving…" : editing ? "Save changes" : "Add project"}</button></div></div>
+      </form></div>}
   </div>;
 }
-
-function Field({ label, children }) { return <label className="block space-y-1.5"><span className="text-xs font-semibold uppercase text-muted-foreground">{label}</span>{children}</label>; }
-function ModuleDisabled({ title, wsId }) { return <div className="p-6 sm:p-10 max-w-3xl mx-auto"><div className="rounded-xl border border-dashed bg-card p-10 text-center"><PackageOpen className="w-10 h-10 mx-auto text-muted-foreground" /><h1 className="mt-4 font-display text-2xl font-black">{title} is not active</h1><p className="mt-2 text-sm text-muted-foreground">Install the Agency module in workspace settings to manage your catalog.</p><Link to={`/app/w/${wsId}/settings`} className="mt-5 inline-flex h-10 items-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground">Open settings</Link></div></div>; }

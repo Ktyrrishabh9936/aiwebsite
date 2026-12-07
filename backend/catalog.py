@@ -64,6 +64,20 @@ async def list_items(ws_id: str, request: Request, search: str = Query(""), kind
     return {"items": [output(doc) for doc in docs], "currency": workspace_currency(workspace)}
 
 
+@router.get("/linked")
+async def linked_leads(ws_id: str, request: Request):
+    """How many leads (not in Trash) have each catalogue item as their opportunity."""
+    db, _ = await module_context(request, ws_id)
+    rows = await db.crm_leads.find({"workspace_id": ws_id, "deleted_at": None, "opportunity.module": "agency"},
+                                   {"opportunity.item_id": 1}).to_list(20000)
+    counts = {}
+    for row in rows:
+        item_id = (row.get("opportunity") or {}).get("item_id")
+        if item_id:
+            counts[item_id] = counts.get(item_id, 0) + 1
+    return {"counts": counts}
+
+
 @router.post("")
 async def create_item(ws_id: str, request: Request, body: dict = Body(...)):
     db, _ = await module_context(request, ws_id)

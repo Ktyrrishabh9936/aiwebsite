@@ -26,7 +26,7 @@ test("accepting an invitation opens its workspace", async () => {
   await act(async () => root.render(<JoinWorkspace />));
   await act(async () => container.querySelector("form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
   expect(api.post).toHaveBeenCalledWith("/membership-invitations/token/accept", {});
-  expect(mockNavigate).toHaveBeenCalledWith("/app/w/workspace/crm", { replace: true });
+  expect(mockNavigate).toHaveBeenCalledWith("/app/w/workspace", { replace: true });
 });
 
 test("an invitation cannot be accepted using a different account", async () => {

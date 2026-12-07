@@ -24,6 +24,22 @@ const AdminPricing = lazy(() => import("./pages/AdminPricing"));
 const AdminCoupons = lazy(() => import("./pages/AdminCoupons"));
 const CodeProjects = lazy(() => import("./pages/CodeProjects"));
 const CodeWorkspace = lazy(() => import("./pages/CodeWorkspace"));
+const SettingsSources = lazy(() => import("./pages/sections/SettingsSources"));
+const SettingsVoice = lazy(() => import("./pages/sections/SettingsVoice"));
+const SettingsCrm = lazy(() => import("./pages/sections/SettingsCrm"));
+const SettingsApp = lazy(() => import("./pages/sections/SettingsApp"));
+const SettingsDeveloper = lazy(() => import("./pages/sections/SettingsDeveloper"));
+const Crew = lazy(() => import("./pages/sections/Crew"));
+const Autonomy = lazy(() => import("./pages/sections/Autonomy"));
+const VoiceAgent = lazy(() => import("./pages/sections/VoiceAgent"));
+const BrainHistory = lazy(() => import("./pages/sections/BrainHistory"));
+const Strategy = lazy(() => import("./pages/sections/Strategy"));
+const AdminMetrics = lazy(() => import("./pages/AdminMetrics"));
+const AdminWorkspaces = lazy(() => import("./pages/AdminWorkspaces"));
+const AdminPlanLimits = lazy(() => import("./pages/AdminPlanLimits"));
+const AdminSetupQuotes = lazy(() => import("./pages/AdminSetupQuotes"));
+const AdminInvoices = lazy(() => import("./pages/AdminInvoices"));
+const AdminPartners = lazy(() => import("./pages/AdminPartners"));
 const WorkspaceLayout = lazy(() => import("./pages/WorkspaceLayout"));
 
 const Home = lazy(() => import("./pages/sections/Home"));
@@ -36,7 +52,6 @@ const FollowUps = lazy(() => import("./pages/sections/FollowUps"));
 const Overview = lazy(() => import("./pages/sections/Overview"));
 const Brain = lazy(() => import("./pages/sections/Brain"));
 const Manager = lazy(() => import("./pages/sections/Manager"));
-const Agents = lazy(() => import("./pages/sections/Agents"));
 const Qualification = lazy(() => import("./pages/sections/Qualification"));
 const Tasks = lazy(() => import("./pages/sections/Tasks"));
 const Blogs = lazy(() => import("./pages/sections/Blogs"));
@@ -51,10 +66,21 @@ const CrmInbox = lazy(() => import("./pages/sections/CrmInbox"));
 const Projects = lazy(() => import("./pages/sections/Projects"));
 const Properties = lazy(() => import("./pages/sections/Properties"));
 const ProductsServices = lazy(() => import("./pages/sections/ProductsServices"));
-const Settings = lazy(() => import("./pages/sections/Settings"));
 const DailyPlan = lazy(() => import("./pages/sections/DailyPlan"));
-const AiControl = lazy(() => import("./pages/sections/AiControl"));
+const AgentsDirectory = lazy(() => import("./pages/sections/Agents"));
 const PlanApproval = lazy(() => import("./pages/PlanApproval"));
+
+// Old lead links (crm?lead=…) open the new lead page; the old CRM screen stays for its remaining tabs.
+function CrmRoute() {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  if (params.get("lead") && !params.get("tab")) return <Navigate to={`../leads/${params.get("lead")}`} replace />;
+  if (params.get("tab") === "reminders") return <Navigate to="../follow-ups" replace />;
+  if (params.get("tab") === "sales-team") return <Navigate to="../settings" replace />;
+  if (params.get("tab") === "settings") return <Navigate to="../settings/crm" replace />;
+  if (!params.get("tab")) return <Navigate to="../leads" replace />;
+  return <CrmInbox />;
+}
 
 function Protected() {
   const location = useLocation();
@@ -91,6 +117,12 @@ function App() {
                 <Route path="/app/plans" element={<Plans />} />
                 <Route path="/app/admin/pricing" element={<AdminPricing />} />
                 <Route path="/app/admin/coupons" element={<AdminCoupons />} />
+                <Route path="/app/admin/metrics" element={<AdminMetrics />} />
+                <Route path="/app/admin/workspaces" element={<AdminWorkspaces />} />
+                <Route path="/app/admin/plan-limits" element={<AdminPlanLimits />} />
+                <Route path="/app/admin/setup-quotes" element={<AdminSetupQuotes />} />
+                <Route path="/app/admin/invoices" element={<AdminInvoices />} />
+                <Route path="/app/admin/partners" element={<AdminPartners />} />
                 <Route path="/app/code" element={<CodeProjects />} />
                 <Route path="/app/code/:pid" element={<CodeWorkspace />} />
                 <Route path="/app/w/:wsId" element={<WorkspaceLayout />}>
@@ -102,17 +134,16 @@ function App() {
                   <Route path="reports" element={<Reports />} />
                   <Route path="settings/usage" element={<SettingsUsage />} />
                   <Route path="settings/workspace" element={<Workspaces />} />
-                  <Route path="sales-strategy" element={<Navigate to="../brain?tab=sales" replace />} />
+                  <Route path="sales-strategy" element={<Navigate to="../brain/strategy" replace />} />
                   <Route path="customers" element={<Customers />} />
                   <Route path="projects" element={<Projects />} />
                   <Route path="properties" element={<Properties />} />
                   <Route path="products-services" element={<ProductsServices />} />
-                  <Route path="settings" element={<Settings />} />
                   <Route path="brain" element={<Brain />} />
                   <Route path="manager" element={<Manager />} />
                   <Route path="daily-plan" element={<DailyPlan />} />
-                  <Route path="ai" element={<AiControl />} />
-                  <Route path="agents" element={<Agents />} />
+                  <Route path="ai" element={<Navigate to="../agents" replace />} />
+                  <Route path="agents/directory" element={<AgentsDirectory />} />
                   <Route path="qualification" element={<Qualification />} />
                   <Route path="tasks" element={<Tasks />} />
                   <Route path="blogs" element={<Blogs />} />
@@ -122,7 +153,17 @@ function App() {
                   <Route path="workflows/ads-to-crm" element={<AdsToCrmWorkflow />} />
                   <Route path="workflows/landing-forms" element={<LandingFormsWorkflow />} />
                   <Route path="setup" element={<AiSetup />} />
-                  <Route path="crm" element={<CrmInbox />} />
+                  <Route path="settings" element={<SettingsSources />} />
+                  <Route path="settings/voice" element={<SettingsVoice />} />
+                  <Route path="settings/crm" element={<SettingsCrm />} />
+                  <Route path="settings/app" element={<SettingsApp />} />
+                  <Route path="settings/developer" element={<SettingsDeveloper />} />
+                  <Route path="agents" element={<Crew />} />
+                  <Route path="agents/autonomy" element={<Autonomy />} />
+                  <Route path="agents/voice" element={<VoiceAgent />} />
+                  <Route path="brain/history" element={<BrainHistory />} />
+                  <Route path="brain/strategy" element={<Strategy />} />
+                  <Route path="crm" element={<CrmRoute />} />
                 </Route>
               </Route>
             </Routes>

@@ -137,4 +137,6 @@ async def complete_conversation(ws_id: str, request: Request, body: Complete):
     else: query["brain_conversation"] = {"$exists": False}
     updated = await db.workspaces.update_one(query, {"$set": {"brain": brain, "brain_status": "ready"}})
     if not updated.matched_count: raise HTTPException(409, "Company knowledge changed. Reload and review before completing.")
+    from brain_versions import record
+    await record(db, ws["_id"], brain, "conversation", previous=ws.get("brain"))
     return {"ok": True, "brain_status": "ready"}

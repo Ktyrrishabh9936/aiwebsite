@@ -32,7 +32,7 @@ test("notifies once when a reminder becomes due and opens reminders on click", a
     await act(async () => window.dispatchEvent(new Event("focus")));
     expect(MockNotification).toHaveBeenCalledTimes(1);
     notification.onclick();
-    expect(navigate).toHaveBeenCalledWith("/app/w/ws/crm?tab=reminders");
+    expect(navigate).toHaveBeenCalledWith("/app/w/ws/follow-ups");
   } finally {
     await act(async () => root.unmount());
     container.remove();

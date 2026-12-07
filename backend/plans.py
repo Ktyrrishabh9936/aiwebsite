@@ -51,6 +51,18 @@ PLANS = {
     "growth_pro": {"name": "Growth Pro", "price": 15000, "team": 7, "leads": 900, "workspaces": None},
 }
 PAID = ("growth", "growth_pro")
+DEFAULT_PLANS = deepcopy(PLANS)       # Arevei admin can change the limits from Admin > Plan limits (``plan_limits``)
+
+
+def apply_limits(rows):
+    """Put the limits saved by Arevei admin on top of the built-in ones."""
+    for key, plan in PLANS.items():
+        plan.update({field: DEFAULT_PLANS[key][field] for field in ("team", "leads", "workspaces")})
+    for row in rows:
+        if row.get("plan") in PLANS:
+            PLANS[row["plan"]].update({field: row[field] for field in ("team", "leads", "workspaces") if field in row})
+
+
 ADDONS = {
     "leads_100": {"plan": "growth", "label": "+100 leads", "price": 300, "leads": 100},
     "leads_200": {"plan": "growth", "label": "+200 leads", "price": 450, "leads": 200},
@@ -103,6 +115,7 @@ apply_regions([])
 async def refresh_regions(db, force=False):
     if force or time.monotonic() - _regions_loaded[0] > 30:
         apply_regions(await db.plan_regions.find({}, {"_id": 0}).to_list(300))
+        apply_limits(await db.plan_limits.find({}, {"_id": 0}).to_list(20))
         _regions_loaded[0] = time.monotonic()
 
 
@@ -257,6 +270,7 @@ async def require_calls_allowed(db, workspace, lead=None, voice_agent=None, now=
         if (voice_agent or {}).get("agent_type") == "master":
             return  # trial calls on Arevei's agent; managed_voice enforces the 5 calls / 14 days
         raise HTTPException(409, "AI calls are not part of the Free plan. Choose a plan to keep calling.")
+    await refresh_regions(db)  # also loads the plan limits saved by Arevei admin
     usage, _ = await account_usage(db, owner, now)
     grace = await grace_state(db, str(owner), doc, usage, limits_for(doc, now), now)
     if grace and not grace["active"] and str((lead or {}).get("created_at") or "") > grace["until"]:

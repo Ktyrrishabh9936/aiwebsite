@@ -407,6 +407,8 @@ class PageTools:
         for section in ("business_profile", "goals_constraints"):
             if args.get(section): brain[section] = {**(brain.get(section) or {}), **args[section]}
         await self.db.workspaces.update_one({"_id": ws["_id"]}, {"$set": {"brain": brain}})
+        from brain_versions import record
+        await record(self.db, ws["_id"], brain, "manager", previous=ws.get("brain"))
         self.workspace["brain"] = brain
         return {"saved": True, "business_profile": brain.get("business_profile", {}), "goals_constraints": brain.get("goals_constraints", {})}
 

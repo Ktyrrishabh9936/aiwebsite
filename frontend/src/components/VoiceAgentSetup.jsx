@@ -49,7 +49,7 @@ export function VoiceAgentBanner({ workspaceId }) {
       </div>
       <div className="flex shrink-0 gap-2">
         <button type="button" onClick={dismiss} className="rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-accent">Later</button>
-        <Link to={`/app/w/${workspaceId}/settings#voice`} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90">{ended ? "Connect agent" : "Set up agent"}</Link>
+        <Link to={`/app/w/${workspaceId}/settings/voice#voice`} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90">{ended ? "Connect agent" : "Set up agent"}</Link>
       </div>
     </div>
   );

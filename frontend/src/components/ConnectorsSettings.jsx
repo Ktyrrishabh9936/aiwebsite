@@ -141,9 +141,9 @@ export default function ConnectorsSettings({ wsId, onOpenVoice }) {
       <Row mark="voice" name="Voice agent" connected={voiceReady}
         status={!voice ? "Checking…" : voiceReady ? `${voice.profile?.agent_name || voice.dedicated?.agent_name || "Your agent"} is making calls${voice.active_type === "master" ? ` · free trial, ${voice.trial.calls_total ? `${voice.trial.calls_left} of ${voice.trial.calls_total} calls and ` : ""}${voice.trial.days_left} days left` : ""}` : voice.active_type ? "Calling is paused or the trial has ended." : "Calls every new lead and follows up by phone."}
         action={onOpenVoice ? <button type="button" onClick={onOpenVoice} className={voiceReady ? plain : primary}>{voiceReady ? "Open" : "Set up"}</button>
-          : <Link to={`/app/w/${wsId}/ai?agent=voice`} className={voiceReady ? plain : primary}>{voiceReady ? "Open" : "Set up"}</Link>} />
+          : <Link to={`/app/w/${wsId}/agents/voice`} className={voiceReady ? plain : primary}>{voiceReady ? "Open" : "Set up"}</Link>} />
 
-      <Row mark="sms" name="SMS" status="Text leads from the CRM with your Twilio number." action={<Link to={`/app/w/${wsId}/settings#sms`} className={plain}>Open</Link>} />
+      <Row mark="sms" name="SMS" status="Text leads from the CRM with your Twilio number." action={<Link to={`/app/w/${wsId}/settings/voice#sms`} className={plain}>Open</Link>} />
     </ul>
   );
 }

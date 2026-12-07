@@ -27,6 +27,7 @@ from push_notifications import router as push_router, push_scheduler
 from manager_agent import router as manager_agent_router
 from sales_leadership import router as sales_router, leadership_loop, sales_strategy
 from brain_conversation import router as brain_conversation_router
+from brain_versions import router as brain_versions_router, record as record_brain_version
 from coding import build_coding_router
 import agents
 import llm_service
@@ -259,6 +260,7 @@ async def _build_brain_bg(ws_id, url, model_id):
         name = brain.get("business_profile", {}).get("company_name") or url
         await db.workspaces.update_one({"_id": oid(ws_id)},
                                        {"$set": {"brain": brain, "brain_status": "ready", "name": name}})
+        await record_brain_version(db, ws_id, brain, "website", note=f"{crawl['page_count']} pages read")
         await notify(ws_id, "success", "Brain trained", f"Analysed {crawl['page_count']} pages from {url}.")
         from onboarding import run_pending_strategy
         await run_pending_strategy(db, ws_id)
@@ -375,8 +377,9 @@ async def rebrain(ws_id: str, request: Request):
 @api.put("/workspaces/{ws_id}/brain")
 async def edit_brain(ws_id: str, request: Request, body: dict = Body(...)):
     user = await require_user(request)
-    await owned_workspace(ws_id, user)
+    ws = await owned_workspace(ws_id, user)
     await db.workspaces.update_one({"_id": oid(ws_id)}, {"$set": {"brain": body.get("brain", {})}})
+    await record_brain_version(db, ws_id, body.get("brain", {}), "edit", user.get("name") or "", previous=ws.get("brain"))
     doc = await db.workspaces.find_one({"_id": oid(ws_id)})
     return doc_out(doc)
 
@@ -1311,10 +1314,13 @@ api.include_router(ai_usage_router)
 api.include_router(billing_router)
 from plans import router as plans_router
 api.include_router(plans_router)
+from admin_metrics import router as admin_metrics_router
+api.include_router(admin_metrics_router)
 api.include_router(push_router)
 api.include_router(manager_agent_router)
 api.include_router(sales_router)
 api.include_router(brain_conversation_router)
+api.include_router(brain_versions_router)
 from onboarding import router as onboarding_router
 from lead_forms import router as lead_forms_router, public_router as lead_forms_public_router
 api.include_router(onboarding_router)
