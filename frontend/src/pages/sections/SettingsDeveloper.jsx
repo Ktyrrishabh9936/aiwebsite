@@ -46,6 +46,6 @@ export default function SettingsDeveloper() {
     </div>
     <section className="st-card"><div className="st-head"><h2>AI usage detail</h2><button type="button" className="sm-link" aria-expanded={usage} onClick={() => setUsage(!usage)}>{usage ? "Hide" : "Show"}</button></div>
       <p className="st-muted">Tokens, calls and cost by AI process and model. The summary is on Plan & usage.</p></section>
-    {usage && <div className="st-legacy">{canManage(ws, user) && <BillingDashboard wsId={ws.id} />}<AIUsageDashboard wsId={ws.id} /></div>}
+    {usage && <div className="st-col">{canManage(ws, user) && <BillingDashboard wsId={ws.id} />}<AIUsageDashboard wsId={ws.id} /></div>}
   </div>;
 }

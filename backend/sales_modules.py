@@ -42,7 +42,7 @@ async def offerings_for(db, ws_id, workspace):
                           "listing_version": unit.get("listing_version", 1),
                           "name": f"{project.get('name', 'Property')} / {unit['unit_number']} / {unit_kind}",
                           "price_minor": unit.get("asking_price_minor", 0), "available_quantity": 1})
-    if modules["agency"]:
+    if modules["agency"] or not modules["real_estate"]:  # other businesses sell products and services too
         query = {"workspace_id": ws_id, "status": "active", "$or": [{"kind": "service"}, {"kind": "product", "stock_quantity": {"$gt": 0}}]}
         async for row in db.catalog_items.find(query).sort("name", 1):
             items.append({"id": str(row["_id"]), "module": "agency", "kind": row["kind"], "name": row["name"],
@@ -73,7 +73,8 @@ async def set_opportunity(ws_id: str, lead_id: str, request: Request, body: dict
     module = str(body.get("module") or "")
     if not item_id or not ObjectId.is_valid(item_id):
         raise HTTPException(400, "Select an inventory item, product, or service")
-    require_module(workspace, module)
+    if not (module == "agency" and not workspace_modules(workspace)["real_estate"]):
+        require_module(workspace, module)
     offerings = await offerings_for(db, ws_id, workspace)
     item = next((row for row in offerings if row["id"] == item_id and row["module"] == module), None)
     if not item:
@@ -106,7 +107,8 @@ async def finalize_opportunity(db, ws_id, lead, workspace):
     if not ObjectId.is_valid(item_id):
         raise HTTPException(409, "The selected opportunity is invalid")
     module, kind = opportunity.get("module"), opportunity.get("kind")
-    require_module(workspace, module)
+    if not (module == "agency" and not workspace_modules(workspace)["real_estate"]):
+        require_module(workspace, module)
     lead_id = str(lead["_id"])
     if module == "real_estate" and kind == "unit":
         unit_query = {"_id": ObjectId(item_id), "workspace_id": ws_id, "property_id": opportunity.get("project_id")}

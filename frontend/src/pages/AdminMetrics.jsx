@@ -46,7 +46,7 @@ function download(data) {
   const now = data.current;
   const lines = [["Metric", "Value"], ["As of", data.as_of], ["Period (days, 0 = since launch)", data.days], ["Workspaces counted", data.workspaces], ["New workspaces", now.new_workspaces],
     ["Time to first value (median minutes)", now.time_to_value], ["Activation rate %", now.activation], ["Daily active teams (average)", now.daily_active], ["Monthly active teams", now.monthly_active],
-    ["AI action acceptance %", now.acceptance], ["Follow-ups done by due date %", now.tasks_done], ["Week 1 retention %", now.week1], ["Week 4 retention %", now.week4], ["Qualified leads by AI", now.qualified],
+    ["Members active per team (average per day)", now.members_per_team], ["Use from a phone %", now.phone_share], ["Activity log started", data.log_since], ["AI action acceptance %", now.acceptance], ["Follow-ups done by due date %", now.tasks_done], ["Week 1 retention %", now.week1], ["Week 4 retention %", now.week4], ["Qualified leads by AI", now.qualified],
     [], ["Funnel step", "People"], ...data.funnel.map((step) => [step.label, step.count]),
     [], ["Cohort (week of)", "Sign-ups", "Week 0", "Week 1", "Week 2", "Week 3", "Week 4"], ...data.cohorts.map((row) => [row.week, row.signups, ...row.weeks]),
     [], ["Day", "Active teams", "7-day average"], ...data.series.map((point) => [point.day, point.active, point.average])];
@@ -96,7 +96,9 @@ export default function AdminMetrics() {
         <section className="ax-card"><div className="ax-card-head"><div><h2>Daily active teams</h2><p>Last {data.series.length} days</p></div>
           <div className="ax-legend"><span><i />Active teams</span><span><i data-dash />7-day average</span></div></div>
           <Chart series={data.series} />
-          <div className="ax-three"><div><span>Monthly active teams</span><b>{now.monthly_active}</b></div><div><span>Workspaces counted</span><b>{data.workspaces}</b></div><div><span>Arevei test workspaces hidden</span><b>{data.hidden_team_workspaces}</b></div></div></section>
+          <div className="ax-three"><div><span>Monthly active teams</span><b>{now.monthly_active}</b></div><div><span>Workspaces counted</span><b>{data.workspaces}</b></div><div><span>Arevei test workspaces hidden</span><b>{data.hidden_team_workspaces}</b></div>
+            <div><span>Members active per team</span><b>{now.members_per_team ?? "—"}</b></div><div><span>Use from a phone</span><b>{pct(now.phone_share)}</b></div><div><span>Activity log started</span><b>{data.log_since ? dayLabel(data.log_since) : "Not yet"}</b></div></div>
+          <p className="ax-what" style={{ margin: 0, fontSize: 12, color: "var(--sm-text-secondary)" }}>{data.log_since ? `Since ${dayLabel(data.log_since)} every signed-in visit is logged once an hour per person, so active teams, members per team and phone share are exact from that day on. Earlier days still count key actions only.` : "The activity log has no rows yet. Until it does, active teams count key actions only and the member and phone figures stay empty."}</p></section>
         <section className="ax-card"><div><h2>Activation funnel</h2><p>People who signed up {period} · quick start steps</p></div>
           {data.funnel.map((step, index) => { const first = data.funnel[0].count; const lost = index ? data.funnel[index - 1].count - step.count : 0; return <div key={step.label} className="ax-step">
             <span>{step.label}<span>{step.note}</span></span><div><div style={{ width: `${first ? Math.round((step.count / first) * 100) : 0}%` }} /></div>
@@ -127,13 +129,13 @@ export default function AdminMetrics() {
           <li><code>plivo_call_sessions</code><span>first answered AI call → time to first value, activation, qualified leads (north star)</span></li>
           <li><code>tasks (follow-ups: due date, done)</code><span>task completion rate</span></li>
           <li><code>ai_ops_actions (approved / removed)</code><span>AI action acceptance</span></li>
-          <li><code>manager_runs, follow-up timeline, plan approvals</code><span>key actions → daily active teams and retention</span></li></ul></div>
+          <li><code>manager_runs, follow-up timeline, plan approvals</code><span>key actions → daily active teams and retention</span></li>
+          <li><code>activity_events (one row per person, per hour)</code><span>signed-in use and device → active teams, retention, members per team, phone share. Only from the day the log started.</span></li>
+          <li><code>onboarding_steps</code><span>when each quick start step was first reached → activation funnel. Sign-ups from before the log use the saved quick start position instead.</span></li></ul></div>
           <div><p>NOT STORED YET, SO NOT SHOWN</p><ul>
-            <li><code>activity_events</code><span>lead edits, stage changes and manual calls are not logged per day, so active teams and retention are a low estimate of real use</span></li>
-            <li><code>per-member activity, phone (PWA) use</code><span>“members active per team” and “phone share” need a login and device log</span></li>
             <li><code>ai_ops_actions.edited</code><span>“edited, then approved” cannot be told apart from plain approved</span></li>
             <li><code>stage changes and bulk updates by AI</code><span>not recorded as proposals, so they are not in acceptance</span></li>
-            <li><code>country</code><span>known only for accounts that paid, so there is no country filter</span></li></ul></div></div>
+            <li><code>country</code><span>known only for accounts that reached checkout, so a country filter would hide most free teams. It is left out until sign-up stores a country.</span></li></ul></div></div>
         <p className="ax-what" style={{ margin: 0, fontSize: 12, color: "var(--sm-text-secondary)" }}>Key action = approve an AI action, create or finish a follow-up, or message AI Manager. Opening the app alone doesn’t count, so “active” means real work.</p></section>
     </>}
   </AdminLayout>;

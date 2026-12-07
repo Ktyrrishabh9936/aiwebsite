@@ -177,8 +177,12 @@ export default function Plans() {
 
   if (!data) return <div className="sm pl"><div className="pl-wrap"><p role={error ? "alert" : "status"} className={error ? "sm-alert" : "pl-loading"}>{error || "Loading plans…"}</p></div></div>;
   const { region, addons } = data;
-  const price = (id) => data.plans.find((plan) => plan.id === id)?.price;
+  const row = (id) => data.plans.find((plan) => plan.id === id) || {};
+  const price = (id) => row(id).price;
+  const credits = (id) => (row(id).ai_credits ?? 0).toLocaleString();
+  const automations = (id) => <>{row(id).automations == null ? "Unlimited" : `${row(id).automations} automation${row(id).automations === 1 ? "" : "s"}`}<br /><span className="pl-cell-note">{row(id).automation_note}</span></>;
   const addon = (id) => { const row = addons.find((a) => a.id === id); return `${row.label.replace(/^(\+\d+) team /, "$1 ")} ${money(region, row.price)}/month`; };
+  const leads = (id) => (row(id).leads == null ? "No monthly limit" : `${row(id).leads.toLocaleString()} a month`);
   const onPlan = data.current.plan;
   const inTrial = onPlan === "free" && data.trial && data.trial.status !== "expired";
   const action = (id) => {
@@ -210,19 +214,22 @@ export default function Plans() {
       {card.recommended && <span className="pl-badge">Recommended</span>}
       <div><p className="pl-level">{card.level}</p><h2>{card.name}</h2><p className="pl-blurb">{card.blurb}</p></div>
       <p className="pl-price">{card.id === "custom" ? <b>Quote</b> : <><b>{money(region, price(card.id))}</b><span> / month{card.id === "free" ? "" : taxNote(region)}</span></>}</p>
+      <p className="pl-credits">{card.id === "custom" ? "AI credits to fit your team" : `${credits(card.id)} AI credits a month`}</p>
       {action(card.id)}
       <Features plan={card.id} />
     </article>)}</div>
 
     <section className="pl-panel" aria-labelledby="addons">
-      <div className="pl-panel-head"><h2 id="addons">Team and lead limits</h2><p>Go over your lead limit and you get a {data.grace_days}-day grace period to add more or upgrade.{region.tax_rate ? ` All prices + ${region.tax_rate}% ${region.tax_name}.` : ""}</p></div>
+      <div className="pl-panel-head"><h2 id="addons">Team and lead limits</h2><p>Go over your lead limit and you get a {data.grace_days}-day grace period to add more or upgrade. AI credits cover the AI Manager, business brain, daily plan and qualification; they reset every month and all plans stop automations when a lead replies.{region.tax_rate ? ` All prices + ${region.tax_rate}% ${region.tax_name}.` : ""}</p></div>
       <div className="pl-scroll"><table className="pl-table">
         <thead><tr><th scope="col" /><th scope="col">GROWTH</th><th scope="col" data-pro>GROWTH PRO</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Team members included</th><td>3</td><td>7</td></tr>
+          <tr><th scope="row">Team members included</th><td>{row("growth").team}</td><td>{row("growth_pro").team}</td></tr>
           <tr><th scope="row">Extra team members</th><td>{addon("member_1")}<br />{addon("member_3")}</td><td>{addon("member_2")}<br />{addon("member_5")}</td></tr>
-          <tr><th scope="row">Leads included</th><td>500 a month</td><td>900 a month</td></tr>
+          <tr><th scope="row">Leads included</th><td>{leads("growth")}</td><td>{leads("growth_pro")}</td></tr>
           <tr><th scope="row">Extra leads</th><td>{addon("leads_100")}<br />{addon("leads_200")}</td><td>Add any amount, up to 5,000 leads a month<br />{money(region, data.extra_lead_price)} per lead</td></tr>
+          <tr><th scope="row">AI credits a month<span className="pl-cell-note">Free plan: {credits("free")}</span></th><td>{credits("growth")}</td><td>{credits("growth_pro")}</td></tr>
+          <tr><th scope="row">Automations<span className="pl-cell-note">Free plan: {row("free").automations} automation. {row("free").automation_note}</span></th><td>{automations("growth")}</td><td>{automations("growth_pro")}</td></tr>
           <tr><th scope="row">Need more?</th><td><button type="button" className="sm-link pl-strong" onClick={() => buy({ plan: "growth_pro" })}>Upgrade to Growth Pro</button></td><td><button type="button" className="sm-link pl-strong" onClick={() => sendRequest("custom")}>Get a Custom quote</button></td></tr>
         </tbody>
       </table></div>
@@ -241,7 +248,7 @@ export default function Plans() {
       </section>
     </div>
 
-    <p className="pl-foot">Prices shown for your country. On paid plans, AI calls run on your own connected voice agent and are billed by your provider. AI and SMS use beyond your plan’s credits is billed by use. See {wsId ? <Link to={`/app/w/${wsId}/settings/usage`}>Settings › Usage</Link> : "Settings › Usage"}.</p>
+    <p className="pl-foot">Prices shown for your country. On paid plans, AI calls run on your own connected voice agent and are billed by your provider. AI use beyond your plan’s credits is not charged yet. See {wsId ? <Link to={`/app/w/${wsId}/settings/usage`}>Settings › Usage</Link> : "Settings › Usage"}.</p>
   </div>
   <LimitPrompt data={data} onBuy={buy} />
   {paying && <BillingDialog item={paying} data={data} onClose={() => setPaying(null)} onPay={pay} />}</div>;

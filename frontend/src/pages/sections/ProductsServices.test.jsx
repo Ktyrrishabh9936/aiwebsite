@@ -1,6 +1,6 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import ProductsServices from "./ProductsServices";
+import ProductsServices, { priceText } from "./ProductsServices";
 import api from "../../lib/api";
 
 let mockWs = { id: "w1", currency: "INR", modules: { agency: true } };
@@ -44,13 +44,13 @@ test("a project is added, edited with its other details kept, and deleted after 
   type(container.querySelector('[role="dialog"] input'), "Brand identity");
   await act(async () => container.querySelector('[role="dialog"]').dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
   await flush();
-  expect(api.post).toHaveBeenCalledWith("/workspaces/w1/catalog", expect.objectContaining({ name: "Brand identity", kind: "service", details: { timeline: "" } }));
+  expect(api.post).toHaveBeenCalledWith("/workspaces/w1/catalog", expect.objectContaining({ name: "Brand identity", kind: "service", details: { timeline: "", price_max: "", price_period: "" } }));
 
   await act(async () => container.querySelector('[aria-label="Edit Website redesign"]').click());
   type(container.querySelector('[role="dialog"] input[placeholder="6–8 weeks"]'), "8 weeks");
   await act(async () => container.querySelector('[role="dialog"]').dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
   await flush();
-  expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/catalog/i1", expect.objectContaining({ name: "Website redesign", details: { timeline: "8 weeks", brochure: "x" } }));
+  expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/catalog/i1", expect.objectContaining({ name: "Website redesign", details: { timeline: "8 weeks", brochure: "x", price_max: "", price_period: "" } }));
 
   window.confirm = jest.fn(() => true);
   await act(async () => container.querySelector('[aria-label="Edit Starter kit"]').click());
@@ -60,11 +60,25 @@ test("a project is added, edited with its other details kept, and deleted after 
   expect(container.textContent).not.toContain("Starter kit");
 });
 
-test("without the agency module the page points to workspace settings", async () => {
+test("a business that is neither an agency nor real estate gets Products & services", async () => {
   mockWs = { id: "w1", currency: "INR", modules: {} };
   await act(async () => root.render(<ProductsServices />));
   await flush();
   expect(container.querySelector("h1").textContent).toBe("Products & services");
-  expect(container.querySelector('a[href="/app/w/w1/settings/workspace"]')).not.toBeNull();
+  expect(button("+ Add item")).toBeTruthy();
+  expect(container.textContent).toContain("Website redesign");
+});
+
+test("a real estate workspace is pointed to Properties", async () => {
+  mockWs = { id: "w1", currency: "INR", modules: { real_estate: true } };
+  await act(async () => root.render(<ProductsServices />));
+  await flush();
+  expect(container.querySelector('a[href="/app/w/w1/properties"]')).not.toBeNull();
   expect(api.get).not.toHaveBeenCalled();
+});
+
+test("prices read as a range or a repeating price", () => {
+  expect(priceText({ price: "180000", details: { price_max: "300000" } }, "INR")).toBe("₹1.8L – ₹3L");
+  expect(priceText({ price: "15000", details: { price_period: "month" } }, "INR")).toBe("₹15K / month");
+  expect(priceText({ price: "950", details: {} }, "INR")).toBe("₹950");
 });

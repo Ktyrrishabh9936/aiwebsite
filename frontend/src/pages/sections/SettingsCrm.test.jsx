@@ -55,3 +55,22 @@ test("saves organisation details and lists the Plivo agents", async () => {
   await flush();
   expect(container.textContent).toContain("Old flowf-1 · +9111Default");
 });
+
+test("picks a stage colour from six swatches and deletes a template", async () => {
+  api.delete.mockResolvedValue({ data: { ...SETTINGS, templates: [] } });
+  window.confirm = jest.fn(() => true);
+  await act(async () => root.render(<SettingsCrm />));
+  await flush();
+  await act(async () => container.querySelector('[aria-label="Edit New"]').click());
+  const swatches = [...container.querySelectorAll('[aria-label="Stage colour"] [role="radio"]')];
+  expect(swatches.map((node) => node.getAttribute("data-color"))).toEqual(["blue", "cyan", "amber", "emerald", "red", "slate"]);
+  await act(async () => swatches[1].click());
+  await act(async () => button("Save").click());
+  await flush();
+  expect(api.put.mock.calls[0][1].states[0]).toEqual({ ...STATES[0], color: "cyan" });
+  await act(async () => button("Edit templates").click());
+  await act(async () => button("Download Receipt").click());
+  await act(async () => button("Delete template").click());
+  await flush();
+  expect(api.delete).toHaveBeenCalledWith("/workspaces/w1/crm/settings/templates/t1");
+});

@@ -16,3 +16,8 @@
 .mp-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
 .mp-pills span { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: var(--sm-radius-pill); border: 1px solid var(--sm-success); color: var(--sm-success); font-size: 12px; font-weight: 500; white-space: nowrap; }
 .mp-pills a { margin-left: 4px; font-size: 13px; font-weight: 600; }
+
+/* Home chat: leads as chips (Home board) */
+.mp .mp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mp .mp-chips li { display: inline-flex; padding: 4px 10px; border: 1px solid var(--sm-border); border-radius: var(--sm-radius-pill); background: var(--sm-surface-hover); font-size: 13px; line-height: 18px; color: var(--sm-warm-ivory); }
+.mp .mp-chips li span { color: var(--sm-text-secondary); white-space: pre; }

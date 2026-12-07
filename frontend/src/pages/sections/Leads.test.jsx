@@ -1,14 +1,17 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import Leads, { dayLabel, leadStatusLine, parseCsv, stageTone } from "./Leads";
+import Leads, { dayLabel, filterParams, leadStatusLine, nextOwner, parseCsv, stageTone } from "./Leads";
 import api from "../../lib/api";
 
 let mockParams = new URLSearchParams("");
+const mockNavigate = jest.fn();
+let aiToday = { actions: [] };
 const mockSetParams = jest.fn((next) => { mockParams = new URLSearchParams(next); });
 const mockShell = { reloadCounts: jest.fn(), analytics: { totals: { leads: 38 }, status_counts: { new: 14, ai_qualified: 9, won: 6, lost: 3 } } };
-jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: { id: "w1" }, shell: mockShell }), useSearchParams: () => [mockParams, mockSetParams],
+jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: { id: "w1", name: "Northwind Studio" }, shell: mockShell }), useSearchParams: () => [mockParams, mockSetParams], useNavigate: () => mockNavigate,
   Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
 jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), post: jest.fn(), patch: jest.fn() } }));
+jest.mock("../../components/SalesTeam", () => ({ useSalesPeople: () => [{ id: "a1", name: "Ravi", role: "sales_agent", active: true }, { id: "p1", name: "Northstar", role: "channel_partner", active: true }] }));
 jest.mock("../../lib/timezone", () => ({ inputToUtc: (value) => `${value}:00Z` }));
 jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn(), message: jest.fn() } }));
 
@@ -26,6 +29,7 @@ const serve = () => api.get.mockImplementation((url, options) => Promise.resolve
   url.endsWith("/settings") ? { states: STATES, fields: FIELDS }
   : url.endsWith("/follow-ups/snapshots") ? SNAPSHOTS
   : url.endsWith("/insights") ? { next_action: "Lead with the 6-week launch plan.", signals: [] }
+  : url.endsWith("/ai-ops/today") ? aiToday
   : url.endsWith("/leads/l1") ? PRIYA
   : options?.params?.status ? { items: options.params.status === "new" ? [MEERA] : options.params.status === "ai_qualified" ? [PRIYA] : [], total: options.params.status === "new" ? 14 : options.params.status === "ai_qualified" ? 1 : 0 }
   : { items: [PRIYA, MEERA], total: 38, page: 1, limit: 20 } }));
@@ -33,7 +37,7 @@ const render = async () => { await act(async () => root.render(<Leads />)); awai
 
 beforeEach(() => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
-  mockParams = new URLSearchParams("");
+  mockParams = new URLSearchParams(""); aiToday = { actions: [] };
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
   serve();
 });
@@ -52,10 +56,12 @@ test("helpers describe stages, days, call states and CSV rows", () => {
 
 test("the list shows stage tabs with counts, last response and next action, and filters by stage", async () => {
   await render();
-  expect([...container.querySelectorAll(".ld-tabs button")].map((tab) => tab.textContent)).toEqual(["All 38", "New 14", "Qualified 9", "Won 6", "Lost 3"]);
+  expect([...container.querySelectorAll(".ld-tabs button")].map((tab) => tab.textContent)).toEqual(["All 38", "New 14", "Qualified 9", "Won 6"]);
   const rows = [...container.querySelectorAll("tbody tr")].map((row) => row.textContent);
   expect(rows[0]).toContain("Priya SharmaLumen Labs · Meta adQualifiedSend the proposal by Wednesday.call · TodayApprove proposal emailTomorrow");
-  expect(rows[1]).toContain("Meera JoshiAtlas LearningNew—AI call in progress");
+  expect(rows[0]).toContain(" · You");
+  expect(rows[1]).toContain("Meera JoshiAtlas LearningNew—AI call in progress · AI");
+  expect(container.querySelector(".ld-foot").textContent).toBe("Filters include created date, lead source, acquisition channel, sales agent, channel partner, tags, Lost, Junk, test leads and Trash. Select several leads to change stage, assign or ask the AI Manager to act on them together.");
   expect(api.get).toHaveBeenCalledWith("/workspaces/w1/crm/follow-ups/snapshots", { params: { lead_ids: "l1,l2" } });
   await act(async () => button("New 14").click());
   expect(mockSetParams.mock.calls.at(-1)[0].toString()).toBe("stage=new");
@@ -71,6 +77,27 @@ test("the pipeline shows a column per open stage with a few leads and a way to s
   expect(columns[0].textContent).toContain("Meera JoshiAtlas LearningAI call in progress");
   expect(columns[0].textContent).toContain("Show 13 more");
   expect(api.get).toHaveBeenCalledWith("/workspaces/w1/crm/leads", { params: { status: "new", page: 1, limit: 3 } });
+  expect(container.querySelector("h1").textContent).toBe("Pipeline");
+  expect(container.querySelector(".ld-head p").textContent).toBe("Sales Superintelligence Pipeline · Northwind Studio");
+  expect(container.querySelector(".ld-hint").textContent).toBe("Drag a card to change its stage");
+  expect(button("Import CSV")).toBeUndefined();
+  // A card opens the full lead page.
+  await act(async () => columns[0].querySelector(".ld-card-open").click());
+  expect(mockNavigate).toHaveBeenCalledWith("/app/w/w1/leads/l2");
+  // Dragging the card onto another column changes its stage.
+  api.patch.mockResolvedValue({ data: {} });
+  const fire = (node, type) => act(async () => { const event = new Event(type, { bubbles: true, cancelable: true }); event.dataTransfer = { setData: jest.fn() }; node.dispatchEvent(event); });
+  await fire(columns[0].querySelector(".ld-card"), "dragstart");
+  await fire(columns[1], "dragover");
+  expect(container.querySelectorAll(".ld-col")[1].dataset.over).toBe("true");
+  await fire(columns[1], "drop");
+  await flush();
+  expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/crm/leads/l2", { status: "ai_qualified" });
+  // The same move without dragging: the card's own list.
+  const move = container.querySelector(".ld-col .ld-card-move");
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(move, "won"); move.dispatchEvent(new Event("change", { bubbles: true })); });
+  await flush();
+  expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/crm/leads/l2", { status: "won" });
 });
 
 test("a selected lead opens beside the list with stage, contact actions and a follow-up to save", async () => {
@@ -95,4 +122,55 @@ test("a selected lead opens beside the list with stage, contact actions and a fo
   await act(async () => [...dialog.querySelectorAll("button")].find((node) => node.textContent === "Record outcome").click());
   await flush();
   expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/crm/reminders/r1", { status: "done", outcome: "" });
+});
+
+test("filters are sent to the list and several leads are changed together", async () => {
+  expect(filterParams({ source: " Meta ", tags: "Hot", acquisition_channel: "referral", sales_agent_id: "a1", lost: true, junk: true, test_leads: true, trashed: false, created_from: "", created_before: "" }))
+    .toEqual({ source: "Meta", tags: "Hot", acquisition_channel: "referral", sales_agent_id: "a1", status: "lost", junk: "only", test_leads: "only" });
+  expect(nextOwner(MEERA, {}, undefined)).toEqual(["AI", "ai"]);
+  expect(nextOwner(PRIYA, {}, { agent_name: "Ping" })).toEqual(["AI · Ping", "ai"]);
+  expect(nextOwner(PRIYA, SNAPSHOTS.l1, { agent_name: "Ping" })).toEqual(["You", "you"]);
+
+  aiToday = { actions: [{ id: "x1", lead_id: "l2", kind: "email", status: "awaiting_approval", purpose_label: "Send the intro email", agent_name: "Ping" }] };
+  await render();
+  expect([...container.querySelectorAll("tbody tr")][1].textContent).toContain("Send the intro emailWaiting for your yes · AI · Ping");
+  await act(async () => button("Filters").click());
+  const junk = [...container.querySelectorAll(".ld-filter-checks label")].find((label) => label.textContent === "Junk").querySelector("input");
+  await act(async () => junk.click());
+  await flush();
+  expect(api.get).toHaveBeenCalledWith("/workspaces/w1/crm/leads", { params: { page: 1, limit: 20, junk: "only" } });
+  expect([...container.querySelectorAll(".ld-filters .sm-field")].map((label) => label.firstChild.textContent)).toEqual(["Lead source", "Campaign", "Acquisition channel", "Sales agent", "Channel partner", "Tag", "Created from", "Created until"]);
+
+  expect(container.querySelector(".ld-bulk")).toBeNull();
+  await act(async () => container.querySelector('input[aria-label="Select all leads on this page"]').click());
+  expect(container.querySelector(".ld-bulk").textContent).toContain("2 selected");
+  api.post.mockResolvedValue({ data: { updated: 1, updated_ids: ["l1"], failed: [{ id: "l2", detail: "Sales credit is locked after conversion" }] } });
+  const pick = (label, value) => act(async () => { const node = container.querySelector(`select[aria-label="${label}"]`); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(node, value); node.dispatchEvent(new Event("change", { bubbles: true })); });
+  await pick("Assign the selected leads", "a1");
+  await flush();
+  expect(api.post).toHaveBeenCalledWith("/workspaces/w1/crm/leads/bulk", { action: "assign", sales_assignment: { sales_agent_id: "a1" }, lead_ids: ["l1", "l2"] });
+  expect(container.querySelector(".ld-bulk").textContent).toContain("1 selected"); // the lead that failed stays ticked
+  api.post.mockResolvedValue({ data: { updated: 1, updated_ids: ["l2"], failed: [] } });
+  await pick("Change stage of the selected leads", "won");
+  await flush();
+  expect(api.post).toHaveBeenCalledWith("/workspaces/w1/crm/leads/bulk", { action: "stage", status: "won", lead_ids: ["l2"] });
+  expect(container.querySelector(".ld-bulk")).toBeNull();
+});
+
+test("the split panel offers approve and send, record outcome and suggest with AI", async () => {
+  mockParams = new URLSearchParams("lead=l1");
+  aiToday = { actions: [{ id: "x1", lead_id: "l1", kind: "email", status: "awaiting_approval", purpose_label: "Send the proposal email", agent_name: "Ping" }] };
+  api.post.mockResolvedValue({ data: { title: "Call to confirm", reason: "She asked for a call" } });
+  await render();
+  const panel = container.querySelector('[aria-label="Lead: Priya Sharma"]');
+  expect(container.querySelector(".ld-head p").textContent).toBe("Northwind Studio · 38 leads");
+  expect([...panel.querySelectorAll(".ld-box-actions button")].map((node) => node.textContent)).toEqual(["Approve and send", "Record outcome", "Suggest with AI"]);
+  expect([...container.querySelectorAll(".ld-chips button")].map((tab) => tab.textContent)).toEqual(["All 38", "New 14", "Qualified 9"]);
+  await act(async () => button("Approve and send").click());
+  await flush();
+  expect(api.post).toHaveBeenCalledWith("/workspaces/w1/ai-ops/actions/x1/approve", {});
+  await act(async () => button("Suggest with AI").click());
+  await flush();
+  expect(api.post).toHaveBeenCalledWith("/workspaces/w1/crm/leads/l1/follow-up/suggest");
+  expect(container.querySelector('[role="dialog"] input[placeholder="Call to confirm the meeting"]').value).toBe("Call to confirm");
 });

@@ -31,7 +31,7 @@
 .ld-view button { height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--sm-text-secondary); font: 500 13px var(--sm-font); cursor: pointer; }
 .ld-view button[aria-pressed="true"] { background: var(--sm-surface-hover); color: var(--sm-warm-ivory); font-weight: 600; }
 .ld-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; padding: 16px; border-radius: var(--sm-radius-card); background: var(--sm-surface); border: 1px solid var(--sm-border); }
-.sm .ld-filters .sm-input { height: 40px; width: 200px; color-scheme: dark; }
+.sm .ld-filters .sm-input { height: 40px; width: 180px; color-scheme: dark; }
 .ld-check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--sm-text-secondary); }
 .ld-check input { width: 16px; height: 16px; accent-color: var(--sm-mars-orange); }
 
@@ -69,6 +69,14 @@
 .ld-pager { display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 13px; color: var(--sm-text-secondary); }
 .ld-foot { margin: 0; font-size: 13px; color: var(--sm-text-secondary); }
 .ld-cards { display: none; }
+.ld-list :is(th, td).ld-tick { width: 36px; padding-right: 0; }
+.ld-tick input { width: 16px; height: 16px; accent-color: var(--sm-mars-orange); cursor: pointer; }
+.ld-list tbody tr[data-picked] { background: var(--sm-surface-elevated); }
+.ld-owner { font-size: 12px; color: #B9A99C; }
+.ld-owner[data-owner="ai"] { color: #FF9A30; font-weight: 600; }
+.ld-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 16px; border-radius: var(--sm-radius-card); background: var(--sm-surface-elevated); border: 1px solid var(--sm-mars-orange); font-size: 13px; }
+.sm .ld-bulk .sm-input { height: 36px; width: 170px; color-scheme: dark; }
+.ld-filter-checks { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 
 /* Pipeline */
 .ld-board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 8px; align-items: start; }
@@ -78,7 +86,12 @@
 .ld-col-head[data-tone="qualified"], .ld-col-head[data-tone="won"] { color: var(--sm-success); }
 .ld-col-head[data-tone="meeting"] { color: var(--sm-info); }
 .ld-col-head[data-tone="proposal"] { color: var(--sm-solar-amber); }
-.ld-card { display: block; width: 100%; padding: 12px; border-radius: 12px; background: var(--sm-surface); border: 1px solid var(--sm-border); color: var(--sm-warm-ivory); text-align: left; font-family: var(--sm-font); cursor: pointer; }
+.ld-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--sm-surface); border: 1px solid var(--sm-border); color: var(--sm-warm-ivory); cursor: grab; }
+.ld-card[data-dragging] { opacity: 0.5; }
+.ld-card-open { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: left; font-family: var(--sm-font); cursor: pointer; }
+.ld-card-move { align-self: flex-start; height: 26px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--sm-border); background: var(--sm-bg-secondary); color: var(--sm-text-secondary); font: 500 11px var(--sm-font); color-scheme: dark; }
+.ld-col[data-over] { border-color: var(--sm-mars-orange); background: var(--sm-surface-hover); }
+.ld-hint { margin: 0; font-size: 13px; color: var(--sm-text-secondary); }
 .ld-card:hover { border-color: var(--sm-text-muted); }
 .ld-card span { display: block; font-size: 12px; color: var(--sm-text-secondary); }
 .ld-card span:first-child { font-size: 14px; font-weight: 600; color: var(--sm-warm-ivory); }
@@ -164,7 +177,7 @@
 @media (max-width: 760px) {
   .sm.ld { padding: 14px 16px; gap: 12px; }
   .ld-head h1 { font-size: 22px; }
-  .ld-head p, .ld-switch, .ld-bar, .ld-list, .ld-foot { display: none; }
+  .ld-head p, .ld-switch, .ld-bar, .ld-list, .ld-foot, .ld-bulk { display: none; }
   .ld-cards { display: flex; flex-direction: column; gap: 12px; }
   .ld-cards .ld-chips button { padding: 6px 12px; font-size: 13px; }
   .ld-phone-card { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 14px; border-radius: var(--sm-radius-card); background: var(--sm-surface); border: 1px solid var(--sm-border); color: var(--sm-warm-ivory); text-align: left; font-family: var(--sm-font); cursor: pointer; }

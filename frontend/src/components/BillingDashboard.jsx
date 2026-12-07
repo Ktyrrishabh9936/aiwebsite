@@ -26,7 +26,7 @@ export default function BillingDashboard({ wsId }) {
   const credit = Number(data?.monthly_credit_usd || 0);
   const used = Number(data?.estimated_usage_usd || 0);
   const progress = credit > 0 ? Math.min(100, (used / credit) * 100) : 0;
-  return <section aria-labelledby="billing-heading" className="rounded-xl border border-border bg-card p-6 space-y-5">
+  return <section aria-labelledby="billing-heading" className="sx-card rounded-xl border border-border bg-card p-6 space-y-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="flex items-start gap-3">
         <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><CreditCard className="h-5 w-5" /></div>

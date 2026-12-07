@@ -215,6 +215,7 @@ def test_strategy_requires_setup_and_never_deletes_tasks(monkeypatch):
     import agents
     model = AsyncMock(return_value={"strategy_summary": "Improve proposal conversion", "months": [{"month_number": 1, "goal": "Recover stalled proposals"}]})
     monkeypatch.setattr(agents, "build_roadmap", model)
+    monkeypatch.setattr(sales, "plan_numbers", AsyncMock(return_value={}))
     async def run():
         db = database([lead()]); ws = {"_id": WS, "brain_status": "ready", "model_id": "test"}
         with pytest.raises(HTTPException): await sales.sales_strategy(db, ws)

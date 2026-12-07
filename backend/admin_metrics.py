@@ -23,6 +23,7 @@ KIND_LABEL = {"call": "AI calls", "email": "Follow-up emails", "task": "Follow-u
 QUALIFIED = {"QUALIFIED", "SALES_READY"}
 ANSWERED = {"completed", "answered", "in-progress"}
 REQUEST_STATUSES = ("new", "contacted", "quoted", "won", "closed")
+QUICK_START = ["company", "about", "business", "source", "call", "done"]   # the order of the quick-start steps
 
 
 def when(value):
@@ -115,7 +116,29 @@ async def load(db, now):
     for name in ("google_sheet_connections", "lead_forms", "workflows"):
         for row in await rows(db[name], None, {"workspace_id": 1}):
             data["sources"].add(str(row.get("workspace_id")))
+    await load_activity_log(db, data, mark)
     return data
+
+
+async def load_activity_log(db, data, mark):
+    """The activity log (activity_log.py) is the accurate record of who used a workspace, from the day it started.
+    Days before that keep the estimate from key actions above."""
+    data.update({"members": defaultdict(lambda: defaultdict(set)), "devices": defaultdict(list), "log_start": None, "steps": defaultdict(dict)})
+    try:
+        for event in await rows(db.activity_events, None, {"workspace_id": 1, "user_id": 1, "day": 1, "device": 1}):
+            ws, moment = event.get("workspace_id"), when(event.get("day"))
+            if ws not in data["spaces"] or not moment:
+                continue
+            day = moment.date()
+            mark(ws, moment)
+            data["members"][ws][day].add(str(event.get("user_id")))
+            data["devices"][ws].append((day, event.get("device") or ""))
+            if data["log_start"] is None or day < data["log_start"]:
+                data["log_start"] = day
+        for row in await rows(db.onboarding_steps, None, {"user_id": 1, "step": 1, "at": 1}):
+            data["steps"][str(row.get("user_id"))][row.get("step")] = when(row.get("at"))
+    except Exception:
+        pass
 
 
 def retention(data, cohort, week, now):
@@ -154,7 +177,11 @@ def figures(data, ids, start, end, now):
     average = round(sum(per_day.values()) / days, 1)
     paid = [ws for ws in new if spaces[ws]["plan"] != "free"]
     free = [ws for ws in new if spaces[ws]["plan"] == "free"]
+    member_days = [len(people) for ws in ids for day, people in data.get("members", {}).get(ws, {}).items() if low < day <= end.date()]
+    devices = [device for ws in ids for day, device in data.get("devices", {}).get(ws, ()) if low < day <= end.date() and device]
     return {
+        "members_per_team": round(sum(member_days) / len(member_days), 1) if member_days else None,
+        "phone_share": share(sum(1 for device in devices if device == "phone"), len(devices)),
         "new_workspaces": len(new),
         "time_to_value": round(median(minutes)) if minutes else None, "time_to_value_sample": len(minutes),
         "activation": share(sum(activated(data, ws) for ws in new), len(new)),
@@ -176,15 +203,30 @@ def funnel(data, ids, start, end, exclude_team):
         by_owner[data["spaces"][ws]["owner"]].append(ws)
     signed = [uid for uid, user in data["users"].items() if (moment := when(user.get("created_at"))) and start <= moment < end and not (exclude_team and is_team(user))]
     step = lambda uid: ((data["users"][uid].get("onboarding") or {}).get("step") or "done")
-    picked = [uid for uid in signed if step(uid) != "company" or by_owner.get(uid)]
-    basics = [uid for uid in picked if by_owner.get(uid)]
-    source = [uid for uid in basics if any(ws in data["sources"] for ws in by_owner[uid])]
-    called = [uid for uid in source if any(ws in data["first_call"] for ws in by_owner[uid])]
-    live = [uid for uid in called if any(activated(data, ws) for ws in by_owner[uid])]
+    logged = data.get("steps", {})
+
+    def reached(uid, name):
+        """From the onboarding log: did this person get past this quick-start step? None when they have no log rows."""
+        mine = logged.get(uid)
+        if not mine:
+            return None
+        later = QUICK_START[QUICK_START.index(name) + 1:]
+        return any(key in mine for key in later) or any(key not in QUICK_START for key in mine)
+
+    def passed(uid, name, fallback):
+        answer = reached(uid, name)
+        return fallback if answer is None else answer or fallback
+
+    picked = [uid for uid in signed if passed(uid, "company", step(uid) != "company" or bool(by_owner.get(uid)))]
+    basics = [uid for uid in picked if passed(uid, "business", False) or by_owner.get(uid)]
+    source = [uid for uid in basics if passed(uid, "source", False) or any(ws in data["sources"] for ws in by_owner.get(uid, ()))]
+    tested = [uid for uid in source if passed(uid, "call", False) or any(data["calls"].get(ws) for ws in by_owner.get(uid, ()))]
+    called = [uid for uid in tested if any(ws in data["first_call"] for ws in by_owner.get(uid, ()))]
+    live = [uid for uid in called if any(activated(data, ws) for ws in by_owner.get(uid, ()))]
     return [{"label": label, "note": note, "count": len(group)} for label, note, group in (
-        ("Signed up", "", signed), ("Picked company type", "Quick start 1", picked), ("Added business basics", "Workspace created", basics),
-        ("Connected a lead source", "Sheet, form or workflow", source), ("First AI call answered", "Test or real call", called),
-        ("Activated", "Call + 5 leads in 7 days", live))]
+        ("Signed up", "", signed), ("Picked company type", "Quick start 1", picked), ("Added business basics", "Quick start 3", basics),
+        ("Connected a lead source", "Quick start 4", source), ("Made the test call", "Quick start 5", tested),
+        ("First AI call answered", "Test or real call", called), ("Activated", "Call + 5 leads in 7 days", live))]
 
 
 def cohorts(data, ids, now, weeks=9):
@@ -236,6 +278,7 @@ async def metrics(request: Request, days: int = 30, plan: Literal["", "free", "g
             segments.append({"label": label, "workspaces": len(group), "active": numbers["monthly_active"], "time_to_value": numbers["time_to_value"],
                              "acceptance": numbers["acceptance"], "tasks_done": numbers["tasks_done"], "week1": numbers["week1"], "week4": numbers["week4"]})
     return {"as_of": now.isoformat(), "days": days, "start": start.isoformat(), "workspaces": len(ids), "hidden_team_workspaces": len(spaces) - len(everyone) if exclude_test else 0,
+            "log_since": data["log_start"].isoformat() if data.get("log_start") else None,
             "current": current, "previous": previous, "series": series, "funnel": funnel(data, ids, start, now, exclude_test),
             "cohorts": cohorts(data, ids, now), "segments": segments}
 
@@ -271,16 +314,18 @@ class PlanLimitInput(BaseModel):
     team: int = Field(ge=1, le=500)
     leads: int | None = Field(default=None, ge=1, le=1_000_000)       # None = no monthly limit
     workspaces: int | None = Field(default=None, ge=1, le=1000)       # None = several workspaces
+    ai_credits: int | None = Field(default=None, ge=0, le=100_000_000)  # None = leave the saved allowance as it is
 
 
 async def limits_out(db):
     await plans.refresh_regions(db, force=True)
     accounts = Counter(plans.effective_plan(doc) for doc in await rows(db.account_plans))
     return {"plans": [{"plan": key, "name": value["name"], "team": value["team"], "leads": value["leads"], "workspaces": value["workspaces"],
-                       "default": {field: plans.DEFAULT_PLANS[key][field] for field in ("team", "leads", "workspaces")},
+                       "ai_credits": value["ai_credits"], "automations": value["automations"], "automation_note": plans.AUTOMATION_NOTES[key],
+                       "default": {field: plans.DEFAULT_PLANS[key][field] for field in plans.LIMIT_FIELDS},
                        "accounts": accounts.get(key, 0) if key != "free" else None} for key, value in plans.PLANS.items()],
             "addons": [{"id": key, "plan": value["plan"], "plan_name": plans.PLANS[value["plan"]]["name"], "label": value["label"], "price": value["price"]} for key, value in plans.ADDONS.items()],
-            "grace_days": plans.GRACE_DAYS}
+            "grace_days": plans.GRACE_DAYS, "tokens_per_credit": plans.TOKENS_PER_CREDIT}
 
 
 @router.get("/plan-limits")
@@ -293,6 +338,7 @@ async def plan_limits(request: Request):
 async def save_plan_limit(request: Request, body: PlanLimitInput):
     db, user = await plans.admin_user(request)
     await db.plan_limits.update_one({"plan": body.plan}, {"$set": {"team": body.team, "leads": body.leads, "workspaces": body.workspaces,
+                                                                 **({"ai_credits": body.ai_credits} if body.ai_credits is not None else {}),
                                                                  "updated_at": plans.utcnow().isoformat(), "updated_by": str(user["_id"])}}, upsert=True)
     return await limits_out(db)
 

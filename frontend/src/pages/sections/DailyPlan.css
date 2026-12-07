@@ -109,3 +109,10 @@ select.dp-input, input.dp-input { height: 42px; padding-top: 0; padding-bottom: 
   .dp-item-actions { grid-column: 3; }
   .dp-fields, .dp-fields[data-cols="2"] { grid-template-columns: 1fr; }
 }
+
+/* Grouped rows and the quick answers inside the editor */
+.dp-line b { font-weight: 600; }
+.dp-actions ol.dp-group { margin: 14px 0 0 38px; border-left: 2px solid var(--sm-surface-hover); }
+.dp-actions ol.dp-group li { padding: 12px 0 12px 16px; }
+.dp-quick { margin-top: 0; padding-bottom: 10px; border-bottom: 1px solid var(--sm-border); }
+.dp-editor > .dp-quick:only-child { padding-bottom: 0; border-bottom: 0; }

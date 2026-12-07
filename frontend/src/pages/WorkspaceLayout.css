@@ -45,6 +45,12 @@
 .sh-pips span[data-used] { background: var(--sm-mars-orange); }
 .sh-plan-bar { display: block; height: 4px; border-radius: 4px; background: var(--sm-surface-hover); overflow: hidden; }
 .sh-plan-bar span { display: block; height: 4px; background: var(--sm-mars-orange); }
+/* AI credits inside the plan card */
+.sh-credits { display: block; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 90, 31, 0.22); }
+.sh-credits .sh-plan-text { margin: 0 0 6px; font-size: 12px; color: var(--sm-text-secondary); }
+.sh-credits .sh-plan-bar span { background: var(--sm-solar-amber); }
+.sh-credits[data-state="low"] .sh-plan-bar span, .sh-credits[data-state="out"] .sh-plan-bar span { background: var(--sm-warning); }
+.sh-credits[data-state="out"] .sh-plan-text { color: var(--sm-warning); }
 .sm .sh-settings { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; border-radius: var(--sm-radius-button); color: var(--sm-text-secondary); text-decoration: none; font-size: 14px; font-weight: 500; }
 .sm .sh-settings:hover, .sm .sh-settings[aria-current="page"] { background: var(--sm-surface-hover); color: var(--sm-warm-ivory); }
 

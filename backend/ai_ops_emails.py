@@ -147,7 +147,7 @@ def meeting_who(meeting):
     return lines
 
 
-def meeting_admin_email(ws, meeting, zone_name, calendar_connected):
+def meeting_admin_email(ws, meeting, zone_name, calendar_connected, approve_link=""):
     confirmed = meeting["status"] == "confirmed"
     lines = [f"{meeting['lead_name']} asked for a meeting during a call." + (f" They said: “{meeting['requested_text']}”" if meeting.get("requested_text") else "")]
     lines.extend(meeting_who(meeting))
@@ -167,8 +167,12 @@ def meeting_admin_email(ws, meeting, zone_name, calendar_connected):
     else:
         lines.append("Confirm this time or choose another. The lead hears only after you decide. If you choose a different time from the one "
                      "they asked for, I email them and call them to agree it, then tell you what they said.")
+    app_link = plan_url(str(ws["_id"]), f"?meeting={meeting['_id']}")
+    if approve_link and not confirmed:  # one tap confirms the proposed time; the app is for choosing another
+        lines.append(f"To choose a different time, open the app: {app_link}")
+        return simple_email("Meeting request needs your decision", "Meeting", lines, "Confirm this time", approve_link)
     return simple_email("Meeting booked" if confirmed else "Meeting request needs your decision", "Meeting", lines,
-                        "Change the time" if confirmed else "Confirm or change", plan_url(str(ws["_id"]), f"?meeting={meeting['_id']}"))
+                        "Change the time" if confirmed else "Confirm or change", app_link)
 
 
 def meeting_reply_email(ws, meeting, zone_name, outcome, said=""):

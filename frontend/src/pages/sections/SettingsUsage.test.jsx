@@ -17,6 +17,7 @@ jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn(), mess
 const PLAN = { region: { code: "IN", name: "India", symbol: "₹", tax_rate: 18, tax_name: "GST" }, grace_days: 15, billing_country: "IN",
   current: { plan: "growth", name: "Growth", price: 5000, period_end: "2027-01-01T00:00:00+00:00" }, subscription: { status: "active", auto_renew: true, can_manage: true },
   limits: { leads: 500, team: 3, workspaces: 1 }, usage: { leads: 412, team: 2, workspaces: 1 }, trial: null,
+  ai_credits: { used: 8200, limit: 10000, left: 1800, percent: 82, state: "low", tokens_per_credit: 1000, enforced: false, resets_on: "2027-01-01" },
   addons: [{ id: "leads_100", plan: "growth", label: "+100 leads", price: 300 }, { id: "member_5", plan: "growth_pro", label: "+5 team members", price: 1700 }],
   invoices: [{ number: "pay_1", payment_id: "pay_1", date: "2026-12-01T05:00:00+00:00", description: "Growth · December", amount: 5000, currency: "INR" }] };
 let root, container;
@@ -42,10 +43,14 @@ test("plan and usage shows the plan, this month's meters, add-ons for the plan a
   expect(text).toContain("Leads412 of 500");
   expect(text).toContain("82% used. Over 500, you get a 15-day grace period");
   expect(container.querySelector('[aria-label="Leads"]').getAttribute("aria-valuenow")).toBe("82");
-  expect(text).toContain("AI credits61% of 100");
+  // Both bars are past 80%, so both are amber; the credit note says plainly that nothing is charged.
+  expect(container.querySelector('[aria-label="Leads"]').hasAttribute("data-over")).toBe(true);
+  expect(text).toContain("AI credits8,200 of 10,00082% used. Nothing stops when they run out: extra use is not charged yet.");
+  expect(text).toContain("reset on 1 January");
+  expect(container.querySelector('[aria-label="AI credits"]').getAttribute("aria-valuenow")).toBe("82");
   expect(text).toContain("+100 leads₹300/month + GST");
   expect(text).not.toContain("+5 team members");
-  expect(text).toContain("1 Dec 2026Growth · December₹5,000Invoice");
+  expect(text).toContain("1 Dec 2026Growth · December₹5,000GST invoice");
   await act(async () => button("Add").click());
   await flush();
   expect(startCheckout).toHaveBeenCalledWith({ addon: "leads_100" }, "IN");

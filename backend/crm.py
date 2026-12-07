@@ -343,6 +343,7 @@ LEAD_SUMMARY_FIELDS = {
     "tags": 1,
     "is_test_lead": 1,
     "sales_assignment": 1,
+    "source": 1,
     "workspace_id": 1, "field_values": 1, "status": 1,
     "customer_status": 1, "conversion_type": 1,
     "customer_id": 1, "opportunity_kind": 1, "repeat_request": 1,
@@ -362,9 +363,35 @@ LEAD_SEARCH_FIELDS = (
 LEAD_CAMPAIGN_FIELDS = ("meta_campaign_name", "campaign_name", "field_values.campaign_name", "fields.campaign_name")
 
 
-def apply_lead_filters(query, search="", campaign="", created_from=None, created_before=None, sales_agent_id="", channel_partner_id="", introduced_by_id=""):
-    """Apply the same CRM filters to records and pipeline views."""
+LEAD_SOURCE_FIELDS = ("source", "field_values.source", "utm.utm_source", "form_name", "field_values.lead_source")
+EXTRA_LEAD_FILTERS = ("tags", "acquisition_channel", "source", "junk", "test_leads")
+
+
+def apply_lead_filters(query, search="", campaign="", created_from=None, created_before=None, sales_agent_id="", channel_partner_id="", introduced_by_id="",
+                       tags="", acquisition_channel="", source="", junk="", test_leads=""):
+    """Apply the same CRM filters to records and pipeline views.
+
+    tags: comma-separated, a lead must carry every one. junk / test_leads: "only" or "hide" (blank shows all).
+    """
     query = dict(query)
+    for tag in [item.strip() for item in str(tags or "").split(",") if item.strip()][:10]:
+        query.setdefault("$and", []).append({"tags": {"$regex": f"^{re.escape(tag)}$", "$options": "i"}})
+    if acquisition_channel:
+        if acquisition_channel == "direct":
+            query.setdefault("$and", []).append({"sales_assignment.acquisition_channel": {"$in": ["direct", None, ""]}})
+        else:
+            query["sales_assignment.acquisition_channel"] = acquisition_channel
+    if str(source or "").strip():
+        pattern = {"$regex": re.escape(str(source).strip()), "$options": "i"}
+        query.setdefault("$and", []).append({"$or": [{field: pattern} for field in LEAD_SOURCE_FIELDS]})
+    if junk == "only":
+        query["qualification_call.qualification_category"] = "junk"
+    elif junk == "hide":
+        query["qualification_call.qualification_category"] = {"$ne": "junk"}
+    if test_leads == "only":
+        query["is_test_lead"] = True
+    elif test_leads == "hide":
+        query["is_test_lead"] = {"$ne": True}
     for key, value in (("sales_agent_id", sales_agent_id), ("channel_partner_id", channel_partner_id), ("introduced_by_id", introduced_by_id)):
         if value:
             query[f"sales_assignment.{key}"] = value
@@ -398,13 +425,14 @@ def apply_lead_filters(query, search="", campaign="", created_from=None, created
 async def paginated_leads(
     db, ws_id, settings, status=None, page=1, limit=20, search="", trashed=False,
     campaign="", created_from=None, created_before=None, sales_agent_id="", channel_partner_id="", introduced_by_id="",
+    **extra,
 ):
     safe_limit = max(1, min(int(limit or 20), 100))
     safe_page = max(1, int(page or 1))
     query = lead_query(ws_id, only_trashed=trashed)
     if status:
         query["status"] = status
-    query = apply_lead_filters(query, search, campaign, created_from, created_before, sales_agent_id, channel_partner_id, introduced_by_id)
+    query = apply_lead_filters(query, search, campaign, created_from, created_before, sales_agent_id, channel_partner_id, introduced_by_id, **extra)
     cursor = (db.crm_leads.find(query, LEAD_SUMMARY_FIELDS)
               .sort("created_at", -1)
               .skip((safe_page - 1) * safe_limit)
@@ -1415,6 +1443,17 @@ async def upsert_template(ws_id: str, request: Request, body: dict = Body(...)):
     return doc_out(await db.crm_settings.find_one({"workspace_id": ws_id}))
 
 
+@router.delete("/settings/templates/{template_id}")
+async def delete_template(ws_id: str, template_id: str, request: Request):
+    db = db_from(request)
+    settings = await ensure_crm_settings(db, ws_id)
+    templates = [t for t in settings.get("templates", []) if t.get("id") != template_id]
+    if len(templates) == len(settings.get("templates", [])):
+        raise HTTPException(status_code=404, detail="Template not found")
+    await db.crm_settings.update_one({"workspace_id": ws_id}, {"$set": {"templates": templates, "updated_at": now_iso()}})
+    return doc_out(await db.crm_settings.find_one({"workspace_id": ws_id}))
+
+
 @router.patch("/settings/organization")
 async def update_organization(ws_id: str, request: Request, body: dict = Body(...)):
     db = db_from(request)
@@ -1450,20 +1489,26 @@ async def list_leads(
     sales_agent_id: str = Query(""),
     channel_partner_id: str = Query(""),
     introduced_by_id: str = Query(""),
+    tags: str = Query("", max_length=600),
+    acquisition_channel: str = Query("", max_length=40),
+    source: str = Query("", max_length=200),
+    junk: str = Query("", pattern="^(only|hide)?$"),
+    test_leads: str = Query("", pattern="^(only|hide)?$"),
 ):
     db = db_from(request)
     settings = await ensure_crm_settings(db, ws_id)
     q = lead_query(ws_id, only_trashed=trashed)
     if status:
         q["status"] = status
-    q = apply_lead_filters(q, search, campaign, created_from, created_before, sales_agent_id, channel_partner_id, introduced_by_id)
+    extra = {"tags": tags, "acquisition_channel": acquisition_channel, "source": source, "junk": junk, "test_leads": test_leads}
+    q = apply_lead_filters(q, search, campaign, created_from, created_before, sales_agent_id, channel_partner_id, introduced_by_id, **extra)
     if page is None:
         docs = await db.crm_leads.find(q).sort("created_at", -1).to_list(1000)
         return [decorate_lead(doc, settings) for doc in docs]
     return await paginated_leads(
         db, ws_id, settings, status, page, limit, search, trashed,
         campaign, created_from, created_before,
-        sales_agent_id, channel_partner_id, introduced_by_id,
+        sales_agent_id, channel_partner_id, introduced_by_id, **extra,
     )
 
 
@@ -1519,6 +1564,8 @@ async def create_lead(ws_id: str, request: Request, body: dict = Body(...)):
         from sales_team import attribution
         lead_doc["sales_assignment"] = await attribution(db, ws_id, body["sales_assignment"])
     await db.crm_leads.insert_one(lead_doc)
+    from automations import on_lead_event
+    await on_lead_event(db, ws_id, lead_doc["_id"], "created")  # never raises
     if lead_doc["auto_qualification_enabled"]:
         from plivo_calls import schedule_first_qualification_call
 
@@ -1704,6 +1751,84 @@ async def set_test_lead(ws_id: str, lead_id: str, request: Request, body: dict =
     return decorate_lead(await db.crm_leads.find_one(query), settings)
 
 
+@router.patch("/leads/{lead_id}/junk")
+async def set_lead_junk(ws_id: str, lead_id: str, request: Request, body: dict = Body(...), access=Depends(require_workspace_access)):
+    """Mark a lead as junk by hand (wrong number, spam, duplicate) or clear that mark.
+
+    Junk uses the same flag the AI sets after a call, so every calling path already refuses the lead.
+    """
+    if type(body.get("is_junk")) is not bool:
+        raise HTTPException(status_code=422, detail="Junk must be true or false")
+    reason = str(body.get("reason") or "").strip()[:300]
+    db = db_from(request)
+    settings = await ensure_crm_settings(db, ws_id)
+    query = {"workspace_id": ws_id, "_id": oid(lead_id), "deleted_at": None}
+    lead = await db.crm_leads.find_one(query)
+    if not lead:
+        raise HTTPException(status_code=404, detail="Active lead not found")
+    now, by = now_iso(), actor_name(access)
+    note = normalize_lead_note({"body": ("Marked as junk." if body["is_junk"] else "No longer junk.") + (f" Reason: {reason}" if reason else ""), "author": by or "Team", "source": "junk"})
+    note["created_at"] = now
+    updates = {"qualification_call.qualification_category": "junk" if body["is_junk"] else "", "updated_at": now}
+    change = {"$push": {"lead_notes": note}}
+    if body["is_junk"]:
+        updates.update({"junk_marked_at": now, "junk_marked_by": by, "junk_reason": reason})
+        states = {state["key"] for state in settings.get("states", [])}
+        if "lost" in states and lead.get("status") != "lost" and lead.get("customer_status") != "customer":
+            moved = stage_change(lead, "lost", by, "junk")
+            updates["status"] = "lost"
+            updates.update(pending_sheet_sync(lead, "lost"))
+            change["$push"]["stage_history"] = push_stage_change(moved)["$push"]["stage_history"]
+        if (lead.get("qualification_call") or {}).get("status") == "scheduled":
+            updates["qualification_call.status"] = "blocked"
+            change["$unset"] = {"qualification_call.scheduled_for": ""}
+        await db.ai_ops_actions.update_many(
+            {"workspace_id": ws_id, "lead_id": lead_id, "status": {"$in": ["suggested", "awaiting_approval", "scheduled"]}},
+            {"$set": {"status": "cancelled", "result": "Cancelled: the lead was marked as junk.", "updated_at": now, "completed_at": now}})
+    change["$set"] = updates
+    await db.crm_leads.update_one(query, change)
+    return decorate_lead(await db.crm_leads.find_one(query), settings)
+
+
+BULK_ACTIONS = {"stage", "assign", "archive"}
+BULK_LIMIT = 200
+
+
+@router.post("/leads/bulk")
+async def bulk_update_leads(ws_id: str, request: Request, body: dict = Body(...), access=Depends(require_workspace_access)):
+    """One change applied to many leads. Each lead goes through the same code as the single-lead call,
+    so the same rules apply (valid stage, locked sales credit after conversion, booking a unit on Won)."""
+    action = body.get("action")
+    ids = body.get("lead_ids")
+    if action not in BULK_ACTIONS:
+        raise HTTPException(status_code=422, detail="Choose stage, assign or archive")
+    if not isinstance(ids, list) or not ids or len(ids) > BULK_LIMIT:
+        raise HTTPException(status_code=422, detail=f"Select between 1 and {BULK_LIMIT} leads")
+    ids = list(dict.fromkeys(str(value) for value in ids))
+    if any(not ObjectId.is_valid(value) for value in ids):
+        raise HTTPException(status_code=422, detail="Invalid lead identifier")
+    if action == "stage":
+        settings = await ensure_crm_settings(db_from(request), ws_id)
+        if body.get("status") not in {state["key"] for state in settings.get("states", [])}:
+            raise HTTPException(status_code=400, detail="Invalid status value")
+    if action == "assign" and not isinstance(body.get("sales_assignment"), dict):
+        raise HTTPException(status_code=422, detail="Choose who to assign the leads to")
+    done, failed = [], []
+    for lead_id in ids:
+        try:
+            if action == "stage":
+                await update_lead(ws_id, lead_id, request, {"status": body["status"], "stage_source": "bulk"}, access)
+            elif action == "assign":
+                from sales_team import assign_lead
+                await assign_lead(ws_id, lead_id, request, dict(body["sales_assignment"]))
+            else:
+                await trash_lead(ws_id, lead_id, request)
+            done.append(lead_id)
+        except HTTPException as error:
+            failed.append({"id": lead_id, "detail": error.detail if isinstance(error.detail, str) else "Could not update this lead"})
+    return {"updated": len(done), "updated_ids": done, "failed": failed}
+
+
 CONTACT_PREFERENCES = {
     # value: (do_not_call, do_not_email, label)
     "normal": (False, False, "Normal contact"),
@@ -1770,8 +1895,27 @@ async def won_side_effects(db, ws_id, doc):
             "converted_at": doc.get("converted_at") or now_iso()}
 
 
+def actor_name(access):
+    """Who made a change, from the route's workspace access; blank when a caller passes none."""
+    user = access[0] if isinstance(access, (tuple, list)) and access else {}
+    return str((user or {}).get("name") or (user or {}).get("email") or "")[:120] if isinstance(user, dict) else ""
+
+
+def stage_change(doc, status, by="", source="manual"):
+    """The history entry for a stage move, or None when the stage stays the same."""
+    previous = doc.get("status") or "new"
+    if previous == status:
+        return None
+    return {"from": previous, "to": status, "by": by, "source": source, "at": now_iso()}
+
+
+def push_stage_change(entry):
+    """Mongo update that appends one stage move and keeps the last 100."""
+    return {"$push": {"stage_history": {"$each": [entry], "$slice": -100}}} if entry else {}
+
+
 @router.patch("/leads/{lead_id}")
-async def update_lead(ws_id: str, lead_id: str, request: Request, body: dict = Body(...)):
+async def update_lead(ws_id: str, lead_id: str, request: Request, body: dict = Body(...), access=Depends(require_workspace_access)):
     db = db_from(request)
     settings = await ensure_crm_settings(db, ws_id)
     doc = await db.crm_leads.find_one({"workspace_id": ws_id, "_id": oid(lead_id)})
@@ -1807,7 +1951,11 @@ async def update_lead(ws_id: str, lead_id: str, request: Request, body: dict = B
         updates["is_test_lead"] = body["is_test_lead"]
     if status == "won":
         updates.update(await won_side_effects(db, ws_id, doc))
-    await db.crm_leads.update_one({"workspace_id": ws_id, "_id": oid(lead_id)}, {"$set": updates})
+    moved = stage_change(doc, status, actor_name(access), str(body.get("stage_source") or "manual")[:40])
+    await db.crm_leads.update_one({"workspace_id": ws_id, "_id": oid(lead_id)}, {"$set": updates, **push_stage_change(moved)})
+    if status != doc.get("status"):
+        from automations import on_lead_event
+        await on_lead_event(db, ws_id, lead_id, "stage")  # never raises
     if pending_sheet_sync(doc, status):
         from google_sheets import sync_lead_status
         await sync_lead_status(db, ws_id, lead_id)

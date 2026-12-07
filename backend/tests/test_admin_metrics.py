@@ -80,7 +80,7 @@ def test_metrics_come_from_stored_rows_and_leave_arevei_test_workspaces_out():
         assert (now["week1"], now["week1_paid"], now["week1_free"], now["week4"]) == (None, None, None, None)   # the cohort is not two weeks old yet
         assert (now["qualified"], now["monthly_active"], now["qualified_per_active"]) == (1, 1, 1.0)
         assert data["previous"]["new_workspaces"] == 0
-        assert [step["count"] for step in data["funnel"]] == [2, 2, 2, 1, 1, 1]      # both created a workspace; one connected a source
+        assert [step["count"] for step in data["funnel"]] == [2, 2, 2, 1, 1, 1, 1]   # both created a workspace; one connected a source and made the test call
         assert len(data["series"]) == 30 and sum(day["active"] for day in data["series"]) == 3    # chat, approval, follow-up done
         assert [row["label"] for row in data["segments"]] == ["Growth", "Free", "Agencies", "Real estate"]
         cohort = next(row for row in data["cohorts"] if row["signups"])

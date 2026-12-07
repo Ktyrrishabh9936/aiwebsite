@@ -51,6 +51,8 @@
 .pl-price { margin: 0; }
 .pl-price b { font-size: 36px; line-height: 44px; font-weight: 800; }
 .pl-price span { font-size: 14px; color: var(--sm-text-secondary); }
+.pl-credits { margin: -6px 0 0; font-size: 13px; line-height: 18px; color: var(--sm-solar-amber); }
+.pl-cell-note { display: block; margin-top: 2px; font-size: 12px; line-height: 16px; font-weight: 400; color: var(--sm-text-muted); }
 .pl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 20px; }
 .pl-list li[data-off] { color: var(--sm-text-secondary); }
 .pl-soon { color: var(--sm-warning); font-size: 12px; }

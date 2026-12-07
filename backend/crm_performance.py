@@ -123,11 +123,13 @@ def date_bounds(start, end, zone_name="UTC"):
             datetime.combine(end + timedelta(days=1), datetime.min.time(), zone).astimezone(timezone.utc))
 
 
-def performance_pipeline(ws_id, start, end, status=None):
+def performance_pipeline(ws_id, start, end, status=None, sales_agent_id=None):
     match = lead_query(ws_id, exclude_test=True)
     match["created_at"] = {"$gte": start.isoformat(), "$lt": end.isoformat()}
     if status:
         match["status"] = status
+    if sales_agent_id:
+        match["sales_assignment.sales_agent_id"] = sales_agent_id
     pipeline = [{"$match": match}, {"$project": {key: 1 for key in (
         "created_at", "status", "lead_status", "customer_status", "converted_at", "do_not_call", "phone", "field_values.phone", "is_test_lead",
         "qualification_call.call_uuid", "qualification_call.session_id", "qualification_call.engine_result",
@@ -135,7 +137,7 @@ def performance_pipeline(ws_id, start, end, status=None):
         "qualification_call.qualification_category", "qualification_call.qualification_profile_id",
         "qualification_call.call_timestamp", "qualification_call.created_at", "qualification_call.status",
         "qualification_call.duration", "qualification_data", "qualification_review", "qualification_profile_id",
-        "next_action")}}]
+        "next_action", "source", "stage_history", "opportunity.total_minor", "opportunity.currency")}}]
     # Existing workspace/lead indexes support these joins. No provider payloads or transcripts leave Mongo.
     projections = {
         "plivo_call_sessions": ("provider", "provider_identifiers", "provider_call_id", "call_uuid", "started_at", "created_at", "status", "call_status", "duration", "answered_at", "engine_result", "profile_id"),
@@ -214,6 +216,10 @@ class PerformanceTotals:
         self.sales_stages = {}
         self.duration_sum = 0
         self.duration_count = 0
+        self.sources = {}                 # lead source -> leads and how many of them qualified
+        self.first_response = []          # seconds from the lead arriving to the first call
+        self.won_value_minor = 0
+        self.stage_seconds = {}           # stage -> time leads spent in it before moving on (needs stage_history)
 
     def add(self, lead, start, end, profile_id=None, zone_name="UTC"):
         if lead.get("is_test_lead") is True:
@@ -236,6 +242,27 @@ class PerformanceTotals:
         )
         converted = lead.get("status") == "won" or lead.get("customer_status") == "customer" or bool(lead.get("converted_at"))
         self.sales["converted"] += converted
+        if converted:
+            try:
+                self.won_value_minor += max(0, int((lead.get("opportunity") or {}).get("total_minor") or 0))
+            except (TypeError, ValueError):
+                pass
+        good = lead_status in {"QUALIFIED", "SALES_READY"} or qualification.get("lead_status") in {"QUALIFIED", "SALES_READY"} or q.get("qualification_status") == "qualified"
+        bucket = self.sources.setdefault(str(lead.get("source") or "manual"), {"leads": 0, "qualified": 0})
+        bucket["leads"] += 1
+        bucket["qualified"] += bool(good)
+        arrived = parse_iso_datetime(lead.get("created_at"))
+        first = min((moment for moment in (parse_iso_datetime(call.get("created_at")) for call in canonical_calls(lead)) if moment), default=None)
+        if arrived and first and first >= arrived:
+            self.first_response.append((first - arrived).total_seconds())
+        entered = arrived
+        for move in lead.get("stage_history") or []:
+            moved = parse_iso_datetime((move or {}).get("at")) if isinstance(move, dict) else None
+            if moved and entered and moved >= entered and move.get("from"):
+                spent = self.stage_seconds.setdefault(str(move["from"]), [0, 0])
+                spent[0] += (moved - entered).total_seconds()
+                spent[1] += 1
+            entered = moved or entered
         stage = str(lead.get("status") or "new")
         self.sales_stages[stage] = self.sales_stages.get(stage, 0) + 1
         for metric, keys in SALES_STAGE_KEYS.items():
@@ -297,12 +324,20 @@ class PerformanceTotals:
         self.sales["conversion_rate"] = rate(self.sales["converted"], self.sales["total_leads"])
         self.sales["trend"] = [self.sales_trend[day] for day in sorted(self.sales_trend)]
         self.sales["stages"] = [{"key": key, "count": count} for key, count in sorted(self.sales_stages.items())]
-        return {"funnel": self.funnel, "calling": self.calling, "qualification": self.qualification, "reviews": self.reviews, "sales": self.sales}
+        self.sales["won_value_minor"] = self.won_value_minor
+        self.sales["first_response_seconds"] = round(sum(self.first_response) / len(self.first_response)) if self.first_response else None
+        self.sales["first_response_sample"] = len(self.first_response)
+        sources = [{"source": key, "leads": row["leads"], "qualified": row["qualified"], "qualified_rate": rate(row["qualified"], row["leads"])}
+                   for key, row in sorted(self.sources.items(), key=lambda item: -item[1]["leads"])]
+        stage_days = [{"key": key, "days": round(total / count / 86400, 1), "moves": count} for key, (total, count) in self.stage_seconds.items() if count]
+        return {"funnel": self.funnel, "calling": self.calling, "qualification": self.qualification, "reviews": self.reviews, "sales": self.sales,
+                "sources": sources, "stage_days": sorted(stage_days, key=lambda row: -row["days"])}
 
 
 @router.get("/performance")
 async def performance(ws_id: str, request: Request, start: date | None = None, end: date | None = None,
-                      profile_id: str | None = None, status: str | None = Query(default=None, max_length=100)):
+                      profile_id: str | None = None, status: str | None = Query(default=None, max_length=100),
+                      sales_agent_id: str | None = Query(default=None, max_length=40)):
     oid(ws_id)
     await require_workspace_access(request, ws_id)
     db = db_from(request)
@@ -311,8 +346,10 @@ async def performance(ws_id: str, request: Request, start: date | None = None, e
     zone_name = request.headers.get("X-App-Timezone", "UTC")
     lower, upper = date_bounds(start, end, zone_name)
     totals = PerformanceTotals()
-    async for lead in db.crm_leads.aggregate(performance_pipeline(ws_id, lower, upper, status)):
+    if sales_agent_id and not ObjectId.is_valid(sales_agent_id):
+        raise HTTPException(422, "Choose a valid sales agent")
+    async for lead in db.crm_leads.aggregate(performance_pipeline(ws_id, lower, upper, status, sales_agent_id)):
         totals.add(lead, lower, upper, profile_id, zone_name)
     zone = ZoneInfo(zone_name)
     return {**totals.output(), "filters": {"start": lower.astimezone(zone).date().isoformat(), "end": (upper.astimezone(zone) - timedelta(days=1)).date().isoformat(),
-            "profile_id": profile_id, "status": status}, "timezone": zone_name, "date_basis": "lead_cohort_utc" if zone_name == "UTC" else "lead_cohort_application_timezone"}
+            "profile_id": profile_id, "status": status, "sales_agent_id": sales_agent_id}, "timezone": zone_name, "date_basis": "lead_cohort_utc" if zone_name == "UTC" else "lead_cohort_application_timezone"}

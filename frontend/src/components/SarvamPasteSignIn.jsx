@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import api, { formatError } from "../lib/api";
+import "../styles/salesmars.css";
+import "./VoiceAgent.css";
 
 const detail = (error) => { const d = error?.response?.data?.detail; return d && typeof d === "object" && !Array.isArray(d) ? d : null; };
 const errorMessage = (error, fallback) => detail(error)?.message || (error?.response?.data?.detail != null ? formatError(error.response.data.detail) : fallback);
@@ -53,27 +55,27 @@ export default function SarvamPasteSignIn({ workspaceId, onConnected, onCancel }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="rounded-lg border p-3 space-y-2" aria-label="Finish Sarvam sign-in">
-      <p className="text-sm font-medium">Finish the Sarvam sign-in</p>
-      <ol className="list-decimal pl-5 text-xs text-muted-foreground space-y-1">
+    <div className="sm va" aria-label="Finish Sarvam sign-in"><div className="va-box">
+      <p className="va-title">Finish the Sarvam sign-in</p>
+      <ol className="va-steps-list">
         <li>Approve AREVEI in the Sarvam window that opened.</li>
         <li>That window then shows "This site can't be reached". This is expected.</li>
         <li>Copy the whole address from that window's address bar (it starts with http://127.0.0.1), come back here and click "Use copied address".</li>
       </ol>
-      <input className="w-full border rounded px-3 py-2 bg-background text-sm" value={value} placeholder="http://127.0.0.1:53682/arevei/sarvam/callback?code=…"
+      <input className="va-input" value={value} placeholder="http://127.0.0.1:53682/arevei/sarvam/callback?code=…"
              onChange={(e) => setValue(e.target.value)} aria-label="Sarvam sign-in address"
              onPaste={(e) => { const text = e.clipboardData?.getData("text") || ""; if (isCallback(text)) { e.preventDefault(); setValue(text.trim()); finish(text); } }} />
-      <div className="flex flex-wrap gap-2">
-        {typeof navigator !== "undefined" && navigator.clipboard?.readText && <button type="button" disabled={busy} onClick={() => fromClipboard(false)} className="rounded-lg bg-primary text-primary-foreground px-3 py-1.5 text-sm font-semibold disabled:opacity-50">
+      <div className="va-actions">
+        {typeof navigator !== "undefined" && navigator.clipboard?.readText && <button type="button" disabled={busy} onClick={() => fromClipboard(false)} className="va-btn" data-kind="primary">
           {busy ? "Connecting…" : "Use copied address"}
         </button>}
-        <button type="button" disabled={busy || !value.trim()} onClick={() => finish()} className="rounded-lg bg-primary text-primary-foreground px-3 py-1.5 text-sm font-semibold disabled:opacity-50">
+        <button type="button" disabled={busy || !value.trim()} onClick={() => finish()} className="va-btn" data-kind="primary">
           {busy ? "Connecting…" : "Finish connecting"}
         </button>
-        {onCancel && <button type="button" disabled={busy} onClick={onCancel} className="rounded-lg border px-3 py-1.5 text-sm">Cancel</button>}
+        {onCancel && <button type="button" disabled={busy} onClick={onCancel} className="va-btn">Cancel</button>}
       </div>
-      <p className="text-xs text-muted-foreground">The code works once and expires after 10 minutes. If it expired, click Connect again.</p>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    </div>
+      <p className="va-small">The code works once and expires after 10 minutes. If it expired, click Connect again.</p>
+      {error && <p role="alert" className="va-note" data-tone="bad">{error}</p>}
+    </div></div>
   );
 }

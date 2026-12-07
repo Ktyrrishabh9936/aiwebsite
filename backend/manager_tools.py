@@ -61,12 +61,13 @@ PROPOSE = tool(
         "items": {"type": "array", "maxItems": 25, "items": {"type": "object", "additionalProperties": False, "required": ["name"],
                   "properties": {"name": SHORT_TEXT, "detail": SHORT_TEXT, "change": SHORT_TEXT}}}}}}},
     ["groups"])
-TOOLS = CORE_TOOLS + [PROPOSE] + PAGE_TOOLS
+from automations import MANAGER_TOOL_NAMES as AUTOMATION_TOOL_NAMES, manager_tools as automation_tools, run_manager_tool as run_automation_tool
+TOOLS = CORE_TOOLS + [PROPOSE] + PAGE_TOOLS + automation_tools()
 REGISTRY = {item["name"]: item for item in TOOLS}
 
 
 # Changes the owner must confirm first, whatever the model decides (see ManagerTools.begin).
-CONFIRM_FIRST = {"archive_lead", "convert_to_customer", "record_payment", "set_payment_plan", "start_initial_qualification"}
+CONFIRM_FIRST = {"archive_lead", "convert_to_customer", "record_payment", "set_payment_plan", "start_initial_qualification", "switch_automation"}
 CLOSING_STAGES = {"lost", "won"}
 DECLINED = re.compile(r"^\W*(cancel|no\b|nope|don.?t|do not|stop|never ?mind|nahi|nahin|mat\b|rehne do)", re.I)
 ASK_FIRST = {"saved": False, "needs_confirmation": True,
@@ -278,6 +279,8 @@ class ManagerTools(PageTools):
             lead = await self.lead(args["lead_id"])
             session = await self.db.plivo_call_sessions.find_one({"workspace_id": self.ws_id, "lead_id": args["lead_id"]}, sort=[("created_at", -1)])
             return {"qualification": lead.get("qualification_call", {}), "session": {key: (session or {}).get(key) for key in ("status", "created_at", "updated_at", "provider")}}
+        if name in AUTOMATION_TOOL_NAMES:
+            return await run_automation_tool(self, name, args)
         result, handled = await self.run_page_tool(name, args)
         if handled: return result
         raise ValueError("Tool implementation unavailable")

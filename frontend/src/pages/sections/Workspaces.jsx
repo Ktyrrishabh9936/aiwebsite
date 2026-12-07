@@ -37,10 +37,19 @@ export default function Workspaces() {
     catch (e) { toast.error(formatError(e.response?.data?.detail || e.message)); setBusy(""); }
   };
   const shared = (item) => item.access_role && item.access_role !== "owner";
+  const duplicate = async (item) => {
+    if (!window.confirm(`Make a copy of ${item.name}? Its settings, pipeline, templates, business brain, questions and AI agents are copied. Leads, calls, payments, team access and voice accounts are not.`)) return;
+    setBusy(`copy-${item.id}`);
+    try { const { data } = await api.post(`/workspaces/${item.id}/duplicate`); toast.success(`${data.name} is ready. Connect its lead sources and voice account next.`); navigate(`/app/w/${data.id}`); }
+    catch (e) { toast.error(formatError(e.response?.data?.detail || e.message)); setBusy(""); }
+  };
+  const sources = (item) => (item.lead_sources || []).map((name, index) => index ? name : name[0].toUpperCase() + name.slice(1)).join(" + ");
+  const about = (item) => shared(item) ? `Shared with you by ${item.shared_by || "the workspace owner"}` : [host(item.website_url), sources(item)].filter(Boolean).join(" · ") || "No lead source connected yet";
+  const leads = (item) => item.lead_count == null ? "" : `${Number(item.lead_count).toLocaleString("en-IN")} ${item.lead_count === 1 ? "lead" : "leads"}`;
 
   return <div className="sm st">
     <SettingsNav ws={ws} current="workspace" title="Workspaces" subtitle="Each workspace is one campaign." actions={<button type="button" className="st-btn" data-kind="primary" onClick={() => setAdding(true)}>+ New workspace</button>} />
-    <div className="st-banner"><b>One workspace runs one campaign</b> with its own AI agent, questions and lead sources. To run a different campaign, add a workspace — or duplicate one to copy its setup. <span>Duplicate is coming soon.</span></div>
+    <div className="st-banner"><b>One workspace runs one campaign</b> with its own AI agent, questions and lead sources. To run a different campaign, add a workspace — or duplicate one to copy its setup.</div>
     {adding && <form className="st-card st-form" onSubmit={create}><h2 style={{ margin: 0 }}>New workspace</h2>
       <label className="sm-field">Website<input className="sm-input" autoFocus required value={url} onChange={(event) => setUrl(event.target.value)} placeholder="yourcompany.com" /></label>
       <p className="st-muted">Paste a website URL; we train its business brain.</p>
@@ -56,10 +65,10 @@ export default function Workspaces() {
         <button type="button" className="st-btn" disabled={busy === "brain" || ws.brain_status === "building" || !ws.website_url} onClick={retrain}>Re-train from website</button></section>
     </div>
     <div className="st-grid">
-      {(list || []).map((item) => <article key={item.id} className="st-card st-ws"><div className="st-ws-head"><h2>{item.name}</h2>{item.id === ws.id ? <span className="st-tag">Current</span> : shared(item) ? <span className="st-tag">Shared</span> : null}</div>
-        <p>{shared(item) ? "Shared with you" : host(item.website_url) || "1 campaign"}</p>
+      {(list || []).map((item) => <article key={item.id} className="st-card st-ws" data-current={item.id === ws.id || undefined}><div className="st-ws-head"><h2>{item.name}</h2>{item.id === ws.id ? <span className="st-tag">Current</span> : shared(item) ? <span className="st-tag" data-tone="shared">Shared</span> : null}</div>
+        <p>{about(item)}</p>{leads(item) && <p className="st-ws-count">{leads(item)}</p>}
         <div className="st-actions"><button type="button" className="st-btn" disabled={item.id === ws.id} onClick={() => navigate(`/app/w/${item.id}`)}>Open</button>
-          {!shared(item) && <button type="button" className="st-btn" disabled title="Coming soon">Duplicate</button>}</div></article>)}
+          {!shared(item) && <button type="button" className="st-btn" disabled={Boolean(busy)} onClick={() => duplicate(item)}>{busy === `copy-${item.id}` ? "Copying…" : "Duplicate"}</button>}</div></article>)}
       <button type="button" className="st-new" onClick={() => setAdding(true)}>+ New workspace<span>Paste a website URL; we train its business brain</span></button>
     </div>
   </div>;

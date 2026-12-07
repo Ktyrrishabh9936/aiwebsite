@@ -25,8 +25,8 @@ const METRICS = { as_of: "2026-12-04T12:00:00+00:00", days: 30, workspaces: 20, 
 const WORKSPACES = { totals: { workspaces: 2, customers: 1, paying_accounts: 1, active_30_days: 1 }, workspaces: [
   { id: "w1", name: "Northlight", owner_name: "Riya", owner_email: "riya@northlight.studio", team: false, plan: "growth", plan_name: "Growth", period_end: "2027-01-01T00:00:00+00:00", company: "agency", created_at: "2026-11-24T10:00:00+00:00", leads: 412, leads_this_month: 38, ai_calls: 120, members: 2, last_active: "2026-12-02" },
   { id: "w2", name: "QA", owner_name: "QA", owner_email: "qa@arevei.com", team: true, plan: "free", plan_name: "Free", period_end: null, company: "other", created_at: "2026-11-20T10:00:00+00:00", leads: 3, leads_this_month: 0, ai_calls: 1, members: 1, last_active: null }] };
-const LIMITS = { grace_days: 15, plans: [{ plan: "free", name: "Free", team: 1, leads: null, workspaces: 1, default: { team: 1, leads: null, workspaces: 1 }, accounts: null },
-  { plan: "growth", name: "Growth", team: 3, leads: 500, workspaces: 1, default: { team: 3, leads: 500, workspaces: 1 }, accounts: 4 }],
+const LIMITS = { grace_days: 15, plans: [{ plan: "free", name: "Free", team: 1, leads: null, workspaces: 1, default: { team: 1, leads: null, workspaces: 1, ai_credits: 1000 }, accounts: null, ai_credits: 1000, automations: 1 },
+  { plan: "growth", name: "Growth", team: 3, leads: 500, workspaces: 1, default: { team: 3, leads: 500, workspaces: 1, ai_credits: 10000 }, accounts: 4, ai_credits: 10000, automations: 1 }],
   addons: [{ id: "leads_100", plan: "growth", plan_name: "Growth", label: "+100 leads", price: 300 }] };
 const QUOTES = { open: 1, statuses: ["new", "contacted", "quoted", "won", "closed"], setup_prices: { IN: "₹78K / ₹45K / ₹25K" }, requests: [
   { id: "r1", kind: "setup_quote", title: "Done-for-you setup quote requested", plan: "growth", note: "Two campaigns", region: "IN", status: "new", admin_note: "", created_at: "2026-12-03T09:00:00+00:00", name: "Riya", email: "riya@northlight.studio", workspace: "Northlight" },
@@ -111,16 +111,16 @@ test("plan limits are shown per plan and a change is saved", async () => {
   api.put.mockResolvedValue({ data: { ...LIMITS, plans: [LIMITS.plans[0], { ...LIMITS.plans[1], leads: 650 }] } });
   await show(<AdminPlanLimits />);
   expect(current()).toBe("Plan limits");
-  expect(rows()).toEqual(["Free1No limit1—Edit", "Growth35001" + "4Edit", "+100 leadsGrowth₹300"]);
+  expect(rows()).toEqual(["Free1No limit11,0001—Edit", "Growth350011" + "0,00014Edit", "+100 leadsGrowth₹300"]);
   await act(async () => container.querySelector('[aria-label="Edit Growth"]').click());
   const inputs = container.querySelectorAll('[role="dialog"] input');
   await setValue(inputs[1], "650");
   await setValue(inputs[2], "");
   await act(async () => container.querySelector('[role="dialog"]').requestSubmit());
   await flush();
-  expect(api.put).toHaveBeenCalledWith("/admin/plan-limits", { plan: "growth", team: 3, leads: 650, workspaces: null });
+  expect(api.put).toHaveBeenCalledWith("/admin/plan-limits", { plan: "growth", team: 3, leads: 650, workspaces: null, ai_credits: 10000 });
   expect(container.querySelector('[role="dialog"]')).toBeNull();
-  expect(rows()[1]).toBe("Growth36501" + "4Edit");
+  expect(rows()[1]).toBe("Growth365011" + "0,00014Edit");
 });
 
 test("setup quotes shows open requests and saves a new status", async () => {

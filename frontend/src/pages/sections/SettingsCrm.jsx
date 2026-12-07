@@ -6,7 +6,8 @@ import SettingsNav from "../../components/SettingsNav";
 import { moveLeadStateToPosition } from "../../lib/leadStates";
 
 const FIELD_TYPES = { text: "Text", long_text: "Long text", email: "Email", phone: "Phone + country code", number: "Number", currency: "Amount", date: "Date", datetime: "Date and time", boolean: "Yes / no", select: "One choice", multi_select: "Several choices", url: "Link", json: "Data" };
-const COLOURS = { blue: "Blue", amber: "Amber", emerald: "Green", red: "Red", slate: "Grey" };
+const COLOURS = { blue: "Blue", cyan: "Teal", amber: "Amber", emerald: "Green", red: "Red", slate: "Grey" };
+const TEMPLATE_TYPES = { receipt: "Payment receipt", invoice: "Invoice", document: "Other document" };
 const ORG_FIELDS = [["company_name", "Legal name"], ["logo_url", "Logo link"], ["address", "Address"], ["phone", "Phone"], ["email", "Email"], ["website", "Website"], ["tax_number", "GSTIN or tax number"],
   ["bank_details", "Bank details"], ["authorized_signatory", "Authorised signatory"], ["receipt_prefix", "Receipt number prefix"], ["invoice_prefix", "Invoice number prefix"]];
 const MAPPINGS = JSON.stringify({ workspace_id: "workspace_id", lead_id: "lead_id", session_id: "session.id", call_session_id: "session.id", to_number: "lead.phone", from_number: "agent.from_number",
@@ -33,16 +34,17 @@ function Stages({ states, save }) {
   };
   const form = <form className="st-inline" onSubmit={submit}>
     <input className="sm-input" aria-label="Stage name" autoFocus required value={edit?.label || ""} onChange={(event) => setEdit({ ...edit, label: event.target.value })} placeholder="Stage name" />
-    <select className="sm-input" aria-label="Stage colour" value={edit?.color || "blue"} onChange={(event) => setEdit({ ...edit, color: event.target.value })}>{Object.entries(COLOURS).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select>
+    <span className="st-swatches" role="radiogroup" aria-label="Stage colour">{Object.entries(COLOURS).map(([key, name]) => <button key={key} type="button" role="radio" aria-checked={(edit?.color || "blue") === key} aria-label={name} title={name} className="st-dot" data-color={key} onClick={() => setEdit({ ...edit, color: key })} />)}</span>
     <button type="submit" className="st-btn" data-kind="primary" disabled={busy || !edit?.label.trim()}>{busy ? "Saving…" : "Save"}</button><button type="button" className="st-btn" onClick={() => setEdit(null)}>Cancel</button></form>;
   return <section className="st-card"><div className="st-head"><h2>Lead stages</h2><button type="button" className="sm-link" onClick={() => setEdit({ key: "", label: "", color: "blue" })}>+ Add stage</button></div>
     <p className="st-muted">New SalesMars workspaces start with six stages. Rename, recolour, drag to reorder or add your own — existing workspaces keep the stages they already have.</p>
     <ol className="st-stages">{states.map((state, index) => <li key={state.key} data-drag={drag === state.key || undefined} data-drop={(drag && drag !== state.key) || undefined}
       onDragOver={(event) => { if (drag) event.preventDefault(); }} onDrop={(event) => { event.preventDefault(); const key = drag; setDrag(""); if (key) move(key, index); }}>
-      <button type="button" className="st-grip" draggable={!busy && !edit} disabled={busy || Boolean(edit)} aria-label={`Drag ${state.label} to reorder`} onDragStart={(event) => { event.dataTransfer.setData("text/plain", state.key); event.dataTransfer.effectAllowed = "move"; setDrag(state.key); }} onDragEnd={() => setDrag("")}>⋮⋮</button>
+      <span className="st-handle"><button type="button" className="st-grip" draggable={!busy && !edit} disabled={busy || Boolean(edit)} aria-label={`Drag ${state.label} to reorder`} onDragStart={(event) => { event.dataTransfer.setData("text/plain", state.key); event.dataTransfer.effectAllowed = "move"; setDrag(state.key); }} onDragEnd={() => setDrag("")}>⋮⋮</button>
+        {/* Keyboard fallback for the drag handle: shown only while focused. */}
+        <button type="button" className="st-mini st-kbd" aria-label={`Move ${state.label} up`} disabled={index === 0 || busy || Boolean(edit)} onClick={() => move(state.key, index - 1)}>↑</button>
+        <button type="button" className="st-mini st-kbd" aria-label={`Move ${state.label} down`} disabled={index === states.length - 1 || busy || Boolean(edit)} onClick={() => move(state.key, index + 1)}>↓</button></span>
       <span className="st-dot" data-color={state.color} /><span>{state.label}</span>
-      <button type="button" className="st-mini" aria-label={`Move ${state.label} up`} disabled={index === 0 || busy || Boolean(edit)} onClick={() => move(state.key, index - 1)}>↑</button>
-      <button type="button" className="st-mini" aria-label={`Move ${state.label} down`} disabled={index === states.length - 1 || busy || Boolean(edit)} onClick={() => move(state.key, index + 1)}>↓</button>
       <button type="button" className="st-mini" aria-label={`Edit ${state.label}`} disabled={busy} onClick={() => setEdit({ key: state.key, label: state.label || "", color: state.color || "blue" })}>Edit</button>
       {edit?.key === state.key && form}</li>)}
       {edit && !edit.key && <li>{form}</li>}</ol></section>;
@@ -72,7 +74,7 @@ function Fields({ base, fields, onSettings }) {
     <button type="button" className="st-btn" onClick={() => setEdit(null)}>Cancel</button></form>;
   return <section className="st-card"><div className="st-head"><h2>Lead fields</h2><button type="button" className="sm-link" onClick={() => setEdit({ key: "", label: "", type: "text", required: false })}>+ Add field</button></div>
     <table className="st-fields"><tbody>{fields.map((field) => edit?.key === field.key ? <tr key={field.key}><td colSpan={4}>{form}</td></tr>
-      : <tr key={field.key}><td>{field.label}</td><td>{FIELD_TYPES[field.type] || field.type}</td><td>{field.required ? "Required" : ""}</td>
+      : <tr key={field.key}><td>{field.label}</td><td>{FIELD_TYPES[field.type] || field.type}</td><td>{[field.required && "Required", (field.from_source || field.key === "source" || (field.system && field.key !== "phone" && !field.required)) && "From lead source"].filter(Boolean).join(" · ")}</td>
         <td><button type="button" className="st-mini" aria-label={`Edit ${field.label}`} onClick={() => setEdit({ key: field.key, label: field.label || "", type: field.type || "text", required: Boolean(field.required) })}>Edit</button></td></tr>)}
       {edit && !edit.key && <tr><td colSpan={4}>{form}</td></tr>}</tbody></table></section>;
 }
@@ -166,9 +168,11 @@ export default function SettingsCrm() {
             {templates.length > 0 && <div className="st-actions" style={{ marginTop: 12 }}>{templates.map((item) => <button key={item.id} type="button" className="st-btn" aria-pressed={template.id === item.id} onClick={() => setTemplate(item)}>{item.button_label || item.name}</button>)}
               <button type="button" className="st-btn" onClick={() => setTemplate(NEW_TEMPLATE)}>+ New template</button></div>}
             <div className="st-formgrid"><Text label="Template name" value={template.name || ""} onChange={(value) => setTemplate({ ...template, name: value })} required /><Text label="Button label" value={template.button_label || ""} onChange={(value) => setTemplate({ ...template, button_label: value })} />
+              <label className="sm-field">Template type<select className="sm-input" value={template.type || "document"} onChange={(event) => setTemplate({ ...template, type: event.target.value })}>{Object.entries({ ...TEMPLATE_TYPES, ...(template.type && !TEMPLATE_TYPES[template.type] ? { [template.type]: template.type } : {}) }).map(([key, name]) => <option key={key} value={key} label={name} />)}</select></label>
               <label className="sm-field st-wide">HTML<textarea className="sm-input" rows={8} value={template.html || ""} onChange={(event) => setTemplate({ ...template, html: event.target.value })} /></label></div>
             <p className="st-muted" style={{ marginTop: 8 }}>Placeholders: {fields.slice(0, 8).map((field) => `{{${field.key}}}`).join(" ")} {"{{payment_plan.stages}}"}</p>
-            <div className="st-actions" style={{ marginTop: 12 }}><button type="submit" className="st-btn" data-kind="primary" disabled={busy}>Save template</button><button type="button" className="st-btn" onClick={() => setOpen("")}>Close</button></div></form>}</section>
+            <div className="st-actions" style={{ marginTop: 12 }}><button type="submit" className="st-btn" data-kind="primary" disabled={busy}>Save template</button>
+              {template.id && <button type="button" className="st-btn" disabled={busy} onClick={() => { if (window.confirm(`Delete the “${template.name}” template? Leads will no longer show its button.`)) save(() => api.delete(`${base}/settings/templates/${template.id}`), "Template deleted").then(() => setTemplate(NEW_TEMPLATE)); }}>Delete template</button>}<button type="button" className="st-btn" onClick={() => setOpen("")}>Close</button></div></form>}</section>
         <section className="st-card"><h2>Legacy voice agents (Plivo)</h2><p className="st-muted">Plivo AI Studio agents with trigger URL and variable mappings. Credentials now live in <Link to={`/app/w/${ws.id}/settings/voice`}>Voice & channels</Link>.</p>
           <button type="button" className="st-btn" aria-expanded={open === "plivo"} onClick={() => toggle("plivo")}>{open === "plivo" ? "Close" : "Manage agents"}</button>
           {open === "plivo" && <PlivoAgents base={base} />}</section>

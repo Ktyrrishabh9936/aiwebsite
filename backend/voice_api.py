@@ -208,6 +208,54 @@ async def test_config(ws_id: str, provider: Provider, request: Request):
     return patch
 
 
+class TestCallRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    phone: str = Field(pattern=r"^\+[1-9]\d{7,14}$")
+
+
+TEST_CALL_GAP_SECONDS = 60
+
+
+@router.post("/workspaces/{ws_id}/voice-providers/test-call")
+async def place_test_call(ws_id: str, request: Request, body: TestCallRequest):
+    """Call the owner's own phone with the workspace's voice agent, so they hear it before leads do.
+
+    It is a real call on the normal calling path: the same plan, trial and calling checks apply and it
+    counts like any other call. The owner is kept as one lead marked is_test_lead (reused on each test).
+    """
+    from datetime import datetime, timedelta, timezone
+
+    from crm import build_manual_lead, ensure_crm_settings
+    from plivo_calls import start_qualification_call
+
+    user, _ = await require_workspace_access(request, ws_id)
+    db = db_from(request)
+    owner = str(user["_id"])
+    now = datetime.now(timezone.utc)
+    lead = await db.crm_leads.find_one({"workspace_id": ws_id, "test_call_for": owner, "deleted_at": None})
+    if lead and lead.get("test_call_at"):
+        try:
+            waited = now - datetime.fromisoformat(lead["test_call_at"])
+        except ValueError:
+            waited = timedelta(days=1)
+        if waited < timedelta(seconds=TEST_CALL_GAP_SECONDS):
+            raise HTTPException(429, "A test call was just placed. Give it a minute, then try again.")
+    if lead:
+        await db.crm_leads.update_one({"_id": lead["_id"]}, {"$set": {
+            "phone": body.phone, "field_values.phone": body.phone, "do_not_call": False, "test_call_at": now.isoformat(), "updated_at": now_iso()}})
+        lead_id = lead["_id"]
+    else:
+        settings = await ensure_crm_settings(db, ws_id)
+        name = (user.get("name") or "").strip() or "Test call"
+        doc = build_manual_lead(ws_id, {"full_name": name, "phone": body.phone, "trigger_ai_call": False}, settings)
+        doc.update({"is_test_lead": True, "test_call_for": owner, "test_call_at": now.isoformat(), "source": "test_call"})
+        await db.crm_leads.insert_one(doc)
+        lead_id = doc["_id"]
+    result = await start_qualification_call(db, ws_id, str(lead_id), request)
+    logger.info(json.dumps({"event": "voice_test_call", "workspace_id": ws_id, "lead_id": str(lead_id), "status": (result or {}).get("status")}))
+    return {"status": (result or {}).get("status") or "started", "reason": (result or {}).get("reason"), "lead_id": str(lead_id), "phone": body.phone}
+
+
 @router.post("/workspaces/{ws_id}/voice-providers/sarvam/callback-secret/regenerate")
 async def regenerate_sarvam_secret(ws_id: str, request: Request, body: SecretRegeneration):
     await require_workspace_access(request, ws_id)

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { toast } from "sonner";
-import { Sparkles, Pencil, ArrowUp } from "lucide-react";
 import api, { formatError } from "../lib/api";
+import "../styles/salesmars.css";
+import "../pages/sections/Brain.css";
 
 const topics = {
   business_profile: "Tell me your business name, industry, offers, prices and where you operate.",
@@ -13,14 +14,18 @@ const topics = {
   evidence: "What real customer feedback, testimonials or proof makes your business different?",
   decision_memory: "What decisions have you approved or rejected, and what should the agent remember?",
 };
+const OPTIONAL = ["organization", "brand_identity", "evidence", "decision_memory"];
 function describe(value) {
   if (Array.isArray(value)) return value.map(describe).filter(Boolean).join("; ");
-  if (value && typeof value === "object") return Object.entries(value).map(([key,item]) => {
+  if (value && typeof value === "object") return Object.entries(value).map(([key, item]) => {
     const text = describe(item); return text ? `${key.replaceAll("_", " ")}: ${text}` : "";
   }).filter(Boolean).join("\n");
   return typeof value === "string" ? value : "";
 }
-const label = key => key.replaceAll("_", " ");
+const label = (key) => key.replaceAll("_", " ");
+const spark = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /></svg>;
+
+/** The brain coach: teach the brain by answering one question at a time. Shown inside the Business brain page. */
 export default function BrainConversation() {
   const { ws, refresh } = useOutletContext();
   const [conversation, setConversation] = useState(null), [answer, setAnswer] = useState("");
@@ -34,11 +39,11 @@ export default function BrainConversation() {
     generation.current += 1;
     setConversation(null); setAnswer(""); setEditing(null); setError(""); setBusy("");
     api.get(`${base}/conversation`).then(({ data }) => { if (live) setConversation(data); })
-      .catch(err => { if (live) setError(err.response?.status === 404 ? "Deploy the updated backend to enable the Brain conversation, then reload." : formatError(err.response?.data?.detail || "Could not load the conversation.")); });
+      .catch((err) => { if (live) setError(err.response?.status === 404 ? "Deploy the updated backend to enable the Brain conversation, then reload." : formatError(err.response?.data?.detail || "Could not load the conversation.")); });
     return () => { live = false; generation.current += 1; };
   }, [base, retry]);
   useEffect(() => { bottom.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" }); }, [conversation?.revision, editing]);
-  const question = editing ? { field: editing, text: topics[editing], optional: ["organization", "brand_identity", "evidence", "decision_memory"].includes(editing) } : conversation?.question;
+  const question = editing ? { field: editing, text: topics[editing], optional: OPTIONAL.includes(editing) } : conversation?.question;
   const send = async (event, value = answer) => {
     event?.preventDefault(); if (!value.trim() || !question || busy) return;
     const version = generation.current;
@@ -57,26 +62,38 @@ export default function BrainConversation() {
     } catch (err) { setError(formatError(err.response?.data?.detail || "Your Brain could not be completed. Your conversation is saved.")); }
     finally { setBusy(""); }
   };
-  return <div className="max-w-6xl mx-auto p-4 sm:p-8 space-y-6">
-    <div><p className="app-eyebrow">Your company knowledge</p><h1 className="text-3xl font-bold">The Brain</h1><p className="text-sm text-muted-foreground mt-2">Teach your agent about your business through a conversation. Review the polished knowledge before putting it to work.</p></div>
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,1fr)] items-start">
-      <section className="rounded-2xl border bg-card overflow-hidden" aria-label="The Brain conversation">
-        <div className="border-b p-5 flex items-center gap-3"><Sparkles size={22} className="text-primary"/><div><h2 className="font-semibold">Meet your Brain coach</h2><p className="text-xs text-muted-foreground mt-1">One question at a time. Short answers are welcome.</p></div>{conversation && <span className="ml-auto text-xs whitespace-nowrap">{conversation.answered} / {conversation.total}</span>}</div>
-        <div className="p-5 space-y-4 max-h-[55dvh] overflow-y-auto" role="log" aria-label="Brain conversation messages" aria-live="polite">
-          <div className="rounded-xl bg-secondary/50 p-4 text-sm leading-6">Tell me about your business, brand and customers. I'll organise and polish your answers as we go. You can revise the draft at any time.</div>
-          {conversation?.messages?.map((message,index) => <div key={index} className={`rounded-xl p-4 text-sm leading-6 whitespace-pre-wrap break-words max-w-[95%] ${message.role === "user" ? "ml-auto bg-primary text-primary-foreground" : "bg-secondary/50"}`}><p className="text-[10px] font-semibold mb-1 opacity-70">{message.role === "user" ? "You" : "Brain coach"}</p>{message.content}</div>)}
-          {!conversation && !error && <p role="status" className="text-sm text-muted-foreground">Opening your saved conversation...</p>}
-          {question && <div className="rounded-xl bg-primary/10 border border-primary/20 p-4 text-sm leading-6"><p className="font-semibold">{question.text}</p>{conversation.draft[question.field] != null && <p className="mt-2 text-xs text-muted-foreground">Current draft: {describe(conversation.draft[question.field])}</p>}</div>}
-          {conversation?.ready && !editing && <p className="rounded-xl bg-emerald-500/10 p-4 text-sm">Your context is ready. Review the polished brief, then complete your Brain.</p>}<div ref={bottom}/>
-        </div>
-        {error && <div role="alert" className="px-5 pb-3 text-sm text-destructive">{error}<button type="button" onClick={() => setRetry(v => v+1)} className="underline ml-2">Reload conversation</button></div>}
-        {question && <form onSubmit={send} className="border-t p-4 space-y-3"><label htmlFor="brain-answer" className="sr-only">Your answer</label><textarea id="brain-answer" ref={input} value={answer} onChange={e => setAnswer(e.target.value)} disabled={!!busy} rows={3} maxLength={5000} placeholder="Tell me in your own words..." className="w-full resize-none rounded-xl border bg-background p-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary"/><div className="flex gap-2 justify-between items-center"><div>{question.optional && <button type="button" disabled={!!busy} onClick={() => send(null,"skip")} className="text-xs text-muted-foreground">I'm not sure yet — skip</button>}{editing && <button type="button" disabled={!!busy} onClick={() => { setEditing(null); setAnswer(""); }} className="text-xs underline ml-3">Cancel revision</button>}</div><button disabled={!!busy || !answer.trim()} className="inline-flex gap-2 items-center rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50"><ArrowUp size={16}/>{busy === "answer" ? "Polishing..." : "Send answer"}</button></div></form>}
-      </section>
-      <section className="rounded-2xl border bg-card p-5 space-y-4" aria-label="Polished company knowledge"><h2 className="font-semibold">Your knowledge draft</h2><p className="text-xs text-muted-foreground">Your answers, organised and polished as we talk.</p>
-        {Object.keys(topics).filter(key => conversation?.draft[key] != null).map(key => <div key={key} className="border-b pb-3"><div className="flex justify-between gap-2"><h3 className="text-xs font-medium capitalize text-muted-foreground">{label(key)}</h3><button type="button" disabled={!!busy} aria-label={`Revise ${label(key)}`} onClick={() => { setEditing(key); setAnswer(""); setError(""); }} className="text-muted-foreground hover:text-primary"><Pencil size={13}/></button></div><p className="text-sm mt-1 whitespace-pre-wrap break-words">{describe(conversation.draft[key]) || "Not provided yet"}</p></div>)}
-        {conversation?.ready && <button type="button" disabled={!!busy || !!editing || ws.brain_status === "building"} onClick={finish} className="w-full rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground disabled:opacity-50">{busy === "complete" ? "Completing your Brain..." : ws.brain_status === "building" ? "Website training in progress" : "Complete Brain"}</button>}
-        <p className="text-xs text-muted-foreground">Your saved Brain stays active until you complete this draft. Website sources and document settings are preserved.</p>
-      </section>
-    </div>
+  const revise = (key) => { setEditing(key); setAnswer(""); setError(""); setTimeout(() => input.current?.focus(), 0); };
+  const draft = conversation?.draft || {};
+  const answered = Object.keys(topics).filter((key) => draft[key] != null);
+
+  return <div className="bn-split">
+    <section className="bn-chat" aria-label="The Brain conversation">
+      <div className="bn-chat-head"><div><p>Meet your Brain coach</p><p>One question at a time. Short answers are welcome.</p></div>{conversation && <p>{conversation.answered} / {conversation.total}</p>}</div>
+      <div className="bn-log" role="log" aria-label="Brain conversation messages" aria-live="polite">
+        <div className="bn-msg"><span>{spark}</span><div>Tell me about your business, brand and customers. I’ll organise and polish your answers as we go. You can revise the draft at any time.</div></div>
+        {conversation?.messages?.map((message, index) => <div key={index} className="bn-msg" data-role={message.role === "user" ? "user" : undefined}>{message.role !== "user" && <span>{spark}</span>}<div>{message.content}</div></div>)}
+        {!conversation && !error && <p role="status" className="bn-muted">Opening your saved conversation…</p>}
+        {question && <div className="bn-msg"><span>{spark}</span><div><b>{question.text}</b>
+          {draft[question.field] != null && <small>Current draft: {describe(draft[question.field])}</small>}</div></div>}
+        {conversation?.ready && !editing && <div className="bn-msg"><span>{spark}</span><div>Your context is ready. Review the polished brief, then complete your Brain.</div></div>}
+        <div ref={bottom} /></div>
+      {error && <p role="alert" className="sm-alert" style={{ padding: "0 20px 12px" }}>{error} <button type="button" className="bn-text" onClick={() => setRetry((value) => value + 1)}>Reload conversation</button></p>}
+      {question && <form onSubmit={send} className="bn-compose">
+        <div className="bn-compose-row"><label style={{ flex: 1, display: "flex" }}><span className="sr-only">Your answer</span>
+          <textarea id="brain-answer" ref={input} rows={2} value={answer} onChange={(event) => setAnswer(event.target.value)} disabled={Boolean(busy)} maxLength={5000} placeholder="Tell me in your own words…" /></label>
+          <button type="submit" className="bn-btn" data-kind="primary" disabled={Boolean(busy) || !answer.trim()}>{busy === "answer" ? "Polishing…" : "Send"}</button></div>
+        {(question.optional || editing) && <div className="bn-actions">{question.optional && <button type="button" className="bn-text" data-tone="quiet" disabled={Boolean(busy)} onClick={() => send(null, "skip")}>I’m not sure yet — skip</button>}
+          {editing && <button type="button" className="bn-text" data-tone="quiet" disabled={Boolean(busy)} onClick={() => { setEditing(null); setAnswer(""); }}>Cancel revision</button>}</div>}</form>}
+    </section>
+
+    <section className="bn-card" aria-label="Polished company knowledge"><div className="bn-card-head"><h2>Your knowledge draft</h2>{conversation && <span className="bn-muted" style={{ fontSize: 12 }}>{conversation.answered} of {conversation.total}</span>}</div>
+      <p className="bn-muted" style={{ marginBottom: 4 }}>Your answers, organised and polished as we talk.</p>
+      <ul className="bn-list bn-brief">{answered.map((key) => <li key={key} data-done="true">
+        <p><span>{label(key)}</span><button type="button" className="bn-text" data-tone="quiet" disabled={Boolean(busy)} aria-label={`Revise ${label(key)}`} onClick={() => revise(key)}>Revise</button></p>
+        <p>{describe(draft[key]) || "Not provided yet"}</p></li>)}</ul>
+      {conversation?.ready && <button type="button" className="bn-btn" data-kind="primary" style={{ width: "100%", marginTop: 14 }} disabled={Boolean(busy) || Boolean(editing) || ws.brain_status === "building"} onClick={finish}>
+        {busy === "complete" ? "Completing your Brain…" : ws.brain_status === "building" ? "Website training in progress" : "Complete Brain"}</button>}
+      <p className="bn-muted" style={{ marginTop: 12 }}>Your saved Brain stays active until you complete this draft. Website sources and document settings are preserved.</p>
+    </section>
   </div>;
 }

@@ -29,14 +29,29 @@ test("asks one question and shows the polished answer without saving an incomple
   expect(container.querySelector("h1").textContent).toBe("Sales strategy");
   expect(container.querySelector('a[href="/app/w/workspace/brain"]').textContent).toBe("← Business brain");
   expect(container.textContent).toContain("What do you sell?");
-  expect(container.textContent).toContain("1 of 11");
+  expect(container.textContent).toContain("0 of 6");
   expect(container.textContent).toContain("offeringsWaiting for your answer");
+  expect([...container.querySelectorAll(".bn-brief")[0].querySelectorAll("li p:first-child span")].map((node) => node.textContent)).toEqual(["Revenue goal", "Team capacity", "Average project", "Focus segment", "Channels", "Constraints"]);
+  expect(button("I’m not sure yet — skip")).toBeTruthy();   // always offered, also for a question the plan needs
   await type(container.querySelector("#sales-answer"), "we build websites");
   await act(async () => container.querySelector("form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
   expect(api.post).toHaveBeenCalledWith("/workspaces/workspace/sales/conversation", { answer: "we build websites", field: "offerings", revision: 4 });
   expect(container.textContent).toContain("Who buys?");
   expect(container.textContent).toContain("✓ offeringsReviseWebsite design for local businesses");
   expect(api.put).not.toHaveBeenCalled();
+});
+
+test("quick replies answer in one click, and skipping a question sends no invented answer", async () => {
+  const asking = { ...ready, ready: false, draft: { organisation: "Studio" }, facts: { average_deal: 240000 },
+    question: { field: "ideal_customer", text: "Who do you want to win more of?", optional: false, suggestions: ["Funded startups", "Clinics and health brands", "Both equally"] } };
+  api.get.mockResolvedValue({ data: asking }); api.post.mockResolvedValue({ data: asking });
+  await act(async () => root.render(<Strategy />));
+  expect([...container.querySelectorAll('[aria-label="Quick replies"] button')].map((node) => node.textContent)).toEqual(["Funded startups", "Clinics and health brands", "Both equally"]);
+  expect(container.textContent).toContain("✓ Average project₹2.4L (from your won deals)");
+  await act(async () => button("Both equally").click());
+  expect(api.post).toHaveBeenCalledWith("/workspaces/workspace/sales/conversation", { answer: "Both equally", field: "ideal_customer", revision: 4 });
+  await act(async () => button("I’m not sure yet — skip").click());
+  expect(api.post).toHaveBeenLastCalledWith("/workspaces/workspace/sales/conversation", { answer: "", field: "ideal_customer", revision: 4, skip: true });
 });
 
 test("completes the reviewed context before preparing strategy", async () => {
@@ -66,16 +81,32 @@ test("failed answers remain in the composer and show the clarification", async (
 
 test("shows the saved strategy with its headline, targets and month plan, and revising reopens a question", async () => {
   mockWorkspace = { ...mockWorkspace, strategy_summary: "Win more agencies by answering first. Follow up every proposal within a day.", sales_profile: { ...profile, monthly_sales_budget: 50000 },
-    sales_strategy: { generated_at: "2026-12-01T05:00:00+00:00" }, roadmap: [{ month_number: 1, theme: "Fill the pipeline", goal: "20 qualified leads", kpis: ["Leads", "Win rate"], initiatives: ["Answer in 5 minutes"] }] };
+    sales_strategy: { generated_at: "2026-06-01T05:00:00+00:00" }, roadmap: [{ month_number: 1, theme: "Fill the pipeline", goal: "20 qualified leads", kpis: ["Leads", "Win rate"], initiatives: ["Answer in 5 minutes"] }] };
   await act(async () => root.render(<Strategy />));
   expect(container.querySelector("#bn-strat").textContent).toBe("Win more agencies by answering first.");
   const plan = container.querySelector(".bn-plan").textContent;
-  expect(plan).toContain("prepared 1 December");
+  expect(plan).toContain("draft from 1 June");
   expect(plan).toContain("Follow up every proposal within a day.");
-  expect(plan).toContain("Revenue target₹2,00,000/month");
+  expect(plan).toContain("Revenue₹2L/month");
   expect(plan).toContain("Sales budget₹50,000/month");
   expect(plan).toContain("MONTH 1Fill the pipeline20 qualified leadsAnswer in 5 minutesLeads · Win rate");
   await act(async () => container.querySelector('[aria-label="Revise team capacity"]').click());
   expect(container.textContent).toContain("Who handles sales, and how many conversations can they manage daily?");
   expect(button("Cancel revision")).toBeTruthy();
+});
+
+test("a plan with targets shows the three tiles and named months, and scheduling it reports what was added", async () => {
+  mockWorkspace = { ...mockWorkspace, strategy_summary: "Grow from 7L to 12L. Focus on funded startups.", sales_profile: { ...profile, monthly_revenue_target: 1200000 },
+    sales_strategy: { generated_at: new Date().toISOString(), current_monthly_revenue: 700000, target_monthly_revenue: 1200000, pipeline_needed: "~20 qualified leads/month", conversion_target: "Proposal → won: 35%",
+      months: [{ month_number: 1, name: "December", target_revenue: 850000, theme: "Fill the pipeline", goal: "20 qualified leads", kpis: [], initiatives: [] }] } };
+  api.post.mockResolvedValue({ data: { ok: true, created: 3, months: 1 } });
+  await act(async () => root.render(<Strategy />));
+  const plan = container.querySelector(".bn-plan");
+  expect(plan.textContent).toContain("draft from this month");
+  expect([...plan.querySelectorAll(".bn-tile")].map((node) => node.textContent)).toEqual(["Revenue₹7L → ₹12L/month", "Pipeline needed~20 qualified leads/month", "Conversion targetProposal → won: 35%"]);
+  expect(plan.querySelector(".bn-months li").textContent).toBe("DECEMBERTarget ₹8.5LFill the pipeline20 qualified leads");
+  expect(plan.textContent).toContain("“Schedule the plan” turns each month into tasks and follow-ups in Today’s plan. Nothing reaches leads until you approve it.");
+  await act(async () => button("Schedule the plan").click());
+  expect(api.post).toHaveBeenCalledWith("/workspaces/workspace/sales/strategy/schedule");
+  expect(mockRefresh).toHaveBeenCalled();
 });

@@ -1,6 +1,6 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import FollowUps from "./FollowUps";
+import FollowUps, { taskKind } from "./FollowUps";
 import api from "../../lib/api";
 
 const mockShell = { reloadCounts: jest.fn() };
@@ -23,7 +23,9 @@ beforeEach(() => {
     const params = options?.params || {};
     if (url.endsWith("/ai-ops/today")) return Promise.resolve({ data: { actions: [
       { id: "a1", kind: "call", status: "scheduled", lead_id: "lead-a1", lead_name: "Ananya Mehta", agent_name: "Ping", reason: "answer her question on timelines", scheduled_for: at(0, 16) },
-      { id: "a2", kind: "task", status: "suggested", lead_id: "x", lead_name: "Ignored", scheduled_for: at(0, 9) }] } });
+      { id: "a2", kind: "task", status: "suggested", lead_id: "x", lead_name: "Ignored", scheduled_for: at(0, 9) }],
+      meetings: [{ id: "m1", lead_id: "lead-m1", lead_name: "Kavya Nair", start: at(1, 15), status: "confirmed" }, { id: "m2", lead_id: "lead-m2", lead_name: "No time yet", status: "needs_time" }],
+      agents: [{ id: "g1", name: "Rova", enabled: true, actions: ["call"] }] } });
     if (params.status === "done") return Promise.resolve({ data: { items: [reminder("d1", "Tom Becker", "Send invoice", at(-1, 10), { outcome: "Sent" })], total: 1 } });
     if (!params.start) return Promise.resolve({ data: { items: [reminder("o1", "Rahul Kapoor", "Chase the proposal", at(-4, 11))], total: 1 } });
     return Promise.resolve({ data: { items: [reminder("r1", "Priya Sharma", "Send the proposal", at(0, 11)), reminder("r2", "Dev Rao", "Rebook meeting", at(2, 11))], total: 2 } });
@@ -35,11 +37,35 @@ afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMo
 test("today mixes your follow-ups with the AI's, and the other tabs split them by time and owner", async () => {
   await act(async () => root.render(<FollowUps />));
   await flush();
-  expect([...container.querySelectorAll('[aria-label="When"] button')].map((tab) => tab.textContent)).toEqual(["Today 2", "Overdue 1", "This week 3", "Done"]);
+  expect([...container.querySelectorAll('[aria-label="When"] button')].map((tab) => tab.textContent)).toEqual(["Today 2", "Overdue 1", "This week 4", "Done"]);
   const rows = () => [...container.querySelectorAll(".fu-list li")].map((row) => row.textContent);
   expect(rows()).toEqual(["11:00Priya SharmaSend the proposalYouDone", "16:00Ananya MehtaAI call: answer her question on timelinesAI · Ping"]);
   expect(container.querySelector(".fu-list a").getAttribute("href")).toBe("/app/w/w1/leads/lead-r1");
-  expect(container.querySelector(".fu-side").textContent).toContain("Rahul Kapoor: Chase the proposal was due");
+  expect(container.querySelector(".fu-side").textContent).toContain("Rahul Kapoor: Chase the proposal — 4 days overdue.");
+  expect(taskKind("Onboarding call")).toBe("won");
+  expect(taskKind("Send the proposal")).toBe("task");
+
+  // The overdue card can hand the call to the AI: only after a yes, and API refusals are shown.
+  const { toast } = require("sonner");
+  window.confirm = jest.fn(() => false);
+  await act(async () => button("Let Rova call them").click());
+  expect(window.confirm).toHaveBeenCalledWith("Let Rova call Rahul Kapoor now? This places a real phone call and uses your AI calls.");
+  expect(api.post).not.toHaveBeenCalled();
+  window.confirm = jest.fn(() => true);
+  api.post.mockRejectedValue({ response: { data: { detail: "This lead is marked Do not call" } } });
+  await act(async () => button("Let Rova call them").click());
+  await flush();
+  expect(api.post).toHaveBeenCalledWith("/workspaces/w1/crm/leads/lead-o1/calls/outbound", {});
+  expect(toast.error).toHaveBeenCalledWith("This lead is marked Do not call");
+
+  // Meetings sit in the week with a blue "You" pill and no Done button; AI items are today only, and the page says so.
+  await act(async () => button("This week 4").click());
+  const meeting = [...container.querySelectorAll(".fu-list li")].find((row) => row.textContent.includes("Kavya Nair"));
+  expect(meeting.textContent).toContain("Kavya NairMeetingYou");
+  expect(meeting.querySelector(".fu-pill").dataset.kind).toBe("meeting");
+  expect(meeting.querySelector(".ld-mini")).toBeNull();
+  expect(container.querySelector(".fu-note").textContent).toContain("AI calls and emails are shown for today only.");
+  await act(async () => button("Today 2").click());
 
   await act(async () => button("AI").click());
   expect(rows()).toEqual(["16:00Ananya MehtaAI call: answer her question on timelinesAI · Ping"]);

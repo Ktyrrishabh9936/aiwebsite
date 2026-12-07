@@ -46,21 +46,36 @@ REQUEST_EMAIL = os.environ.get("ONBOARDING_ASSIST_EMAIL", "admin@arevei.com")
 
 # India prices in rupees. Other regions carry their own plan prices; add-ons scale with the Growth price.
 PLANS = {
-    "free": {"name": "Free", "price": 0, "team": 1, "leads": None, "workspaces": 1},
-    "growth": {"name": "Growth", "price": 5000, "team": 3, "leads": 500, "workspaces": 1},
-    "growth_pro": {"name": "Growth Pro", "price": 15000, "team": 7, "leads": 900, "workspaces": None},
+    "free": {"name": "Free", "price": 0, "team": 1, "leads": None, "workspaces": 1, "ai_credits": 1000, "automations": 1},
+    "growth": {"name": "Growth", "price": 5000, "team": 3, "leads": 500, "workspaces": 1, "ai_credits": 10000, "automations": 1},
+    "growth_pro": {"name": "Growth Pro", "price": 15000, "team": 7, "leads": 900, "workspaces": None, "ai_credits": 40000, "automations": None},
 }
 PAID = ("growth", "growth_pro")
 DEFAULT_PLANS = deepcopy(PLANS)       # Arevei admin can change the limits from Admin > Plan limits (``plan_limits``)
+LIMIT_FIELDS = ("team", "leads", "workspaces", "ai_credits")   # what Arevei admin can change per plan
+
+# AI credits: what the platform AI (AI Manager, business brain, daily plan, qualification) may use in a
+# calendar month, for all the owner's workspaces together. One credit is 1,000 tokens read or written by
+# the model, whichever model runs. Voice-call minutes are billed by the voice provider and are not credits.
+# Reported only: nothing is blocked or charged when the credits run out.
+TOKENS_PER_CREDIT = 1000
+CREDITS_LOW_AT = 80                   # percent used at which the app starts warning
+
+# Automations (when to call, message and remind) by plan; None = unlimited. Shown on the Plans page.
+AUTOMATION_NOTES = {
+    "free": "Email and WhatsApp link steps. AI call steps only while the 5 trial calls last.",
+    "growth": "All channels, including your own voice agent.",
+    "growth_pro": "Stage-wise flows, exact timings and branches on the call result.",
+}
 
 
 def apply_limits(rows):
     """Put the limits saved by Arevei admin on top of the built-in ones."""
     for key, plan in PLANS.items():
-        plan.update({field: DEFAULT_PLANS[key][field] for field in ("team", "leads", "workspaces")})
+        plan.update({field: DEFAULT_PLANS[key][field] for field in LIMIT_FIELDS})
     for row in rows:
         if row.get("plan") in PLANS:
-            PLANS[row["plan"]].update({field: row[field] for field in ("team", "leads", "workspaces") if field in row})
+            PLANS[row["plan"]].update({field: row[field] for field in LIMIT_FIELDS if field in row and (field != "ai_credits" or row[field] is not None)})
 
 
 ADDONS = {
@@ -197,7 +212,8 @@ def catalogue(region):
     return {
         "region": {"code": region, **{key: info[key] for key in ("name", "currency", "symbol", "zone", "tax_rate", "tax_name")}},
         "plans": [{"id": key, "name": PLANS[key]["name"], "price": plan_price(key, region), "team": PLANS[key]["team"],
-                   "leads": PLANS[key]["leads"], "workspaces": PLANS[key]["workspaces"]} for key in PLANS],
+                   "leads": PLANS[key]["leads"], "workspaces": PLANS[key]["workspaces"], "ai_credits": PLANS[key]["ai_credits"],
+                   "automations": PLANS[key]["automations"], "automation_note": AUTOMATION_NOTES[key]} for key in PLANS],
         "addons": [{"id": key, "plan": value["plan"], "label": value["label"], "price": addon_price(key, region)}
                    for key, value in ADDONS.items()],
         # Growth Pro can add any number of leads (up to 5,000 a month) at a per-lead price.
@@ -240,6 +256,33 @@ async def account_usage(db, user_id, now=None):
     leads = await db.crm_leads.count_documents({"workspace_id": {"$in": workspace_ids}, "created_at": {"$gte": month_start}})
     members = await db.workspace_memberships.distinct("user_id", {"workspace_id": {"$in": workspace_ids}, "active": True})
     return {"leads": leads, "team": 1 + len([m for m in members if str(m) != str(user_id)]), "workspaces": len(workspace_ids)}, workspace_ids
+
+
+def credit_state(tokens, limit):
+    """AI credits used against the plan's monthly allowance: ok, low (80% and over) or out."""
+    used = -(-max(0, int(tokens or 0)) // TOKENS_PER_CREDIT)          # round up: a started credit is a used credit
+    limit = max(0, int(limit or 0))
+    percent = min(100, round(used * 100 / limit)) if limit else (100 if used else 0)
+    state = "out" if used >= limit else "low" if percent >= CREDITS_LOW_AT else "ok"
+    return {"used": used, "limit": limit, "left": max(0, limit - used), "percent": percent, "state": state,
+            "tokens_per_credit": TOKENS_PER_CREDIT, "enforced": False}
+
+
+async def ai_tokens_used(db, workspace_ids, now=None):
+    """Tokens the platform AI used this calendar month in these workspaces."""
+    if not workspace_ids:
+        return 0
+    now = now or utcnow()
+    query = {"workspace_id": {"$in": list(workspace_ids)}, "day": {"$gte": now.date().replace(day=1).isoformat(), "$lte": now.date().isoformat()}}
+    rows = await db.ai_usage_events.aggregate([{"$match": query}, {"$group": {"_id": None, "tokens": {"$sum": "$total_tokens"}}}]).to_list(1)
+    return int(rows[0]["tokens"] or 0) if rows else 0
+
+
+async def ai_credits(db, doc, workspace_ids, now=None):
+    """The account's AI credit meter for this month. The period follows the calendar month, like the lead count."""
+    now = now or utcnow()
+    state = credit_state(await ai_tokens_used(db, workspace_ids, now), PLANS[effective_plan(doc, now)]["ai_credits"])
+    return {**state, "resets_on": add_month(now.replace(day=1)).date().isoformat()}
 
 
 async def grace_state(db, user_id, doc, usage, limits, now=None):
@@ -500,6 +543,7 @@ async def plan_state(db, request, user, workspace_id=None, country=None):
                     "period_end": (doc or {}).get("period_end") if plan != "free" else None,
                     "addons": list((doc or {}).get("addons") or []) if plan != "free" else []},
         "trial": trial, "limits": limits, "usage": usage,
+        "ai_credits": await ai_credits(db, doc, workspace_ids, now),
         "grace": await grace_state(db, user_id, doc, usage, limits, now) if doc else None,
         "coupon": {"code": coupon["code"], "label": coupon["label"], "plan": coupon.get("plan")} if coupon else None,
         "invoices": invoices, "payments_enabled": payments_ready(), "grace_days": GRACE_DAYS,

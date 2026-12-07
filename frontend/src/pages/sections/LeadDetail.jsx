@@ -4,25 +4,21 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
 import { inputToUtc } from "../../lib/timezone";
-import LeadQualificationPanel from "../../components/LeadQualificationPanel";
-import LeadLabels from "../../components/LeadLabels";
-import ShareLead from "../../components/ShareLead";
-import OpportunitySelector from "../../components/OpportunitySelector";
 import LeadSmsCompose from "../../components/LeadSmsCompose";
 import LeadWhatsAppCompose from "../../components/LeadWhatsAppCompose";
 import LeadPayments from "../../components/LeadPayments";
-import LeadContactSetting from "../../components/LeadContactSetting";
-import LeadAttribution from "../../components/LeadAttribution";
-import { SalesAssignment } from "../../components/SalesTeam";
+import { OpportunityField, Ownership, QualificationCard, SourceDetails, TagChips, channelLabel, factRows } from "../../components/LeadParts";
 import { dayLabel, leadName, stageTone } from "./Leads";
 import "../../styles/salesmars.css";
 import "./Leads.css";
+import LeadPlanCard from "../../components/LeadPlanCard";
 import "./LeadDetail.css";
 
 const unwrap = (data) => data?.lead || data;
 const stamp = (value) => (value ? `${dayLabel(value)} ${new Date(value).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "");
-const SOURCE_LABELS = { ai_manager: "AI Manager", qualification_engine: "AI call · qualification", manual: "Note", manual_whatsapp: "WhatsApp", sms: "SMS", email: "Email", crm_reminder: "Follow-up" };
+const SOURCE_LABELS = { ai_manager: "AI Manager insight", qualification_engine: "AI call · qualification", manual: "Note", manual_whatsapp: "WhatsApp", sms: "SMS", email: "Email", crm_reminder: "Follow-up", junk: "Marked as junk" };
 const INPUT_TYPES = { email: "email", phone: "tel", number: "number", currency: "number", date: "date", datetime: "datetime-local", url: "url" };
+export const isJunk = (lead) => lead?.qualification_call?.qualification_category === "junk";
 
 /** One editable lead field, drawn from the workspace's field definition. */
 function FieldInput({ field, value, onChange }) {
@@ -36,8 +32,18 @@ function FieldInput({ field, value, onChange }) {
 
 /** What a history row is called, from the note that recorded it. */
 export function historyTitle(note) {
-  if (note.kind === "qualification_engine" || note.call_key) return "AI call";
+  if (note.kind === "qualification_engine" || note.call_key) return "AI call · qualification";
   return SOURCE_LABELS[note.source] || (note.author ? `Note · ${note.author}` : "Note");
+}
+
+/** Notes, stage changes and completed follow-ups as one newest-first list. Each row: title, text, time, dot tone. */
+export function historyRows(lead, reminders = [], states = []) {
+  const label = (key) => states.find((state) => state.key === key)?.label || String(key || "").replace(/_/g, " ");
+  const notes = (lead.lead_notes || []).map((note, index) => ({ key: `n${note.id || index}`, title: historyTitle(note), text: String(note.summary || note.body || "").slice(0, 260), at: note.created_at,
+    tone: note.call_key || note.kind === "qualification_engine" ? "call" : note.source === "ai_manager" ? "insight" : note.source === "email" ? "email" : undefined }));
+  const stages = (lead.stage_history || []).map((row, index) => ({ key: `s${index}`, title: "Stage changed", text: `${label(row.from)} → ${label(row.to)}${row.by ? ` · ${row.by}` : row.source === "bulk" ? " · bulk change" : ""}`, at: row.at, tone: "stage" }));
+  const done = reminders.filter((item) => item.status === "done").map((item) => ({ key: `r${item.id}`, title: "Follow-up completed", text: item.outcome ? `“${item.outcome}”` : item.title, at: item.completed_at || item.updated_at, tone: "done" }));
+  return [...notes, ...stages, ...done].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 20);
 }
 
 export default function LeadDetail() {
@@ -49,27 +55,31 @@ export default function LeadDetail() {
   const [settings, setSettings] = useState({ states: [], tag_library: undefined });
   const [snapshot, setSnapshot] = useState(null);
   const [insight, setInsight] = useState(null);
+  const [reminders, setReminders] = useState([]);
+  const [approval, setApproval] = useState(null); // an AI action for this lead that waits for a yes
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState("");
-  const [panel, setPanel] = useState(""); // "outcome" | "plan" | "more"
+  const [panel, setPanel] = useState(""); // "outcome" | "plan" | "reschedule" | "more"
   const [outcome, setOutcome] = useState("");
   const [title, setTitle] = useState("");
   const [when, setWhen] = useState("");
   const [sms, setSms] = useState(false);
   const [whatsapp, setWhatsapp] = useState(false);
   const [draft, setDraft] = useState(null); // lead details being edited
-  const [owner, setOwner] = useState(false);
+  const [full, setFull] = useState(false); // phone: show everything below the summary
 
-  const loadSnapshot = useCallback(() => api.get(`${base}/follow-ups/snapshots`, { params: { lead_ids: leadId } }).then(({ data }) => setSnapshot(data[leadId] || {})).catch(() => setSnapshot({})), [base, leadId]);
+  const loadSnapshot = useCallback(() => api.get(`${base}/follow-ups/snapshots`, { params: { lead_ids: leadId } }).then(({ data }) => setSnapshot(data?.[leadId] || {})).catch(() => setSnapshot({})), [base, leadId]);
+  const loadDone = useCallback(() => api.get(`${base}/reminders`, { params: { lead_id: leadId, status: "done", limit: 20 } }).then(({ data }) => setReminders(Array.isArray(data?.items) ? data.items : [])).catch(() => {}), [base, leadId]);
   useEffect(() => {
-    let live = true; setLead(null); setError(""); setInsight(null);
+    let live = true; setLead(null); setError(""); setInsight(null); setReminders([]); setApproval(null);
     api.get(`${base}/leads/${leadId}`).then(({ data }) => { if (live) setLead(unwrap(data)); }).catch((e) => { if (live) setError(formatError(e.response?.data?.detail || e.message)); });
     api.get(`${base}/settings`).then(({ data }) => { if (live) setSettings(data); }).catch(() => {});
     api.get(`/workspaces/${wsId}/sales/leads/${leadId}/insights`).then(({ data }) => { if (live) setInsight(data); }).catch(() => { if (live) setInsight({}); });
-    loadSnapshot();
+    api.get(`/workspaces/${wsId}/ai-ops/today`).then(({ data }) => { if (live) setApproval((Array.isArray(data?.actions) ? data.actions : []).find((item) => item.lead_id === leadId && item.status === "awaiting_approval") || null); }).catch(() => {});
+    loadSnapshot(); loadDone();
     return () => { live = false; };
-  }, [base, wsId, leadId, loadSnapshot]);
+  }, [base, wsId, leadId, loadSnapshot, loadDone]);
 
   const act = async (key, request, message) => {
     setBusy(key);
@@ -84,7 +94,9 @@ export default function LeadDetail() {
   const states = settings.states || [];
   const stage = states.find((state) => state.key === lead.status)?.label || lead.status || "New";
   const phone = String(values.phone || "").replace(/[^\d+]/g, "");
+  const company = values.company || values.company_name;
   const trashed = Boolean(lead.deleted_at);
+  const junk = isJunk(lead);
   const next = snapshot?.next_action;
   const merge = (updated) => setLead((current) => ({ ...current, ...unwrap(updated) }));
   const fields = (settings.fields || []).filter((field) => field.active !== false && field.editable !== false && field.type !== "multi_select");
@@ -116,7 +128,7 @@ export default function LeadDetail() {
   };
   const recordOutcome = async (event) => {
     event.preventDefault();
-    if (await act("outcome", () => api.patch(`${base}/reminders/${next.id}`, { status: "done", outcome: outcome.trim() }), "Outcome recorded")) { setPanel(""); setOutcome(""); loadSnapshot(); window.dispatchEvent(new Event("arevei:follow-up-changed")); }
+    if (await act("outcome", () => api.patch(`${base}/reminders/${next.id}`, { status: "done", outcome: outcome.trim() }), "Outcome recorded")) { setPanel(""); setOutcome(""); loadSnapshot(); loadDone(); window.dispatchEvent(new Event("arevei:follow-up-changed")); }
   };
   const planNext = async (event) => {
     event.preventDefault();
@@ -125,72 +137,100 @@ export default function LeadDetail() {
     if (await act("plan", request, "Follow-up saved")) { setPanel(""); setTitle(""); setWhen(""); loadSnapshot(); window.dispatchEvent(new Event("arevei:follow-up-changed")); }
   };
   const suggest = async () => { const result = await act("suggest", () => api.post(`${base}/leads/${lead.id}/follow-up/suggest`)); if (result) { setTitle(result.data.title || ""); setPanel("plan"); toast.message(result.data.reason || "Suggested by your AI Manager"); } };
-  const toggleTest = async () => { const result = await act("test", () => api.patch(`${base}/leads/${lead.id}/test-lead`, { is_test_lead: !lead.is_test_lead }), lead.is_test_lead ? "No longer a test lead" : "Marked as a test lead"); if (result) setLead({ ...lead, ...unwrap(result.data) }); setPanel(""); };
+  const approve = async () => { if (await act("approve", () => api.post(`/workspaces/${wsId}/ai-ops/actions/${approval.id}/approve`, {}), "Approved. Your AI crew will send it.")) setApproval(null); };
+  const toggleTest = async () => { setPanel(""); const result = await act("test", () => api.patch(`${base}/leads/${lead.id}/test-lead`, { is_test_lead: !lead.is_test_lead }), lead.is_test_lead ? "No longer a test lead" : "Marked as a test lead"); if (result) merge(result.data); };
+  const toggleJunk = async () => {
+    setPanel("");
+    if (!junk && !window.confirm(`Mark ${leadName(lead)} as junk? The lead moves to Lost and the AI stops calling and emailing it.`)) return;
+    const result = await act("junk", () => api.patch(`${base}/leads/${lead.id}/junk`, { is_junk: !junk, reason: "" }), junk ? "No longer junk" : "Marked as junk");
+    if (result) setLead(unwrap(result.data));
+  };
+  const toggleContact = async () => {
+    setPanel("");
+    const stop = lead.contact_preference !== "no_contact";
+    const result = await act("contact", () => api.patch(`${base}/leads/${lead.id}/contact-preference`, { preference: stop ? "no_contact" : "normal", reason: "" }), stop ? "The AI will not call or email this lead." : "The AI may contact this lead again.");
+    if (result) merge(result.data);
+  };
   const trash = async () => { if (!window.confirm(`Move ${leadName(lead)} to Trash? You can restore it from the Trash filter.`)) return; if (await act("trash", () => api.delete(`${base}/leads/${lead.id}`), "Moved to Trash")) navigate(`/app/w/${wsId}/leads`); };
   const copyLink = () => navigator.clipboard?.writeText(window.location.href).then(() => toast.success("Lead link copied")).catch(() => toast.error("Could not copy the link"));
-  const history = [...(lead.lead_notes || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 12);
+  const history = historyRows(lead, reminders, states);
   const notes = (lead.lead_notes || []).filter((item) => !item.call_key && (!item.source || item.source === "manual")).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 5);
   const currency = ws.currency || "INR";
-  const details = [["Phone", values.phone], ["Email", values.email], ["Company", values.company || values.company_name], ["Campaign", values.campaign || values.campaign_name], ["Source", values.source || lead.source],
-    ["Address", values.address], ["Created", stamp(lead.created_at)]].filter(([, value]) => value);
+  const details = [["Phone", values.phone], ["Email", values.email], ["Company", company], ["Campaign", values.campaign || values.campaign_name],
+    ["Channel", [channelLabel(lead), values.source || lead.source].filter(Boolean).join(" · ")], ["Created", stamp(lead.created_at)]].filter(([, value]) => value);
+  const facts = factRows(lead.qualification_call?.engine_result).filter((row) => row.value).slice(0, 3);
+  const agent = lead.qualification_call?.agent_display_name || lead.qualification_call?.agent_name;
+  const nextLine = approval ? approval.purpose_label || approval.reason || `AI ${approval.kind} is ready` : next?.title || snapshot?.suggested_action || "No follow-up planned";
+  const approveButton = approval && !trashed && <button type="button" className="ld-btn" data-kind="primary" disabled={busy === "approve"} onClick={approve}>{busy === "approve" ? "Approving…" : "Approve and send"}</button>;
 
-  return <div className="sm ld lx">
-    <header className="ld-head"><div><h1>{leadName(lead)}</h1><p>{[values.company || values.company_name, stage, lead.is_test_lead ? "Test lead" : "", trashed ? "In Trash" : ""].filter(Boolean).join(" · ")}</p></div>
+  return <div className="sm ld lx" data-full={full || undefined}>
+    <header className="ld-head lx-desk"><div><h1>{leadName(lead)}</h1><p>{[company, stage, junk ? "Junk" : "", lead.is_test_lead ? "Test lead" : "", trashed ? "In Trash" : ""].filter(Boolean).join(" · ")}</p></div>
       <div className="ld-head-actions lx-actions"><Link className="ld-btn" data-size="lg" to={`/app/w/${wsId}/leads`}>← Leads</Link>
         {phone && <a className="ld-btn" data-size="lg" href={`tel:${phone}`}>Call</a>}
         {phone && <button type="button" className="ld-btn" data-size="lg" onClick={() => setWhatsapp(true)}>WhatsApp</button>}
         {phone && <button type="button" className="ld-btn" data-size="lg" onClick={() => setSms(true)}>SMS</button>}
         {values.email && <a className="ld-btn" data-size="lg" href={`mailto:${values.email}`}>Email</a>}
         <div className="lx-more"><button type="button" className="ld-btn" data-size="lg" aria-expanded={panel === "more"} onClick={() => setPanel(panel === "more" ? "" : "more")}>More ▾</button>
-          {panel === "more" && <div className="lx-menu" role="menu">{phone && !trashed && <button type="button" role="menuitem" disabled={busy === "call"} onClick={callWithAi}>Call with AI</button>}<button type="button" role="menuitem" onClick={toggleTest}>{lead.is_test_lead ? "Not a test lead" : "Mark as test lead"}</button>
-            <button type="button" role="menuitem" onClick={copyLink}>Copy lead link</button>{!trashed && <button type="button" role="menuitem" data-danger onClick={trash}>Move to Trash</button>}</div>}</div></div></header>
+          {panel === "more" && <div className="lx-menu" role="menu">{phone && !trashed && !junk && <button type="button" role="menuitem" disabled={busy === "call"} onClick={callWithAi}>Call with AI</button>}
+            {!trashed && <button type="button" role="menuitem" onClick={toggleJunk}>{junk ? "Not junk" : "Mark as junk"}</button>}
+            <button type="button" role="menuitem" onClick={toggleTest}>{lead.is_test_lead ? "Not a test lead" : "Mark as test lead"}</button>
+            {!trashed && <button type="button" role="menuitem" onClick={toggleContact}>{lead.contact_preference === "no_contact" ? "Allow AI contact" : "Stop all AI contact"}</button>}
+            <button type="button" role="menuitem" onClick={() => { setPanel(""); copyLink(); }}>Copy lead link</button>{!trashed && <button type="button" role="menuitem" data-danger onClick={trash}>Move to Trash</button>}</div>}</div></div></header>
+
+    {/* Phone summary (LeadDetailPhone board). Hidden on wide screens. */}
+    <section className="lx-phone" aria-label="Lead summary">
+      <p className="lx-phone-top"><b>Lead</b><Link to={`/app/w/${wsId}/leads`}>← Leads</Link></p>
+      <h2>{leadName(lead)}</h2>
+      <p className="lx-phone-sub">{company ? `${company} · ` : ""}<span className="ld-pill" data-tone={stageTone(lead.status)}>{stage}</span>{junk ? " · Junk" : ""}</p>
+      <div className="lx-phone-actions">{phone ? <a className="ld-btn" href={`tel:${phone}`}>Call</a> : <span className="ld-btn" aria-disabled="true">Call</span>}
+        {phone ? <button type="button" className="ld-btn" onClick={() => setWhatsapp(true)}>WhatsApp</button> : <span className="ld-btn" aria-disabled="true">WhatsApp</span>}
+        {values.email ? <a className="ld-btn" href={`mailto:${values.email}`}>Email</a> : <span className="ld-btn" aria-disabled="true">Email</span>}</div>
+      <div className="lx-phone-card" data-tone="warn"><p className="ld-eyebrow" data-tone="warn">NEXT STEP{approval || next ? " · NEEDS YOU" : ""}{!approval && next?.due_at ? ` · ${stamp(next.due_at).toUpperCase()}` : ""}</p><p><b>{nextLine}</b></p>
+        {approveButton || (!trashed && <button type="button" className="ld-btn" data-kind="primary" onClick={() => { setFull(true); setPanel(next ? "outcome" : "plan"); setTitle(""); }}>{next ? "Record the outcome" : "Plan a follow-up"}</button>)}</div>
+      {facts.length > 0 && <div className="lx-phone-card"><p className="ld-eyebrow">FROM {agent ? `${String(agent).toUpperCase()}’S` : "THE AI"} CALL</p><p>{facts.map((row, index) => <span key={row.label}>{index ? " · " : ""}<b>{row.label}</b> {row.value}</span>)}</p></div>}
+      <div className="lx-phone-card" data-tone="hot"><p className="ld-eyebrow" data-tone="hot">AI INSIGHT</p><p>{!insight ? "Reviewing recorded activity…" : insight.next_action || "Nothing to add yet. Insights appear after the first call or reply."}</p></div>
+      <button type="button" className="ld-btn lx-phone-toggle" aria-expanded={full} onClick={() => setFull(!full)}>{full ? "Hide full details" : "Show full details"}</button>
+    </section>
 
     <div className="lx-split">
       <div className="lx-col">
         <section className="ld-box" data-tone="warn"><div className="ld-two">
           <div><p className="ld-eyebrow">LAST RESPONSE{snapshot?.last_response_at ? ` · ${dayLabel(snapshot.last_response_at).toUpperCase()}` : ""}</p><p>{snapshot ? snapshot.last_response || "Nothing recorded yet." : "…"}</p></div>
-          <div><p className="ld-eyebrow" data-tone="warn">NEXT ACTION{next?.due_at ? ` · ${stamp(next.due_at).toUpperCase()}` : ""}</p><p><b>{next?.title || snapshot?.suggested_action || "No follow-up planned"}</b></p></div></div>
-          {!trashed && <div className="ld-box-actions">
-            {next && <button type="button" className="ld-btn" data-kind="primary" onClick={() => setPanel(panel === "outcome" ? "" : "outcome")}>Record the outcome</button>}
-            <button type="button" className="ld-btn" data-kind={next ? undefined : "primary"} onClick={() => { setPanel(panel === "reschedule" || panel === "plan" ? "" : next ? "reschedule" : "plan"); setTitle(next?.title || ""); }}>{next ? "Reschedule" : "Plan a follow-up"}</button>
+          <div><p className="ld-eyebrow" data-tone="warn">NEXT ACTION{next?.due_at ? ` · ${stamp(next.due_at).toUpperCase()}` : ""}</p><p><b>{next?.title || snapshot?.suggested_action || "No follow-up planned"}</b></p>
+            {approval && <p className="ld-muted">Waiting for your yes: {approval.purpose_label || approval.reason || `AI ${approval.kind}`}{approval.agent_name ? ` · ${approval.agent_name}` : ""}</p>}</div></div>
+          {!trashed && <div className="ld-box-actions">{approveButton}
+            {next && <button type="button" className="ld-btn" data-kind={approval ? undefined : "primary"} onClick={() => setPanel(panel === "outcome" ? "" : "outcome")}>Record the outcome</button>}
+            <button type="button" className="ld-btn" data-kind={next || approval ? undefined : "primary"} onClick={() => { setPanel(panel === "reschedule" || panel === "plan" ? "" : next ? "reschedule" : "plan"); setTitle(next?.title || ""); }}>{next ? "Reschedule" : "Plan a follow-up"}</button>
             <button type="button" className="ld-btn" disabled={busy === "suggest"} onClick={suggest}>Suggest next action with AI</button></div>}
           {panel === "outcome" && next && <form className="lx-inline" onSubmit={recordOutcome}><label className="sm-field">What happened?<input className="sm-input" autoFocus value={outcome} onChange={(event) => setOutcome(event.target.value)} maxLength={1000} placeholder="Spoke to her; wants the proposal by Wednesday" /></label><button type="submit" className="ld-btn" data-kind="primary" disabled={busy === "outcome"}>Save outcome</button></form>}
           {(panel === "plan" || panel === "reschedule") && <form className="lx-inline" onSubmit={planNext}><label className="sm-field">What to do<input className="sm-input" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} required /></label>
             <label className="sm-field">When<input className="sm-input" type="datetime-local" value={when} onChange={(event) => setWhen(event.target.value)} required /></label><button type="submit" className="ld-btn" data-kind="primary" disabled={busy === "plan"}>Save follow-up</button></form>}
           <p className="lx-note">AI suggestions are drafts. Nothing is sent until you save or approve it.</p></section>
 
-        <section className="lx-card"><div className="lx-card-head"><h2>Qualification</h2><Link to={`/app/w/${wsId}/qualification`}>Configure profiles</Link></div>
-          {lead.qualification_score != null && <p className="ld-score"><b>{lead.qualification_score}</b><span> / 100 · {String(lead.qualification_status || "").replace(/_/g, " ") || "scored"}</span></p>}
-          <div className="lx-legacy"><LeadQualificationPanel key={lead.id} lead={lead} /></div></section>
+        <QualificationCard wsId={wsId} lead={lead} disabled={trashed} onUpdated={merge} />
+        <LeadPlanCard wsId={wsId} leadId={leadId} />
 
         <section className="ld-box" data-tone="hot"><div className="lx-card-head"><h2>AI Manager insights</h2><Link to={`/app/w/${wsId}/customers`}>Customer lifecycle</Link></div>
           <p>{!insight ? "Reviewing recorded activity…" : insight.next_action || "Nothing to add yet. Insights appear after the first call or reply."}</p>
           {(insight?.signals || []).slice(0, 3).map((signal) => <p key={signal.code || signal.reason} className="ld-muted">{signal.reason}</p>)}</section>
 
         <section className="lx-card"><div className="lx-card-head"><h2>History</h2></div>
-          {history.length === 0 ? <p className="ld-muted">Calls, messages, notes and stage changes appear here.</p> : <ol className="lx-history">{history.map((item, index) => <li key={item.id || index}><span data-tone={item.call_key ? "hot" : item.source === "ai_manager" ? "amber" : undefined} />
-            <div><p>{historyTitle(item)}<span>{stamp(item.created_at)}</span></p><p>{String(item.summary || item.body || "").slice(0, 260)}</p></div></li>)}</ol>}</section>
+          {history.length === 0 ? <p className="ld-muted">Calls, messages, notes and stage changes appear here.</p> : <ol className="lx-history">{history.map((item) => <li key={item.key} data-tone={item.tone}><span />
+            <div><p>{item.title}<span>{stamp(item.at)}</span></p><p>{item.text}</p></div></li>)}</ol>}</section>
       </div>
 
       <div className="lx-col">
         <section className="lx-card"><div className="lx-fields">
-          <label className="sm-field">Stage<select className="sm-input" value={lead.status || "new"} disabled={trashed || busy === "stage"} onChange={(event) => setStage(event.target.value)}>{states.map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}</select></label></div>
-          {!trashed && <div className="lx-legacy"><OpportunitySelector wsId={wsId} lead={lead} onUpdated={(updated) => setLead({ ...lead, ...unwrap(updated) })} /></div>}
+          <label className="sm-field">Stage<select className="sm-input" aria-label="Stage" value={lead.status || "new"} disabled={trashed || busy === "stage"} onChange={(event) => setStage(event.target.value)}>{states.map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}</select></label>
+          <OpportunityField wsId={wsId} lead={lead} disabled={trashed} onUpdated={merge} /></div>
           {draft ? <form className="lx-edit" onSubmit={saveDetails}>{fields.map((field) => <FieldInput key={field.key} field={field} value={draft[field.key] ?? ""} onChange={(value) => setDraft({ ...draft, [field.key]: value })} />)}
             <div className="ld-box-actions"><button type="submit" className="ld-btn" data-kind="primary" disabled={busy === "details"}>{busy === "details" ? "Saving…" : "Save details"}</button><button type="button" className="ld-btn" onClick={() => setDraft(null)}>Cancel</button></div></form>
             : <><dl className="lx-details">{details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
               {!trashed && fields.length > 0 && <button type="button" className="sm-link lx-edit-link" onClick={() => setDraft(Object.fromEntries(fields.map((field) => [field.key, values[field.key] ?? (field.type === "boolean" ? false : "")])))}>Edit details</button>}</>}
-          <div className="lx-legacy"><LeadAttribution lead={lead} /></div>
-          <div className="lx-legacy"><LeadLabels wsId={wsId} lead={lead} library={settings.tag_library} onLibraryUpdated={(library) => setSettings({ ...settings, tag_library: library })} onUpdated={(updated) => setLead({ ...lead, tags: updated.tags })} disabled={trashed} /></div>
-          <span className="ld-pill" data-tone={stageTone(lead.status)}>{stage}</span></section>
+          <SourceDetails lead={lead} />
+          <TagChips wsId={wsId} lead={lead} library={settings.tag_library} disabled={trashed} onLibraryUpdated={(library) => setSettings({ ...settings, tag_library: library })} onUpdated={(updated) => merge({ tags: unwrap(updated).tags })} /></section>
 
-        <section className="lx-card"><div className="lx-card-head"><h2>Sales ownership</h2></div>
-          <dl className="lx-details"><div><dt>Sales agent</dt><dd>{lead.sales_assignment?.sales_agent_name || values.assigned_salesperson || "Not assigned"}</dd></div>
-            <div><dt>Channel partner</dt><dd>{lead.sales_assignment?.channel_partner_name || "None"}</dd></div></dl>
-          {!trashed && <div className="lx-legacy"><ShareLead wsId={wsId} lead={lead} onUpdated={(updated) => setLead({ ...lead, ...unwrap(updated) })} /></div>}
-          <div className="ld-box-actions"><button type="button" className="ld-btn" onClick={copyLink}>Copy lead link</button>{!trashed && <button type="button" className="ld-btn" aria-expanded={owner} onClick={() => setOwner(!owner)}>Change owner</button>}</div>
-          {owner && !trashed && <div className="lx-legacy"><SalesAssignment wsId={wsId} lead={lead} onUpdated={merge} /></div>}
-          {!trashed && <details className="lx-fold"><summary>AI contact rules</summary><div className="lx-legacy"><LeadContactSetting wsId={wsId} lead={lead} onUpdated={merge} disabled={Boolean(busy)} /></div></details>}</section>
+        <Ownership wsId={wsId} lead={lead} disabled={trashed} onUpdated={merge} onCopyLink={copyLink} />
 
         <section className="lx-card"><div className="lx-card-head"><h2>Payments</h2></div>
           <LeadPayments base={base} lead={lead} currency={currency} disabled={trashed} onUpdated={merge} /></section>

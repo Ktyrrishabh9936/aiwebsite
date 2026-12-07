@@ -1,13 +1,47 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useOutletContext, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
 import { inputToUtc } from "../../lib/timezone";
+import { useSalesPeople } from "../../components/SalesTeam";
 import "../../styles/salesmars.css";
 import "./Leads.css";
 
 const PAGE = 20;
+const NO_FILTERS = { source: "", campaign: "", acquisition_channel: "", sales_agent_id: "", channel_partner_id: "", tags: "", created_from: "", created_before: "", lost: false, junk: false, test_leads: false, trashed: false };
+const fail = (e) => toast.error(formatError(e.response?.data?.detail || e.message));
+/** Query parameters for the lead list from the filter panel. */
+export function filterParams(filters) {
+  const wanted = {};
+  ["source", "campaign", "acquisition_channel", "sales_agent_id", "channel_partner_id", "tags"].forEach((key) => { if (String(filters[key] || "").trim()) wanted[key] = String(filters[key]).trim(); });
+  if (filters.created_from) wanted.created_from = new Date(filters.created_from).toISOString();
+  if (filters.created_before) wanted.created_before = new Date(`${filters.created_before}T23:59:59`).toISOString();
+  if (filters.lost) wanted.status = "lost";
+  if (filters.junk) wanted.junk = "only";
+  if (filters.test_leads) wanted.test_leads = "only";
+  if (filters.trashed) wanted.trashed = true;
+  return wanted;
+}
+/** The AI crew's open work for today, by lead: who acts next when it is not a person. */
+function useAiActions(wsId, revision) {
+  const [actions, setActions] = useState({});
+  useEffect(() => {
+    let live = true;
+    api.get(`/workspaces/${wsId}/ai-ops/today`).then(({ data }) => { if (!live) return; const map = {};
+      (Array.isArray(data?.actions) ? data.actions : []).filter((item) => item.lead_id && ["awaiting_approval", "scheduled", "approved", "running"].includes(item.status)).forEach((item) => { if (!map[item.lead_id] || item.status === "awaiting_approval") map[item.lead_id] = item; });
+      setActions(map); }).catch(() => {});
+    return () => { live = false; };
+  }, [wsId, revision]);
+  return actions;
+}
+/** " · You" when a person acts next, " · AI · <agent>" when the AI crew does. */
+export function nextOwner(lead, snapshot, action) {
+  const call = lead.qualification_call?.status;
+  if (snapshot?.next_action) return ["You", "you"];
+  if (action || ["queued", "initiated", "ringing", "in_progress", "calling", "scheduled"].includes(call)) return [`AI${action?.agent_name ? ` · ${action.agent_name}` : ""}`, "ai"];
+  return ["", ""];
+}
 const searchIcon = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B9A99C" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>;
 
 export const leadName = (lead) => lead.field_values?.full_name || lead.full_name || lead.field_values?.email || lead.field_values?.phone || "Unnamed lead";
@@ -146,7 +180,7 @@ function ImportCsv({ base, fields, onClose, onDone }) {
 }
 
 /** Schedule a follow-up for a lead, or record the outcome of the one that is due. */
-function FollowUp({ base, lead, snapshot, onClose, onSaved }) {
+function FollowUp({ base, lead, snapshot, autoSuggest, onClose, onSaved }) {
   const next = snapshot?.next_action;
   const [title, setTitle] = useState("");
   const [when, setWhen] = useState("");
@@ -163,6 +197,8 @@ function FollowUp({ base, lead, snapshot, onClose, onSaved }) {
     catch (e) { toast.error(formatError(e.response?.data?.detail || e.message)); }
     finally { setBusy(""); }
   };
+  const asked = useRef(false);
+  useEffect(() => { if (autoSuggest && !asked.current) { asked.current = true; suggest(); } }); // eslint-disable-line react-hooks/exhaustive-deps
   return <div className="sm ld-veil" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="ld-dialog" role="dialog" aria-modal="true" aria-labelledby="ld-fu-title">
       <h2 id="ld-fu-title">Follow up with {leadName(lead)}</h2>
@@ -179,7 +215,7 @@ function FollowUp({ base, lead, snapshot, onClose, onSaved }) {
 }
 
 /** The selected lead beside the list (LeadSplit board). The full record opens in the lead page. */
-function LeadPanel({ base, wsId, leadId, states, snapshot, onClose, onChanged, onFollowUp }) {
+function LeadPanel({ base, wsId, leadId, states, snapshot, approval, onClose, onChanged, onFollowUp }) {
   const [lead, setLead] = useState(null);
   const [insight, setInsight] = useState(null);
   const [error, setError] = useState("");
@@ -199,8 +235,14 @@ function LeadPanel({ base, wsId, leadId, states, snapshot, onClose, onChanged, o
     catch (e) { toast.error(formatError(e.response?.data?.detail || e.message)); }
   };
   const facts = Object.entries(lead.qualification_data || {}).filter(([, value]) => value !== null && value !== "" && typeof value !== "object").slice(0, 4);
-  const notes = [...(lead.lead_notes || [])].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 3);
+  const label = (key) => states.find((state) => state.key === key)?.label || key;
+  const notes = [...(lead.lead_notes || []).map((note) => ({ id: note.id, created_at: note.created_at, text: String(note.summary || note.body || "").slice(0, 140) })),
+    ...(lead.stage_history || []).map((row, index) => ({ id: `s${index}`, created_at: row.at, text: `Stage changed · ${label(row.from)} → ${label(row.to)}` }))].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 4);
   const next = snapshot?.next_action;
+  const approve = async () => {
+    try { await api.post(`/workspaces/${wsId}/ai-ops/actions/${approval.id}/approve`, {}); toast.success("Approved. Your AI crew will send it."); onChanged(); }
+    catch (e) { fail(e); }
+  };
   return <section className="ld-panel" aria-label={`Lead: ${leadName(lead)}`}>
     <header className="ld-panel-head">
       <div className="ld-panel-top"><div><h2>{leadName(lead)}</h2><p>{[company(lead), values.phone, values.email].filter(Boolean).join(" · ")}</p></div>
@@ -217,7 +259,10 @@ function LeadPanel({ base, wsId, leadId, states, snapshot, onClose, onChanged, o
       <section className="ld-box" data-tone="warn"><div className="ld-two">
         <div><p className="ld-eyebrow">LAST RESPONSE{snapshot?.last_response_at ? ` · ${dayLabel(snapshot.last_response_at).toUpperCase()}` : ""}</p><p>{snapshot?.last_response || "Nothing recorded yet."}</p></div>
         <div><p className="ld-eyebrow" data-tone="warn">NEXT ACTION{next?.due_at ? ` · ${dayLabel(next.due_at).toUpperCase()}` : ""}</p><p><b>{next?.title || snapshot?.suggested_action || "No follow-up planned"}</b></p></div></div>
-        <div className="ld-box-actions"><button type="button" className="ld-btn" data-kind="primary" onClick={() => onFollowUp(lead)}>{next ? "Record outcome" : "Plan follow-up"}</button><Link className="ld-btn" to={full}>Notes and payments</Link></div></section>
+        {approval?.status === "awaiting_approval" && <p className="ld-muted">Waiting for your yes: {approval.purpose_label || approval.reason || `AI ${approval.kind}`}{approval.agent_name ? ` · ${approval.agent_name}` : ""}</p>}
+        <div className="ld-box-actions">{approval?.status === "awaiting_approval" && <button type="button" className="ld-btn" data-kind="primary" onClick={approve}>Approve and send</button>}
+          <button type="button" className="ld-btn" data-kind={approval?.status === "awaiting_approval" ? undefined : "primary"} onClick={() => onFollowUp(lead)}>{next ? "Record outcome" : "Plan follow-up"}</button>
+          <button type="button" className="ld-btn" onClick={() => onFollowUp(lead, true)}>Suggest with AI</button></div></section>
       <div className="ld-two ld-two-gap">
         <section className="ld-box"><p className="ld-eyebrow">QUALIFICATION</p>
           {lead.qualification_score != null ? <p className="ld-score"><b>{lead.qualification_score}</b><span> / 100 · {String(lead.qualification_status || "").replace(/_/g, " ") || "scored"}</span></p> : <p className="ld-muted">Not qualified yet.</p>}
@@ -225,26 +270,40 @@ function LeadPanel({ base, wsId, leadId, states, snapshot, onClose, onChanged, o
         <section className="ld-box" data-tone="hot"><p className="ld-eyebrow" data-tone="amber">AI MANAGER INSIGHT</p><p>{insight ? insight.next_action || "Nothing to add right now." : "Reviewing recorded activity…"}</p></section>
       </div>
       <section className="ld-box"><p className="ld-eyebrow">RECENT ACTIVITY</p>
-        {notes.length === 0 ? <p className="ld-muted">No activity recorded yet.</p> : <ul className="ld-activity">{notes.map((note, index) => <li key={note.id || index}><b>{dayLabel(note.created_at)}</b> · {String(note.summary || note.body || "").slice(0, 140)}</li>)}</ul>}
+        {notes.length === 0 ? <p className="ld-muted">No activity recorded yet.</p> : <ul className="ld-activity">{notes.map((note, index) => <li key={note.id || index}><b>{dayLabel(note.created_at)}</b> · {note.text}</li>)}</ul>}
         <p className="ld-more"><Link to={full}>See full history, payments and notes →</Link></p></section>
     </div>
   </section>;
 }
 
-function Pipeline({ base, stages, counts, onOpen, revision }) {
+function Pipeline({ base, stages, counts, onOpen, onMoved, revision, search }) {
   const [columns, setColumns] = useState({}); // stage -> { items, limit }
-  const load = useCallback((stage, limit) => api.get(`${base}/leads`, { params: { status: stage, page: 1, limit } })
-    .then(({ data }) => setColumns((current) => ({ ...current, [stage]: { items: data.items || [], limit, total: data.total || 0 } }))).catch(() => {}), [base]);
+  const [drag, setDrag] = useState(null); // { id, from }
+  const [over, setOver] = useState("");
+  const load = useCallback((stage, limit) => api.get(`${base}/leads`, { params: { status: stage, page: 1, limit, ...(search ? { search } : {}) } })
+    .then(({ data }) => setColumns((current) => ({ ...current, [stage]: { items: data.items || [], limit, total: data.total || 0 } }))).catch(() => {}), [base, search]);
   const keys = stages.map((stage) => stage.key).join(",");
   useEffect(() => { keys.split(",").filter(Boolean).forEach((stage) => load(stage, 3)); }, [keys, load, revision]);
   const snapshots = useSnapshots(base, Object.values(columns).flatMap((column) => column.items), revision);
+  const move = async (id, from, to) => {
+    if (!to || to === from) return;
+    try {
+      await api.patch(`${base}/leads/${id}`, { status: to });
+      toast.success(`Moved to ${stages.find((stage) => stage.key === to)?.label || to}`);
+      [from, to].forEach((stage) => load(stage, columns[stage]?.limit || 3)); onMoved();
+    } catch (e) { fail(e); }
+  };
   return <div className="ld-board">{stages.map((stage) => {
     const column = columns[stage.key];
     const total = column?.total ?? counts[stage.key] ?? 0;
-    return <section key={stage.key} aria-label={stage.label} className="ld-col">
+    return <section key={stage.key} aria-label={stage.label} className="ld-col" data-over={over === stage.key || undefined}
+      onDragOver={(event) => { if (drag) { event.preventDefault(); if (over !== stage.key) setOver(stage.key); } }} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOver(""); }}
+      onDrop={(event) => { event.preventDefault(); const moved = drag; setDrag(null); setOver(""); if (moved) move(moved.id, moved.from, stage.key); }}>
       <p className="ld-col-head" data-tone={stageTone(stage.key)}>{stage.label.toUpperCase()}<span>{total}</span></p>
-      {(column?.items || []).map((lead) => { const [line, tone] = leadStatusLine(lead, snapshots[lead.id]); return <button type="button" key={lead.id} className="ld-card" onClick={() => onOpen(lead.id)}>
-        <span>{leadName(lead)}</span><span>{company(lead) || source(lead)}</span>{line && <span data-tone={tone}>{line}</span>}</button>; })}
+      {(column?.items || []).map((lead) => { const [line, tone] = leadStatusLine(lead, snapshots[lead.id]); return <div key={lead.id} className="ld-card" draggable data-dragging={drag?.id === lead.id || undefined}
+        onDragStart={(event) => { event.dataTransfer?.setData("text/plain", lead.id); if (event.dataTransfer) event.dataTransfer.effectAllowed = "move"; setDrag({ id: lead.id, from: stage.key }); }} onDragEnd={() => { setDrag(null); setOver(""); }}>
+        <button type="button" className="ld-card-open" onClick={() => onOpen(lead.id)}><span>{leadName(lead)}</span><span>{company(lead) || source(lead)}</span>{line && <span data-tone={tone}>{line}</span>}</button>
+        <select className="ld-card-move" aria-label={`Move ${leadName(lead)} to another stage`} value="" onChange={(event) => move(lead.id, stage.key, event.target.value)}><option value="">Move to…</option>{stages.filter((item) => item.key !== stage.key).map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}</select></div>; })}
       {column && column.items.length === 0 && <p className="ld-muted ld-empty">No leads here.</p>}
       {column && total > column.items.length && <button type="button" className="ld-show" onClick={() => load(stage.key, column.limit + 10)}>Show {total - column.items.length} more</button>}
     </section>;
@@ -253,6 +312,8 @@ function Pipeline({ base, stages, counts, onOpen, revision }) {
 
 export default function Leads() {
   const { ws, shell } = useOutletContext();
+  const navigate = useNavigate();
+  const people = useSalesPeople(ws.id);
   const [params, setParams] = useSearchParams();
   const base = `/workspaces/${ws.id}/crm`;
   const [settings, setSettings] = useState({ states: [], fields: [] });
@@ -260,7 +321,9 @@ export default function Leads() {
   const [error, setError] = useState("");
   const [query, setQuery] = useState(params.get("q") || "");
   const [search, setSearch] = useState(query);
-  const [filters, setFilters] = useState({ campaign: "", created_from: "", created_before: "", trashed: false });
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [picked, setPicked] = useState([]); // lead ids ticked for a bulk change
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [page, setPage] = useState(1);
   const [dialog, setDialog] = useState(null); // "add" | "import" | { followUp: lead }
@@ -272,18 +335,12 @@ export default function Leads() {
 
   useEffect(() => { api.get(`${base}/settings`).then(({ data: next }) => setSettings(next)).catch(() => {}); }, [base]);
   useEffect(() => { const timer = setTimeout(() => { setSearch(query.trim()); setPage(1); }, 350); return () => clearTimeout(timer); }, [query]);
-  useEffect(() => { setPage(1); }, [stage, filters]);
+  useEffect(() => { setPage(1); setPicked([]); }, [stage, filters, search]);
   const request = useRef(0);
   useEffect(() => {
     if (view === "pipeline" && !selected) return;
     const id = ++request.current;
-    const wanted = { page, limit: PAGE };
-    if (stage !== "all") wanted.status = stage;
-    if (search) wanted.search = search;
-    if (filters.campaign) wanted.campaign = filters.campaign;
-    if (filters.created_from) wanted.created_from = new Date(filters.created_from).toISOString();
-    if (filters.created_before) wanted.created_before = new Date(`${filters.created_before}T23:59:59`).toISOString();
-    if (filters.trashed) wanted.trashed = true;
+    const wanted = { page, limit: PAGE, ...(stage !== "all" ? { status: stage } : {}), ...(search ? { search } : {}), ...filterParams(filters) };
     api.get(`${base}/leads`, { params: wanted }).then(({ data: next }) => { if (id === request.current) { setData(next); setError(""); } })
       .catch((e) => { if (id === request.current) setError(formatError(e.response?.data?.detail || e.message)); });
   }, [base, view, selected, stage, search, filters, page, revision]);
@@ -295,72 +352,112 @@ export default function Leads() {
 
   const leads = useMemo(() => data?.items || [], [data]);
   const snapshots = useSnapshots(base, filters.trashed ? [] : leads, revision);
+  const aiActions = useAiActions(ws.id, revision);
   const states = settings.states || [];
   const open = states.filter((state) => state.key !== "lost");
   const counts = shell?.analytics?.status_counts || {};
   const total = shell?.analytics?.totals?.leads ?? data?.total ?? 0;
   const refresh = () => { setRevision((value) => value + 1); shell?.reloadCounts?.(); };
-  const activeFilters = [filters.campaign, filters.created_from, filters.created_before, filters.trashed].filter(Boolean).length;
+  const activeFilters = Object.values(filters).filter(Boolean).length;
+  const setFilter = (key) => (event) => setFilters({ ...filters, [key]: event.target.type === "checkbox" ? event.target.checked : event.target.value });
+  const tagNames = (settings.tag_library || []).map((item) => item.label).filter(Boolean);
+  const toggle = (id) => setPicked((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  const allPicked = leads.length > 0 && leads.every((lead) => picked.includes(lead.id));
+  const bulk = async (body, done) => {
+    setBulkBusy(true);
+    try {
+      const { data: result } = await api.post(`${base}/leads/bulk`, { ...body, lead_ids: picked });
+      if (result.updated) toast.success(`${result.updated} lead${result.updated === 1 ? "" : "s"} ${done}`);
+      if (result.failed?.length) toast.error(`${result.failed.length} could not be changed: ${result.failed[0].detail}`);
+      setPicked((result.failed || []).map((item) => item.id)); refresh();
+    } catch (e) { fail(e); } finally { setBulkBusy(false); }
+  };
+  const askManager = () => {
+    const names = leads.filter((lead) => picked.includes(lead.id)).map(leadName);
+    const prompt = `Look at these ${names.length} leads together and tell me the best next step for each: ${names.join(", ")}.`;
+    navigator.clipboard?.writeText(prompt).catch(() => {});
+    toast.message("Your request is copied. Paste it in the AI Manager chat.");
+    navigate(`/app/w/${ws.id}/manager?ask=${encodeURIComponent(prompt)}`);
+  };
+  const agents = people.filter((person) => person.role === "sales_agent" && person.active);
+  const partners = people.filter((person) => person.role === "channel_partner");
   const pages = Math.max(1, Math.ceil((data?.total || 0) / PAGE));
-  const tabs = [["all", "All", total], ...open.map((state) => [state.key, state.label, counts[state.key] || 0]), ...(states.some((state) => state.key === "lost") ? [["lost", "Lost", counts.lost || 0]] : [])];
+  const tabs = [["all", "All", total], ...open.map((state) => [state.key, state.label, counts[state.key] || 0])];
+  const pipeline = view === "pipeline" && !selected;
 
-  const stageTabs = (compact) => <div role="tablist" aria-label="Stage" className={compact ? "ld-chips" : "ld-tabs"}>{tabs.filter(([key]) => !compact || key !== "lost").map(([key, label, count]) =>
+  const stageTabs = (compact) => <div role="tablist" aria-label="Stage" className={compact ? "ld-chips" : "ld-tabs"}>{tabs.filter(([key]) => !compact || !selected || stageTone(key) !== "won").map(([key, label, count]) =>
     <button key={key} role="tab" type="button" aria-selected={stage === key} onClick={() => patch({ stage: key === "all" ? "" : key })}>{label} {count}</button>)}</div>;
   const searchBox = (placeholder) => <label className="ld-search"><span className="ld-hidden">{placeholder}</span><span className="ld-search-icon">{searchIcon}</span>
     <input type="search" placeholder={placeholder} value={query} onChange={(event) => setQuery(event.target.value)} /></label>;
 
   return <div className="sm ld" data-split={selected ? true : undefined}>
-    <header className="ld-head"><div><h1>Leads</h1><p>Every enquiry in this campaign, from new to won.</p></div>
-      <div className="ld-head-actions"><button type="button" className="ld-btn" data-size="lg" onClick={() => setDialog("import")}>Import CSV</button><button type="button" className="ld-btn" data-kind="primary" data-size="lg" onClick={() => setDialog("add")}>+ Add lead</button></div></header>
+    <header className="ld-head"><div><h1>{pipeline ? "Pipeline" : "Leads"}</h1><p>{pipeline ? `Sales Superintelligence Pipeline · ${ws.name || "this workspace"}` : selected ? `${ws.name || "This workspace"} · ${total} lead${total === 1 ? "" : "s"}` : "Every enquiry in this campaign, from new to won."}</p></div>
+      <div className="ld-head-actions">{!pipeline && !selected && <button type="button" className="ld-btn" data-size="lg" onClick={() => setDialog("import")}>Import CSV</button>}<button type="button" className="ld-btn" data-kind="primary" data-size="lg" onClick={() => setDialog("add")}>+ Add lead</button></div></header>
 
     {!selected && <>
       <nav aria-label="Leads and customers" className="ld-switch"><Link to={`/app/w/${ws.id}/leads`} aria-current="page">Leads</Link><Link to={`/app/w/${ws.id}/customers`}>Customers</Link></nav>
-      <div className="ld-bar">{stageTabs(false)}
+      <div className="ld-bar">{pipeline ? <p className="ld-hint">Drag a card to change its stage</p> : stageTabs(false)}
         <div className="ld-tools">{searchBox("Search name, phone or campaign")}
-          <button type="button" className="ld-btn" data-size="lg" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>Filters{activeFilters ? ` · ${activeFilters}` : ""}</button>
+          {!pipeline && <button type="button" className="ld-btn" data-size="lg" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>Filters{activeFilters ? ` · ${activeFilters}` : ""}</button>}
           <div role="group" aria-label="View" className="ld-view"><button type="button" aria-pressed={view === "list"} onClick={() => patch({ view: "" })}>List</button><button type="button" aria-pressed={view === "pipeline"} onClick={() => patch({ view: "pipeline" })}>Pipeline</button></div></div></div>
-      {showFilters && <section className="ld-filters" aria-label="Filters">
-        <label className="sm-field">Lead source or campaign<input className="sm-input" value={filters.campaign} onChange={(event) => setFilters({ ...filters, campaign: event.target.value })} placeholder="Meta ad, Website…" /></label>
-        <label className="sm-field">Created from<input className="sm-input" type="date" value={filters.created_from} onChange={(event) => setFilters({ ...filters, created_from: event.target.value })} /></label>
-        <label className="sm-field">Created until<input className="sm-input" type="date" value={filters.created_before} onChange={(event) => setFilters({ ...filters, created_before: event.target.value })} /></label>
-        <label className="ld-check"><input type="checkbox" checked={filters.trashed} onChange={(event) => setFilters({ ...filters, trashed: event.target.checked })} />Show Trash</label>
-        {activeFilters > 0 && <button type="button" className="sm-link" onClick={() => setFilters({ campaign: "", created_from: "", created_before: "", trashed: false })}>Clear filters</button>}
+      {showFilters && !pipeline && <section className="ld-filters" aria-label="Filters">
+        <label className="sm-field">Lead source<input className="sm-input" value={filters.source} onChange={setFilter("source")} placeholder="Meta ad, Website…" /></label>
+        <label className="sm-field">Campaign<input className="sm-input" value={filters.campaign} onChange={setFilter("campaign")} placeholder="Campaign name" /></label>
+        <label className="sm-field">Acquisition channel<select className="sm-input" value={filters.acquisition_channel} onChange={setFilter("acquisition_channel")}><option value="">Any</option><option value="direct">Direct enquiry</option><option value="marketing">Marketing</option><option value="referral">Referral</option></select></label>
+        <label className="sm-field">Sales agent<select className="sm-input" value={filters.sales_agent_id} onChange={setFilter("sales_agent_id")}><option value="">Any</option>{people.filter((person) => person.role === "sales_agent").map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
+        <label className="sm-field">Channel partner<select className="sm-input" value={filters.channel_partner_id} onChange={setFilter("channel_partner_id")}><option value="">Any</option>{partners.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
+        <label className="sm-field">Tag{tagNames.length ? <select className="sm-input" value={filters.tags} onChange={setFilter("tags")}><option value="">Any</option>{tagNames.map((name) => <option key={name}>{name}</option>)}</select>
+          : <input className="sm-input" value={filters.tags} onChange={setFilter("tags")} placeholder="Tag name" />}</label>
+        <label className="sm-field">Created from<input className="sm-input" type="date" value={filters.created_from} onChange={setFilter("created_from")} /></label>
+        <label className="sm-field">Created until<input className="sm-input" type="date" value={filters.created_before} onChange={setFilter("created_before")} /></label>
+        <div className="ld-filter-checks">{[["lost", "Lost"], ["junk", "Junk"], ["test_leads", "Test leads"], ["trashed", "Trash"]].map(([key, label]) => <label key={key} className="ld-check"><input type="checkbox" checked={filters[key]} onChange={setFilter(key)} />{label}</label>)}
+          {activeFilters > 0 && <button type="button" className="sm-link" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button>}</div>
       </section>}
     </>}
 
     {error && <p role="alert" className="sm-alert">{error}</p>}
-    {view === "pipeline" && !selected ? <Pipeline base={base} stages={open} counts={counts} revision={revision} onOpen={(id) => patch({ lead: id })} /> : selected ? (
+    {view === "pipeline" && !selected ? <Pipeline base={base} stages={open} counts={counts} revision={revision} search={search} onMoved={() => shell?.reloadCounts?.()} onOpen={(id) => navigate(`/app/w/${ws.id}/leads/${id}`)} /> : selected ? (
       <div className="ld-split">
         <section className="ld-side" aria-label="Leads"><div className="ld-side-top">{searchBox("Search leads")}{stageTabs(true)}</div>
           <ol>{leads.map((lead) => { const [line, tone] = leadStatusLine(lead, snapshots[lead.id]); return <li key={lead.id}><button type="button" aria-current={lead.id === selected || undefined} onClick={() => patch({ lead: lead.id })}>
             <span className="ld-side-row"><span><b>{leadName(lead)}</b>{company(lead) && <span> · {company(lead)}</span>}</span><StagePill stage={lead.status} states={states} /></span>
             {snapshots[lead.id]?.last_response && <span className="ld-side-text">{snapshots[lead.id].last_response}</span>}{line && <span className="ld-side-line" data-tone={tone}>{line}</span>}</button></li>; })}</ol></section>
-        <LeadPanel key={selected} base={base} wsId={ws.id} leadId={selected} states={states} snapshot={snapshots[selected]} onClose={() => patch({ lead: "" })} onChanged={refresh} onFollowUp={(lead) => setDialog({ followUp: lead })} />
+        <LeadPanel key={selected} base={base} wsId={ws.id} leadId={selected} states={states} snapshot={snapshots[selected]} approval={aiActions[selected]} onClose={() => patch({ lead: "" })} onChanged={refresh} onFollowUp={(lead, autoSuggest) => setDialog({ followUp: lead, autoSuggest })} />
       </div>
     ) : <>
+      {picked.length > 0 && <section className="ld-bulk" aria-label="Bulk actions"><b>{picked.length} selected</b>
+        <select className="sm-input" aria-label="Change stage of the selected leads" disabled={bulkBusy} value="" onChange={(event) => event.target.value && bulk({ action: "stage", status: event.target.value }, "moved")}><option value="">Change stage…</option>{states.map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}</select>
+        <select className="sm-input" aria-label="Assign the selected leads" disabled={bulkBusy || !agents.length} value="" onChange={(event) => event.target.value && bulk({ action: "assign", sales_assignment: { sales_agent_id: event.target.value } }, "assigned")}><option value="">{agents.length ? "Assign to…" : "No sales agents yet"}</option>{agents.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select>
+        <button type="button" className="ld-btn" onClick={askManager}>Ask the AI Manager</button>
+        <button type="button" className="ld-btn" disabled={bulkBusy} onClick={() => window.confirm(`Move ${picked.length} lead${picked.length === 1 ? "" : "s"} to Trash? You can restore them from the Trash filter.`) && bulk({ action: "archive" }, "moved to Trash")}>Move to Trash</button>
+        <button type="button" className="sm-link" onClick={() => setPicked([])}>Clear</button></section>}
       <section aria-label="Leads" className="ld-list"><div className="ld-scroll"><table>
-        <thead><tr><th scope="col">Lead</th><th scope="col">Stage</th><th scope="col">Last response</th><th scope="col">Next action</th><th scope="col"><span className="ld-hidden">Actions</span></th></tr></thead>
+        <thead><tr><th scope="col" className="ld-tick">{!filters.trashed && <input type="checkbox" aria-label="Select all leads on this page" checked={allPicked} onChange={() => setPicked(allPicked ? [] : leads.map((lead) => lead.id))} />}</th><th scope="col">Lead</th><th scope="col">Stage</th><th scope="col">Last response</th><th scope="col">Next action</th><th scope="col"><span className="ld-hidden">Actions</span></th></tr></thead>
         <tbody>
-          {leads.map((lead) => { const snapshot = snapshots[lead.id]; const next = snapshot?.next_action; const [line, tone] = leadStatusLine(lead, snapshot);
-            return <tr key={lead.id}>
+          {leads.map((lead) => { const snapshot = snapshots[lead.id]; const next = snapshot?.next_action; const action = aiActions[lead.id]; const [line, tone] = leadStatusLine(lead, snapshot); const [owner, ownerTone] = nextOwner(lead, snapshot, action);
+            const ownerText = owner && <span className="ld-owner" data-owner={ownerTone}> · {owner}</span>;
+            return <tr key={lead.id} data-picked={picked.includes(lead.id) || undefined}>
+              <td className="ld-tick">{!filters.trashed && <input type="checkbox" aria-label={`Select ${leadName(lead)}`} checked={picked.includes(lead.id)} onChange={() => toggle(lead.id)} />}</td>
               <td><button type="button" className="ld-name" onClick={() => patch({ lead: lead.id })}>{leadName(lead)}</button><div>{[company(lead), source(lead)].filter(Boolean).join(" · ")}</div></td>
               <td><StagePill stage={lead.status} states={states} /></td>
               <td className="ld-last">{snapshot?.last_response ? <><p>{snapshot.last_response}</p><p>{[snapshot.last_response_source, dayLabel(snapshot.last_response_at)].filter(Boolean).join(" · ")}</p></> : <p className="ld-muted">—</p>}</td>
-              <td>{next ? <><p><b>{next.title}</b></p><p><span data-tone={tone}>{dayLabel(next.due_at, true)}</span></p></> : line ? <p><span data-tone={tone}>{line}</span></p> : <p className="ld-muted">—</p>}</td>
+              <td>{next ? <><p><b>{next.title}</b></p><p><span data-tone={tone}>{dayLabel(next.due_at, true)}</span>{ownerText}</p></>
+                : action ? <><p><b>{action.purpose_label || action.reason || `AI ${action.kind}`}</b></p><p><span data-tone={action.status === "awaiting_approval" ? "warn" : "amber"}>{action.status === "awaiting_approval" ? "Waiting for your yes" : action.scheduled_for ? dayLabel(action.scheduled_for, true) : "Today"}</span>{ownerText}</p></>
+                : line ? <p><span data-tone={tone}>{line}</span>{ownerText}</p> : <p className="ld-muted">—</p>}</td>
               <td>{!filters.trashed && <button type="button" className="ld-mini" onClick={() => setDialog({ followUp: lead })}>Follow up</button>}</td>
             </tr>; })}
-          {data && leads.length === 0 && <tr><td colSpan={5} className="ld-none">{search || activeFilters || stage !== "all" ? "No leads match. Try another stage or clear the search." : "No leads yet. Add your first lead or connect a lead source in Settings."}</td></tr>}
-          {!data && !error && <tr><td colSpan={5} className="ld-none"><Loader2 size={16} className="sm-spin" /> Loading leads…</td></tr>}
+          {data && leads.length === 0 && <tr><td colSpan={6} className="ld-none">{search || activeFilters || stage !== "all" ? "No leads match. Try another stage or clear the search." : "No leads yet. Add your first lead or connect a lead source in Settings."}</td></tr>}
+          {!data && !error && <tr><td colSpan={6} className="ld-none"><Loader2 size={16} className="sm-spin" /> Loading leads…</td></tr>}
         </tbody></table></div></section>
       <div className="ld-cards">{stageTabs(true)}{searchBox("Search leads")}
         {leads.map((lead) => { const [line, tone] = leadStatusLine(lead, snapshots[lead.id]); return <button type="button" key={lead.id} className="ld-phone-card" onClick={() => patch({ lead: lead.id })}>
           <span><span>{leadName(lead)}</span><span>{company(lead) || source(lead)}</span>{line && <span data-tone={tone}>{line}</span>}</span><StagePill stage={lead.status} states={states} /></button>; })}</div>
       {pages > 1 && <nav className="ld-pager" aria-label="Pages"><button type="button" className="ld-mini" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><span>Page {page} of {pages}</span><button type="button" className="ld-mini" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button></nav>}
-      <p className="ld-foot">Filters include created date, lead source and Trash. Lost leads have their own tab. Open a lead to change its stage, plan a follow-up or see its full history.</p>
+      <p className="ld-foot">Filters include created date, lead source, acquisition channel, sales agent, channel partner, tags, Lost, Junk, test leads and Trash. Select several leads to change stage, assign or ask the AI Manager to act on them together.</p>
     </>}
 
     {dialog === "add" && <AddLead base={base} fields={settings.fields || []} onClose={() => setDialog(null)} onSaved={(lead) => { setDialog(null); refresh(); toast.success(`${leadName(lead.lead || lead)} added`); }} />}
     {dialog === "import" && <ImportCsv base={base} fields={settings.fields || []} onClose={() => setDialog(null)} onDone={refresh} />}
-    {dialog?.followUp && <FollowUp base={base} lead={dialog.followUp} snapshot={snapshots[dialog.followUp.id]} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); refresh(); }} />}
+    {dialog?.followUp && <FollowUp base={base} lead={dialog.followUp} snapshot={snapshots[dialog.followUp.id]} autoSuggest={dialog.autoSuggest} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); refresh(); }} />}
   </div>;
 }

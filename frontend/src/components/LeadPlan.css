@@ -1,0 +1,68 @@
+/* Lead plan card, owner-call setting and the public approval page. SalesMars tokens only. */
+.sm.ljp {
+  display: flex; flex-direction: column; gap: 14px; padding: 20px; border-radius: var(--sm-radius-panel);
+  background: var(--sm-surface); border: 1px solid var(--sm-border); font-size: 14px; line-height: 21px;
+}
+.ljp-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.ljp-head h3 { margin: 0; font-size: 16px; line-height: 22px; font-weight: 700; display: inline-flex; align-items: center; gap: 8px; }
+.ljp-tag {
+  display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: var(--sm-radius-pill);
+  font-size: 12px; font-weight: 600; background: var(--sm-surface-hover); color: var(--sm-text-secondary);
+}
+.ljp-tag[data-tone="wait"] { background: rgba(244, 180, 77, 0.15); color: var(--sm-warning); }
+.ljp-tag[data-tone="ok"] { background: rgba(71, 199, 138, 0.15); color: var(--sm-success); }
+.ljp-tag[data-tone="bad"] { background: rgba(255, 91, 82, 0.15); color: var(--sm-error); }
+.ljp-tag[data-tone="info"] { background: rgba(100, 169, 255, 0.15); color: var(--sm-info); }
+.ljp p { margin: 0; color: var(--sm-text-secondary); }
+.ljp p b, .ljp-strong { color: var(--sm-warm-ivory); font-weight: 600; }
+.ljp-insight { padding: 12px 14px; border-radius: var(--sm-radius-card); background: var(--sm-surface-elevated); border-left: 3px solid var(--sm-solar-amber); }
+.ljp-insight small, .ljp-label { display: block; margin-bottom: 4px; font-size: 11px; line-height: 16px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--sm-text-muted); }
+.ljp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ljp-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ljp-step { display: flex; gap: 12px; padding: 12px 14px; border-radius: var(--sm-radius-card); background: var(--sm-deep-space); border: 1px solid var(--sm-border); }
+.ljp-step[data-off] { opacity: 0.5; }
+.ljp-step input[type="checkbox"] { accent-color: var(--sm-mars-orange); width: 18px; height: 18px; margin: 2px 0 0; flex: none; }
+.ljp-step-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ljp-step-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--sm-text-secondary); }
+.ljp-step-top svg { color: var(--sm-solar-amber); }
+.ljp-step ul { margin: 2px 0 0; padding-left: 18px; color: var(--sm-text-secondary); font-size: 13px; }
+.ljp-result { font-size: 13px; color: var(--sm-text-muted); }
+.ljp-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.sm .ljp-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: var(--sm-radius-button);
+  border: 1px solid var(--sm-text-muted); background: var(--sm-surface); color: var(--sm-warm-ivory); font: 500 14px/18px var(--sm-font); cursor: pointer; text-decoration: none;
+}
+.sm .ljp-btn:hover:not(:disabled) { background: var(--sm-surface-hover); color: var(--sm-warm-ivory); }
+.sm .ljp-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.sm .ljp-btn[data-kind="primary"] { border: 0; background: var(--sm-mars-orange); color: var(--sm-on-primary); font-weight: 600; }
+.sm .ljp-btn[data-kind="primary"]:hover:not(:disabled) { background: var(--sm-mars-orange-hover); }
+.ljp-edit { display: flex; flex-direction: column; gap: 8px; }
+.ljp-edit textarea, .ljp-edit input, .ljp-row input, .ljp-row select {
+  width: 100%; padding: 9px 12px; border-radius: var(--sm-radius-control); border: 1px solid var(--sm-border);
+  background: var(--sm-deep-space); color: var(--sm-warm-ivory); font: 400 14px/20px var(--sm-font);
+}
+.ljp-edit textarea { min-height: 64px; resize: vertical; }
+.ljp-history { display: flex; flex-direction: column; gap: 8px; }
+.ljp-history li { list-style: none; }
+.ljp-history ul { margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ljp-brief { white-space: pre-wrap; padding: 12px 14px; border-radius: var(--sm-radius-card); background: var(--sm-deep-space); border: 1px solid var(--sm-border); font-size: 13px; color: var(--sm-text-secondary); }
+.ljp details summary { cursor: pointer; color: var(--sm-solar-amber); font-size: 13px; }
+.ljp-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.ljp-row > div { flex: 1; min-width: 220px; }
+.ljp-row input[type="tel"] { max-width: 240px; }
+.ljp-row select { width: auto; min-width: 220px; }
+.ljp-switch { position: relative; width: 44px; height: 24px; flex: none; border-radius: var(--sm-radius-pill); border: 0; background: var(--sm-border); cursor: pointer; }
+.ljp-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--sm-warm-ivory); transition: transform 0.15s; }
+.ljp-switch[aria-checked="true"] { background: var(--sm-mars-orange); }
+.ljp-switch[aria-checked="true"]::after { transform: translateX(20px); }
+.ljp-switch:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Public approval page (opened from the email, no sign-in) */
+.sm.ljp-page { min-height: 100vh; padding: 32px 16px 56px; }
+.ljp-page-inner { max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.ljp-page h1 { margin: 6px 0 0; font-size: 28px; line-height: 36px; font-weight: 700; }
+.ljp-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--sm-solar-amber); }
+.ljp-page .ljp-note { padding: 16px 18px; border-radius: var(--sm-radius-card); background: var(--sm-surface); border: 1px solid var(--sm-border); color: var(--sm-text-secondary); }
+.ljp-page .ljp-note[data-tone="ok"] { border-color: var(--sm-success); color: var(--sm-warm-ivory); }
+.ljp-page .ljp-note[data-tone="bad"] { border-color: var(--sm-error); }
+@media (max-width: 560px) { .sm.ljp { padding: 16px; } .ljp-page h1 { font-size: 24px; line-height: 31px; } }

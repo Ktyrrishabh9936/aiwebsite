@@ -12,3 +12,9 @@
 .rp-table th { padding: 8px 0; text-align: left; font-weight: 400; color: var(--sm-text-secondary); border-bottom: 1px solid var(--sm-surface-hover); }
 .rp-table td { padding: 8px 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; border-bottom: 1px solid var(--sm-surface-hover); }
 .rp-table tr:last-child :is(th, td) { border-bottom: 0; }
+.rp-sources thead th { font-size: 12px; font-weight: 500; }
+.rp-sources thead th:not(:first-child) { text-align: right; }
+.rp-sources td { width: 84px; }
+.rp-sources tbody th { color: var(--sm-warm-ivory); }
+.rp .rp-find { background: linear-gradient(135deg, #24120D, #1D1411); border-color: rgba(255, 90, 31, 0.4); }
+.rp .fu-bar { align-items: flex-start; }

@@ -6,7 +6,7 @@ import api, { formatError } from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
 import { useAiStatus, aiErrorMessage } from "../../components/AiStatus";
 import { ChatText } from "../../components/ChatText";
-import { conversationId, newManagerId } from "../../lib/managerAgent";
+import { conversationId, loadManagerConversation, newManagerId } from "../../lib/managerAgent";
 import { ProposalCard, SavedPills, withRunEvent } from "../../components/ManagerProposal";
 import "../../styles/salesmars.css";
 import "./Home.css";
@@ -15,6 +15,36 @@ const SUGGESTIONS = ["Plan my day", "Move cold leads to Lost", "How is this mont
 const spark = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FF9A30" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /></svg>;
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const dayKey = (value, zone) => new Date(value).toLocaleDateString("en-CA", { timeZone: zone });
+// The app adds "[Workspace section: …]" to messages sent from other pages; the chat shows only what was typed.
+const withoutContext = (text = "") => text.replace(/^(\[(Workspace section|Viewing lead id):[^\]]*\]\s*)+/, "");
+// The pipeline card shows the five design stages when the workspace has them, whatever else it added.
+const PIPELINE = [/^new$/i, /qualified/i, /meeting/i, /proposal/i, /^won$|customer/i];
+
+export function pipelineStages(states) {
+  const open = states.filter((state) => state.key !== "lost");
+  const found = PIPELINE.map((pattern) => open.find((state) => pattern.test(state.key))).filter(Boolean);
+  return found.length >= 3 ? [...new Set(found)] : open.slice(0, 5);
+}
+
+/** Phone: one compact card per email, and one card for all the calls that wait (HomePhone board). */
+function PhoneApprovals({ waiting, time, busy, to, onApprove, onSkip }) {
+  const emails = waiting.filter((item) => item.kind === "email").slice(0, 2);
+  const calls = waiting.filter((item) => item.kind === "call");
+  if (emails.length + calls.length === 0) return null;
+  const at = calls[0]?.scheduled_for ? ` AT ${time(calls[0].scheduled_for).toUpperCase()}` : "";
+  return <div className="hm-phone-approvals">
+    {emails.map((item) => <div key={item.id} className="hm-papproval">
+      <p>APPROVE · EMAIL TO {(item.lead_name || "LEAD").toUpperCase()}</p><p>{item.payload?.subject || "Email"}</p>
+      <div><button type="button" className="hm-btn" data-kind="primary" disabled={busy} onClick={() => onApprove([item])}>Approve</button><Link className="hm-btn" to={to}>Review</Link></div>
+    </div>)}
+    {calls.length > 0 && <div className="hm-papproval">
+      <p>APPROVE · CALL {calls.length === 1 ? (calls[0].lead_name || "LEAD").toUpperCase() : `${calls.length} LEADS`}{at}</p>
+      <p data-muted>{calls.length === 1 ? calls[0].reason || calls[0].purpose_label || "AI call" : `${calls.slice(0, 4).map((item) => item.lead_name).join(", ")}${calls.length > 4 ? ` and ${calls.length - 4} more` : ""}`}</p>
+      <div><button type="button" className="hm-btn" data-kind="primary" disabled={busy} onClick={() => onApprove(calls)}>{calls.length === 1 ? "Yes, schedule the call" : "Yes, call them"}</button>
+        <button type="button" className="hm-btn" disabled={busy} onClick={() => onSkip(calls)}>Not now</button></div>
+    </div>}
+  </div>;
+}
 
 function AiMessage({ label, children }) {
   return <div className="hm-ai"><span className="hm-ai-mark">{spark}</span><div className="hm-ai-body">{label && <p className="hm-ai-label">{label}</p>}{children}</div></div>;
@@ -55,6 +85,14 @@ export default function Home() {
   useEffect(() => { load(); const timer = setInterval(() => { if (!document.hidden) load(); }, 30000); return () => clearInterval(timer); }, [load]);
   useEffect(() => { api.get(`/workspaces/${ws.id}/crm/settings`).then(({ data }) => setStates(data.states || [])).catch(() => {}); }, [ws.id]);
   useEffect(() => { if (messages.length) feed.current?.scrollTo?.(0, feed.current.scrollHeight); }, [messages]);
+  // The same conversation continues from AI mode and the chat on other pages.
+  useEffect(() => {
+    let live = true;
+    Promise.resolve(loadManagerConversation(ws.id, conversation)).then((data) => {
+      if (live && data?.messages?.length) setMessages((current) => (current.length ? current : data.messages.slice(-20).map((message) => ({ role: message.role, content: withoutContext(message.content) }))));
+    }).catch(() => { /* A fresh conversation still works. */ });
+    return () => { live = false; };
+  }, [ws.id, conversation]);
 
   const time = useCallback((value) => (value ? new Date(value).toLocaleTimeString("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" }) : ""), [zone]);
   const view = useMemo(() => {
@@ -77,7 +115,7 @@ export default function Home() {
   const needs = view.waiting.length + view.requests.length;
 
   const counts = shell?.analytics?.status_counts || {};
-  const stages = (states.length ? states : [{ key: "new", label: "New" }]).filter((state) => state.key !== "lost").slice(0, 5).map((state) => ({ ...state, count: counts[state.key] || 0 }));
+  const stages = pipelineStages(states.length ? states : [{ key: "new", label: "New" }]).map((state) => ({ ...state, count: counts[state.key] || 0 }));
   const top = Math.max(1, ...stages.map((stage) => stage.count));
   const qualified = stages.filter((stage) => /qualified/i.test(stage.key)).reduce((sum, stage) => sum + stage.count, 0);
   const newToday = shell?.analytics?.today_totals?.leads || 0;
@@ -93,6 +131,8 @@ export default function Home() {
     catch (e) { toast.error(formatError(e.response?.data?.detail || e.message)); }
     finally { setBusy(""); }
   };
+
+  const actAll = (rows, verb, success) => act(`${verb}-all`, async () => { for (const row of rows) await api.post(`/workspaces/${ws.id}/ai-ops/actions/${row.id}/${verb}`); }, success);
 
   const send = async (text) => {
     const message = (text ?? input).trim();
@@ -117,7 +157,7 @@ export default function Home() {
             <li><p>NEW</p><p>{counts.new || 0}</p></li><li><p>QUALIFIED</p><p>{qualified}</p></li><li><p>MEETINGS</p><p>{view.meetings.length}</p></li>
           </ul>
           <p className="hm-stamp">Today, {time(runToday ? plan.run.created_at : new Date())}</p>
-          <AiMessage label={hour < 12 ? "AI MANAGER · MORNING BRIEF" : "AI MANAGER · TODAY’S BRIEF"}>
+          <AiMessage label={<>AI MANAGER<span className="hm-brief-kind"> · {hour < 12 ? "MORNING BRIEF" : "TODAY’S BRIEF"}</span></>}>
             {!plan ? <p className="hm-text"><Loader2 size={16} className="sm-spin" /> Reading today’s plan…</p> : <p className="hm-text">
               {greeting}{firstName ? `, ${firstName}` : ""}. {newToday > 0 ? `${plural(newToday, "new lead")} came in today.` : "No new leads have come in yet today."}{" "}
               <b>{qualified} {qualified === 1 ? "is" : "are"} qualified</b> in your pipeline and <b>{plural(view.meetings.length, "meeting")}</b> {view.meetings.length === 1 ? "is" : "are"} booked for today.{" "}
@@ -126,13 +166,16 @@ export default function Home() {
             {view.waiting.slice(0, 2).map((item) => <Approval key={item.id} item={item} time={time(item.scheduled_for)} busy={Boolean(busy)} editTo={`${base}/daily-plan`}
               onApprove={() => act(`approve-${item.id}`, () => api.post(`/workspaces/${ws.id}/ai-ops/actions/${item.id}/approve`), item.kind === "email" ? "Approved. The email goes out at its planned time." : "Approved. The call is scheduled.")}
               onSkip={() => act(`cancel-${item.id}`, () => api.post(`/workspaces/${ws.id}/ai-ops/actions/${item.id}/cancel`), "Skipped for today.")} />)}
+            <PhoneApprovals waiting={view.waiting} time={time} busy={Boolean(busy)} to={`${base}/daily-plan`}
+              onApprove={(rows) => actAll(rows, "approve", rows.length > 1 ? `Approved. ${plural(rows.length, "call")} scheduled.` : rows[0].kind === "email" ? "Approved. The email goes out at its planned time." : "Approved. The call is scheduled.")}
+              onSkip={(rows) => actAll(rows, "cancel", "Skipped for today.")} />
             {(view.waiting.length > 2 || view.requests.length > 0) && <p className="hm-text hm-more">
               {[view.waiting.length > 2 && `${plural(view.waiting.length - 2, "more approval")}`, view.requests.length > 0 && `${plural(view.requests.length, "lead request")} to answer`].filter(Boolean).join(" and ")} in <Link to={`${base}/daily-plan`}>today’s plan</Link>.</p>}
           </AiMessage>
           {messages.map((message, index) => message.role === "user"
             ? <div key={index} className="hm-user">{message.content}</div>
             : <AiMessage key={index}>{message.content ? <div className="hm-text hm-reply"><ChatText text={message.content} /></div> : <p className="hm-text"><Loader2 size={16} className="sm-spin" /> Working on it…</p>}
-              {message.proposal && message.content && <ProposalCard groups={message.proposal} busy={streaming} onReply={index === messages.length - 1 ? send : null} />}
+              {message.proposal && message.content && <ProposalCard chips groups={message.proposal} busy={streaming} onReply={index === messages.length - 1 ? send : null} />}
               {message.content && <SavedPills message={message} />}</AiMessage>)}
         </div>
         <form className="hm-composer" onSubmit={(event) => { event.preventDefault(); send(); }}>

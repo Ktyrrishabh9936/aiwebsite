@@ -25,7 +25,10 @@ async def member_context(request, db, ws_id):
     workspace = await db.workspaces.find_one({"_id": ObjectId(ws_id)})
     if not workspace:
         raise HTTPException(404, "Workspace not found")
-    return user, workspace, await resolve_access(db, user, workspace)
+    access = await resolve_access(db, user, workspace)
+    from activity_log import record as record_activity   # admin metrics: who used which workspace
+    await record_activity(db, ws_id, user["_id"], "active", request)
+    return user, workspace, access
 
 
 async def accessible_workspaces(db, user):
@@ -33,6 +36,7 @@ async def accessible_workspaces(db, user):
     rows = [{"id": str(doc["_id"]), "name": doc.get("name", "Workspace"), "access_role": "owner"} for doc in owned]
     memberships = await db.workspace_memberships.find({"user_id": str(user["_id"]), "active": True}).to_list(100)
     existing = {row["id"] for row in rows}
+    shared = {}
     for member in memberships:
         ws_id = member.get("workspace_id", "")
         if ws_id in existing or not ObjectId.is_valid(ws_id):
@@ -46,7 +50,39 @@ async def accessible_workspaces(db, user):
             continue
         rows.append({"id": ws_id, "name": workspace.get("name", "Workspace"), "access_role": access["role"]})
         existing.add(ws_id)
+        shared[ws_id] = str(workspace.get("user_id", ""))
+    try:
+        await describe_workspaces(db, rows, owned, shared)
+    except Exception:  # the card details are extra; the list itself must always load
+        pass
     return rows
+
+
+async def describe_workspaces(db, rows, owned, shared):
+    """Card details for the Workspaces screen: lead count and lead sources for the owner, who shared it for a member."""
+    by_id = {row["id"]: row for row in rows}
+    owned_ids = [str(doc["_id"]) for doc in owned]
+    for doc in owned:
+        by_id[str(doc["_id"])].update({"website_url": doc.get("website_url", ""), "lead_count": 0, "lead_sources": []})
+    if owned_ids:
+        async for group in db.crm_leads.aggregate([{"$match": {"workspace_id": {"$in": owned_ids}, "deleted_at": None}},
+                                                   {"$group": {"_id": "$workspace_id", "count": {"$sum": 1}}}]):
+            if group["_id"] in by_id:
+                by_id[group["_id"]]["lead_count"] = group["count"]
+        async for sheet in db.google_sheet_connections.find({"workspace_id": {"$in": owned_ids}}, {"workspace_id": 1, "spreadsheet_id": 1}):
+            if sheet.get("spreadsheet_id") and sheet.get("workspace_id") in by_id:
+                by_id[sheet["workspace_id"]]["lead_sources"].append("Meta")
+        async for form in db.lead_forms.find({"workspace_id": {"$in": owned_ids}, "status": "active"}, {"workspace_id": 1}):
+            sources = by_id.get(form.get("workspace_id"), {}).get("lead_sources")
+            if sources is not None and "website" not in sources:
+                sources.append("website")
+    owner_ids = [ObjectId(value) for value in set(shared.values()) if ObjectId.is_valid(value)]
+    names = {}
+    if owner_ids:
+        async for owner in db.users.find({"_id": {"$in": owner_ids}}, {"name": 1, "email": 1}):
+            names[str(owner["_id"])] = owner.get("name") or owner.get("email") or ""
+    for ws_id, owner_id in shared.items():
+        by_id[ws_id]["shared_by"] = names.get(owner_id) or "the workspace owner"
 
 
 async def workspace_shell(db, workspace, membership):

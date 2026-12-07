@@ -8,6 +8,7 @@ from push_notifications import dispatch_due
 from google_sheets import retry_sheet_statuses, sync_active_sheet_connections
 from sarvam_inbound import sweep as sarvam_inbound_sweep
 from ai_ops import tick as ai_ops_tick
+from automations import tick as automations_tick
 from server import app, db
 
 
@@ -53,7 +54,14 @@ def _run_scheduled_maintenance(context=None):
             daily = await ai_ops_tick(db, budget_seconds=max(0, remaining - 4)) if remaining > 12 else "skipped_no_time"
         except Exception as exc:  # never block the other maintenance work
             daily = type(exc).__name__
-        return {"push": push, "google_sheets": sheets, "sarvam_inbound": inbound, "ai_ops": daily}
+        try:  # automations: enrol matching leads and carry out the steps that are due
+            remaining = context.get_remaining_time_in_millis() / 1000 if context is not None else 15
+            automations = await automations_tick(db, budget_seconds=max(0, remaining - 3)) if remaining > 8 else "skipped_no_time"
+        except Exception as exc:  # never block the other maintenance work
+            automations = type(exc).__name__
+        from brain_learning import safe_tick as brain_learning_tick  # brain learning: only workspaces whose owner set a schedule
+        brain = await brain_learning_tick(db, context.get_remaining_time_in_millis() / 1000 - 3 if context is not None else 60)
+        return {"push": push, "google_sheets": sheets, "sarvam_inbound": inbound, "ai_ops": daily, "automations": automations, "brain_learning": brain}
 
     return loop.run_until_complete(run())
 

@@ -873,6 +873,156 @@ async def finish_connecting(ws_id: str, creation_key: str, request: Request, bod
     return await connect_created_agent(db, ws_id, record, key, body.revision)
 
 
+# --------------------------------------------------------------------------- Versions and re-publish
+
+
+OWNER_SECTION_TITLE = "## OWNER UPDATE (AREVEI)"
+
+
+class AgentUpdateRequest(BaseModel):
+    """What the owner may change on an agent that already exists; anything left out stays as it is."""
+    model_config = ConfigDict(extra="forbid")
+    offer: str = Field(default="", max_length=8000)
+    objective: str = Field(default="", max_length=4000)
+    instructions: str = Field(default="", max_length=16000)
+    initial_language: Language | None = None
+    supported_languages: list[Language] | None = Field(default=None, max_length=13)
+    voice_id: str | None = Field(default=None, pattern=r"^[0-9a-fA-F-]{36}$")
+    intro_message: str | None = Field(default=None, min_length=1, max_length=300)
+
+
+def owner_section(body: AgentUpdateRequest):
+    """The block of owner instructions written into the agent's prompt. Empty when there is nothing to write."""
+    parts = [("What we offer", body.offer), ("Call objective", body.objective), ("Instructions", body.instructions)]
+    lines = [f"{label}: {' '.join(text.split())}" for label, text in parts if text.strip()]
+    if not lines:
+        return ""
+    return "\n".join([OWNER_SECTION_TITLE, "Follow these on top of everything above. Where they differ from earlier instructions, these win.", *lines])
+
+
+def committed_versions(listing):
+    """Committed versions as Sarvam reports them, newest first."""
+    rows = []
+    for item in listing.get("versions") or []:
+        if item.get("status") != "committed" or not isinstance(item.get("app_version"), int):
+            continue
+        rows.append({"app_version": int(item["app_version"]),
+                     "description": str(item.get("app_version_description") or item.get("description") or "")[:200],
+                     "created_at": item.get("created_at") or item.get("committed_at") or item.get("updated_at")})
+    return sorted(rows, key=lambda row: row["app_version"], reverse=True)
+
+
+async def dedicated_config(db, ws_id):
+    """The workspace's own Sarvam agent as saved for calling; 409 when there is none."""
+    doc = await db.workspace_voice_provider_configs.find_one({"workspace_id": ws_id, "provider": "sarvam"})
+    config = (doc or {}).get("config") or {}
+    if not config.get("app_id"):
+        raise SarvamBuilderError(409, "no_agent", "This workspace has no Sarvam agent of its own yet")
+    return doc, config
+
+
+async def list_versions(db, ws_id):
+    """Versions of the workspace's own agent. Without a Sarvam sign-in only the version in use is known."""
+    doc, config = await dedicated_config(db, ws_id)
+    current = int(config.get("app_version") or 0) or None
+    account = await db.sarvam_account_connections.find_one({"workspace_id": ws_id})
+    if not account or account.get("status") != "connected":
+        rows = [{"app_version": current, "description": "", "created_at": None}] if current else []
+        return {"current": current, "versions": rows, "needs_sign_in": True}
+    async with SarvamMcpClient(db, ws_id, account) as mcp:
+        listing = await mcp.tool("agents", {"operation": "get", "id": config["app_id"], "params": {"include": ["versions"]}})
+    return {"current": current, "versions": committed_versions(listing), "needs_sign_in": False}
+
+
+async def set_calling_version(db, ws_id, version):
+    """Point calls at another committed version of the same agent."""
+    await db.workspace_voice_provider_configs.update_one(
+        {"workspace_id": ws_id, "provider": "sarvam"},
+        {"$set": {"config.app_version": int(version), "updated_at": now_iso()}, "$inc": {"revision": 1}})
+    from sarvam_inbound import sync_after_agent_change
+    await sync_after_agent_change(db, ws_id)  # inbound calls follow the version; never raises
+
+
+async def use_version(db, ws_id, version):
+    _, config = await dedicated_config(db, ws_id)
+    async with SarvamMcpClient(db, ws_id, await sarvam_connection(db, ws_id)) as mcp:
+        listing = await mcp.tool("agents", {"operation": "get", "id": config["app_id"], "params": {"include": ["versions"]}})
+    if version not in {row["app_version"] for row in committed_versions(listing)}:
+        raise SarvamBuilderError(404, "version_not_found", "Sarvam has no published version with that number")
+    await set_calling_version(db, ws_id, version)
+    logger.info(json.dumps({"event": "sarvam_agent_version_selected", "workspace_id": ws_id, "app_id": config["app_id"], "app_version": version}))
+    return {"current": version, "versions": committed_versions(listing), "needs_sign_in": False}
+
+
+async def republish_agent(db, ws_id, body: AgentUpdateRequest):
+    """Write the owner's changes into the existing agent's draft, publish a new version and call with it.
+
+    Sarvam merges changes into the draft; owner instructions live in one marked block that is replaced on
+    each publish, so they do not pile up. Calls keep using the old version until the new one is committed.
+    """
+    doc, config = await dedicated_config(db, ws_id)
+    app_id = config["app_id"]
+    patch = {}
+    if body.initial_language or body.supported_languages is not None:
+        first = body.initial_language or (body.supported_languages or ["English"])[0]
+        patch["language_config"] = {"initial_language_name": first, "supported_languages": list(dict.fromkeys([first, *(body.supported_languages or [])]))}
+    # Inbound setup makes the opening a per-call value; a fixed line here would break recognising callers.
+    intro_skipped = bool(body.intro_message and config.get("opening_line_ready"))
+    if body.intro_message and not intro_skipped:
+        patch["intro_message_config"] = {"audio": body.intro_message}
+    if body.voice_id:
+        patch["text_to_speech_config"] = {"config_version": "2.0", "internal_id": body.voice_id.lower()}
+    section = owner_section(body)
+    previous = doc.get("owner_section") or ""
+    if not patch and (not section or section == previous):
+        raise SarvamBuilderError(422, "nothing_to_publish", "Nothing has changed since the last published version")
+    async with SarvamMcpClient(db, ws_id, await sarvam_connection(db, ws_id)) as mcp:
+        if patch:
+            await mcp.tool("configure_agent", {"agent_id": app_id, "config": patch})
+        if section and section != previous:
+            written = False
+            if previous:
+                try:
+                    await mcp.tool("configure_agent", {"agent_id": app_id, "prompt_edits": [{"old_text": previous, "new_text": section}], "prompt_scope": "state"})
+                    written = True
+                except SarvamBuilderError as exc:
+                    if exc.status_code != 422:  # only "the old text is not there any more" falls back to adding
+                        raise
+            if not written:
+                await mcp.tool("configure_agent", {"agent_id": app_id, "prompt_append": section, "prompt_scope": "state"})
+        if config.get("payload_mode") == "lead_context_v1":
+            verify_agent(await mcp.tool("agents", {"operation": "get", "id": app_id, "params": {"include": ["variables", "prompt_text"]}}))
+        await mcp.tool("agents", {"operation": "commit", "id": app_id, "params": {"app_version_description": "Published from SalesMars"}})
+        listing = await mcp.tool("agents", {"operation": "get", "id": app_id, "params": {"include": ["versions"]}})
+    versions = committed_versions(listing)
+    if not versions:
+        raise SarvamBuilderError(502, "provider_unavailable", "Sarvam did not report a published version")
+    version = versions[0]["app_version"]
+    if section:
+        await db.workspace_voice_provider_configs.update_one({"workspace_id": ws_id, "provider": "sarvam"}, {"$set": {"owner_section": section}})
+    await set_calling_version(db, ws_id, version)
+    logger.info(json.dumps({"event": "sarvam_agent_republished", "workspace_id": ws_id, "app_id": app_id, "app_version": version}))
+    return {"current": version, "versions": versions, "needs_sign_in": False, "intro_skipped": intro_skipped}
+
+
+@router.get("/workspaces/{ws_id}/voice-providers/sarvam/versions")
+async def agent_versions(ws_id: str, request: Request):
+    await require_workspace_access(request, ws_id)
+    return await list_versions(db_from(request), ws_id)
+
+
+@router.post("/workspaces/{ws_id}/voice-providers/sarvam/versions/{version}/use")
+async def use_agent_version(ws_id: str, version: int, request: Request):
+    await require_workspace_access(request, ws_id)
+    return await use_version(db_from(request), ws_id, version)
+
+
+@router.post("/workspaces/{ws_id}/voice-providers/sarvam/republish")
+async def republish_route(ws_id: str, request: Request, body: AgentUpdateRequest):
+    await require_workspace_access(request, ws_id)
+    return await republish_agent(db_from(request), ws_id, body)
+
+
 async def ensure_indexes(db):
     await db.sarvam_account_connections.create_index("workspace_id", unique=True)
     await db.sarvam_agent_creations.create_index([("workspace_id", 1), ("creation_key", 1)], unique=True)

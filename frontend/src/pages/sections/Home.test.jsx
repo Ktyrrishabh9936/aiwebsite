@@ -9,7 +9,7 @@ jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: { id: "w1"
 jest.mock("../../context/AuthContext", () => ({ useAuth: () => ({ user: { name: "Sarah Mitchell" } }) }));
 jest.mock("../../components/AiStatus", () => ({ useAiStatus: () => ({ state: "untested", run: mockRun }), aiErrorMessage: (error) => error.message }));
 jest.mock("../../components/ChatText", () => ({ ChatText: ({ text }) => <span>{text}</span> }));
-jest.mock("../../lib/managerAgent", () => ({ conversationId: () => "conversation", newManagerId: () => "request" }));
+jest.mock("../../lib/managerAgent", () => ({ conversationId: () => "conversation", newManagerId: () => "request", loadManagerConversation: jest.fn(async () => ({ messages: [] })) }));
 jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), post: jest.fn() } }));
 jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
 

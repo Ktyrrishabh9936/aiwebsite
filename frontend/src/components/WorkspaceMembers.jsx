@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import api, { formatError } from "../lib/api";
 import { useSalesPeople } from "./SalesTeam";
 
-export default function WorkspaceMembers({ wsId }) {
+export default function WorkspaceMembers({ wsId, invite: showInvite = true }) {
   const people = useSalesPeople(wsId);
   const [data, setData] = useState({ items: [], invitations: [] });
   const [personId, setPersonId] = useState("");
@@ -21,11 +21,19 @@ export default function WorkspaceMembers({ wsId }) {
   };
   const toggle = async (member) => { setBusy(true); try { await api.patch(`/workspaces/${wsId}/members/${encodeURIComponent(member.id)}`, { active: !member.active }); await load(); toast.success(member.active ? "Workspace access revoked" : "Workspace access restored"); } catch (err) { toast.error(formatError(err.response?.data?.detail)); } finally { setBusy(false); } };
   const revoke = async (invitation) => { setBusy(true); try { await api.delete(`/workspaces/${wsId}/members/invitations/${encodeURIComponent(invitation.id)}`); setLink(""); await load(); } catch (err) { toast.error(formatError(err.response?.data?.detail)); } finally { setBusy(false); } };
-  return <section className="rounded-xl border bg-card p-5 space-y-4">
-    <h3 className="font-semibold">Workspace login & access</h3><p className="text-sm text-muted-foreground">Invite an existing sales agent or channel partner. Their login grants access only to their permitted leads and personal performance. Invitations expire in seven days.</p>
-    <form onSubmit={invite} className="flex flex-wrap gap-3"><select aria-label="Person to invite" value={personId} required onChange={(event) => { setPersonId(event.target.value); setEmail(people.find((person) => person.id === event.target.value)?.email || ""); }} className="min-w-0 flex-1 h-10 rounded-lg border bg-background px-2 text-sm"><option value="">Choose active sales person</option>{people.filter((person) => person.active).map((person) => <option key={person.id} value={person.id} label={`${person.name} (${person.role === "sales_agent" ? "Sales agent" : "Channel partner"})`} />)}</select><input aria-label="Invitation email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Their login email" className="h-10 flex-1 min-w-0 rounded-lg border bg-background px-3 text-sm" /><button disabled={busy || !personId} className="h-10 rounded-lg bg-primary text-primary-foreground px-4 text-sm font-semibold disabled:opacity-50">Create invitation</button></form>
-    {link && <label className="block text-sm">Invitation link<input readOnly value={link} onFocus={(event) => event.target.select()} className="mt-1 h-10 w-full rounded-lg border bg-background px-3 text-sm" /><button type="button" onClick={async () => { try { await navigator.clipboard.writeText(link); toast.success("Invitation copied"); } catch { toast.error("Select and copy the invitation link"); } }} className="mt-2 rounded-lg border px-3 py-2 text-sm">Copy invitation</button></label>}
-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    <div className="space-y-2">{data.items.map((member) => <div key={member.id} className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm"><div><strong>{member.name}</strong><p className="text-xs text-muted-foreground">{member.email} · {member.role.replaceAll("_", " ")} · {member.active ? "Access active" : "Access revoked"}</p></div><button type="button" disabled={busy} onClick={() => toggle(member)} className="rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50">{member.active ? "Revoke access" : "Restore access"}</button></div>)}{data.invitations.map((invitation) => <div key={invitation.id} className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm"><span>{invitation.email} <span className="text-muted-foreground">· Invitation pending</span></span><button disabled={busy} type="button" onClick={() => revoke(invitation)} className="text-xs underline">Revoke invitation</button></div>)}</div>
+  const copy = async () => { try { await navigator.clipboard.writeText(link); toast.success("Invitation copied"); } catch { toast.error("Select and copy the invitation link"); } };
+  if (!showInvite && !error && !data.items.length && !data.invitations.length) return null;
+  return <section className="st-card">
+    <div className="st-head"><h2>Workspace login & access</h2></div>
+    <p className="st-muted">A login lets a sales agent or channel partner see only the leads they are allowed to see, and their own results. Invitations expire in seven days.</p>
+    {showInvite && <form onSubmit={invite} className="st-add">
+      <select className="sm-input" aria-label="Person to invite" value={personId} required onChange={(event) => { setPersonId(event.target.value); setEmail(people.find((person) => person.id === event.target.value)?.email || ""); }}><option value="">Choose active sales person</option>{people.filter((person) => person.active).map((person) => <option key={person.id} value={person.id} label={`${person.name} (${person.role === "sales_agent" ? "Sales agent" : "Channel partner"})`} />)}</select>
+      <input className="sm-input" aria-label="Invitation email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Their login email" />
+      <button className="st-btn" data-kind="primary" disabled={busy || !personId}>Create invitation</button></form>}
+    {showInvite && link && <div className="st-inline st-link"><input className="sm-input" aria-label="Invitation link" readOnly value={link} onFocus={(event) => event.target.select()} /><button type="button" className="st-btn" onClick={copy}>Copy invitation</button></div>}
+    {error && <p role="alert" className="sm-alert" data-tone="error">{error}</p>}
+    {(data.items.length > 0 || data.invitations.length > 0) && <ul className="st-list st-access">
+      {data.items.map((member) => <li key={member.id}><span><b>{member.name}</b><span>{member.email} · {member.role.replaceAll("_", " ")} · {member.active ? "Access active" : "Access revoked"}</span></span><button type="button" className="st-btn" disabled={busy} onClick={() => toggle(member)}>{member.active ? "Revoke access" : "Restore access"}</button></li>)}
+      {data.invitations.map((invitation) => <li key={invitation.id}><span><b>{invitation.email}</b><span>Invitation pending</span></span><button type="button" className="st-btn" disabled={busy} onClick={() => revoke(invitation)}>Revoke invitation</button></li>)}</ul>}
   </section>;
 }

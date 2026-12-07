@@ -7,10 +7,10 @@ import SettingsNav, { canManage } from "../../components/SettingsNav";
 import VoiceAgentSetup, { useVoiceAgent } from "../../components/VoiceAgentSetup";
 import ConnectorsSettings from "../../components/ConnectorsSettings";
 import TwilioSmsSettings from "../../components/TwilioSmsSettings";
-import DailyAiSettings from "../../components/DailyAiSettings";
+import VoiceProviders from "../../components/VoiceProviders";
 import { ModelPicker } from "../../components/ModelPicker";
 
-const HASH_PANEL = { voice: "voice", connectors: "channels", sms: "channels", "daily-ai": "daily" };
+const HASH_PANEL = { voice: "voice", connectors: "channels", sms: "channels" };
 
 /** What the "Active voice agent" card says for the workspace's current agent. */
 function activeAgent(state, ws) {
@@ -34,6 +34,7 @@ export default function SettingsVoice() {
   const [channels, setChannels] = useState(null);
   const [sms, setSms] = useState(null);
   const [panel, setPanel] = useState(() => HASH_PANEL[window.location.hash.slice(1)] || "");
+  const [preset, setPreset] = useState(""); // which path the voice setup opens on
   const [line, setLine] = useState({ connected: false, caller_phone: "", service_enabled: false });
   const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
@@ -46,7 +47,8 @@ export default function SettingsVoice() {
   }, [ws.id]);
   useEffect(() => { if (panel) panelBox.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }); }, [panel]);
 
-  const open = (name) => setPanel(panel === name ? "" : name);
+  const open = (name) => { setPreset(""); setPanel(panel === name ? "" : name); };
+  const openVoice = (choice) => { setPreset(choice); setPanel("voice"); };
   const saveLine = async (request, message) => {
     setBusy(true);
     try { const { data } = await request(); setLine(data); setPhone(data.caller_phone || ""); toast.success(message); }
@@ -65,7 +67,7 @@ export default function SettingsVoice() {
     ["Calendar", channels.calendar?.google ? `Google Calendar${channels.google?.account_email ? ` · ${channels.google.account_email}` : ""}` : "Google Calendar", channels.calendar?.google ? ["Connected", "ok"] : ["Not set", ""]],
     ["Calendly", channels.calendly?.url || "Your booking link", channels.calendly?.connected ? ["Connected", "ok"] : ["Not set", ""]],
     ["SMS", sms?.from_number ? `Twilio · ${sms.from_number}` : "Twilio", sms?.enabled ? ["Connected", "ok"] : ["Not set", ""]],
-    ["WhatsApp", "Business number", ["Coming soon", ""]],
+    ["WhatsApp", "Opens WhatsApp with the message ready: you send it", ["No setup needed", "ok"]],
   ];
 
   return <div className="sm st">
@@ -81,14 +83,12 @@ export default function SettingsVoice() {
         <section className="st-card"><h2>Connect your own voice agent</h2>
           <p className="st-muted">Needed on Growth and Growth Pro. Calls then run on your own account and are billed by your provider.</p>
           <div className="st-choice">
-            <div><p>Sarvam <span className="st-pill" data-tone="amber">Recommended</span></p><p>We build your agent in your Sarvam account for you. About 5 minutes.</p><button type="button" className="st-btn" data-kind="primary" onClick={() => setPanel("voice")}>Connect Sarvam</button></div>
-            <div><p>Plivo</p><p>Use your Plivo AI Studio agent flow. For advanced setups.</p><button type="button" className="st-btn" onClick={() => setPanel("voice")}>Connect Plivo</button></div>
+            <div><p>Sarvam <span className="st-pill" data-tone="amber">Recommended</span></p><p>We build your agent in your Sarvam account for you. About 5 minutes.</p><button type="button" className="st-btn" data-kind="primary" onClick={() => openVoice("dedicated")}>Connect Sarvam</button></div>
+            <div><p>Plivo</p><p>Use your Plivo AI Studio agent flow. For advanced setups.</p><button type="button" className="st-btn" aria-expanded={panel === "plivo"} onClick={() => open("plivo")}>Connect Plivo</button></div>
           </div></section>
-        <section className="st-card"><h2>Inbound calls</h2><p className="st-muted">Let leads call your AI agent back on a number you choose.</p>
-          <button type="button" className="st-btn" onClick={() => setPanel("voice")}>Set up inbound calls</button></section>
-        {owner && <section className="st-card"><h2>Daily AI run</h2>
-          <p className="st-muted">Every day your AI reads the CRM, writes the plan, emails it to you and works through it. <Link to={`/app/w/${ws.id}/daily-plan`}>Open today’s plan</Link> · <Link to={`/app/w/${ws.id}/qualification`}>Qualification questions</Link></p>
-          <button type="button" className="st-btn" aria-expanded={panel === "daily"} onClick={() => open("daily")}>{panel === "daily" ? "Close" : "Change time and rules"}</button></section>}
+        <section className="st-card"><h2>Inbound calls</h2><p className="st-muted">{agent.active_type === "dedicated" ? "Let leads call your AI agent back on its own number. It answers 24/7." : "Let leads call your AI agent back. This needs your own Sarvam agent: connect it first, then turn inbound calls on."}</p>
+          <button type="button" className="st-btn" onClick={() => openVoice("dedicated")}>Set up inbound calls</button></section>
+        {owner && <p className="st-muted">The daily AI run, approvals and limits are under <Link to={`/app/w/${ws.id}/agents/autonomy`}>AI crew › Autonomy</Link>.</p>}
       </div>
       <div className="st-col">
         <section className="st-card"><div className="st-head"><h2>Messaging and meetings</h2>{owner && <button type="button" className="sm-link" aria-expanded={panel === "channels"} onClick={() => open("channels")}>{panel === "channels" ? "Close" : "Manage"}</button>}</div>
@@ -107,13 +107,13 @@ export default function SettingsVoice() {
           <ModelPicker value={ws.model_id} onChange={changeModel} /></section>
       </div>
     </div>
-    <div ref={panelBox} className="st-legacy">
-      {panel === "voice" && <div id="voice"><VoiceAgentSetup workspaceId={ws.id} onSaved={reloadAgent} /></div>}
-      {panel === "channels" && owner && <><section id="connectors" className="border border-border rounded-md bg-card p-6 space-y-5">
+    <div ref={panelBox} className="st-col">
+      {panel === "voice" && <div id="voice"><VoiceAgentSetup key={preset} workspaceId={ws.id} onSaved={reloadAgent} initialChoice={preset} /></div>}
+      {panel === "plivo" && owner && <div id="plivo"><VoiceProviders workspaceId={ws.id} initialProvider="plivo" /></div>}
+      {panel === "channels" && owner && <div className="st-legacy"><section id="connectors" className="border border-border rounded-md bg-card p-6 space-y-5">
         <div><h2 className="font-display text-xl font-bold">Connectors</h2><p className="text-sm text-muted-foreground mt-1">Email already works. Connect your own email, a calendar or Calendly if you want to use your accounts.</p></div>
-        <ConnectorsSettings wsId={ws.id} onOpenVoice={() => setPanel("voice")} /></section>
-        <div id="sms"><TwilioSmsSettings wsId={ws.id} /></div></>}
-      {panel === "daily" && owner && <section id="daily-ai" className="border border-border rounded-md bg-card p-6 space-y-5"><h2 className="font-display text-xl font-bold">Daily AI run</h2><DailyAiSettings wsId={ws.id} /></section>}
+        <ConnectorsSettings wsId={ws.id} onOpenVoice={() => openVoice("")} /></section>
+        <div id="sms"><TwilioSmsSettings wsId={ws.id} /></div></div>}
     </div>
   </div>;
 }

@@ -182,14 +182,20 @@ def world(monkeypatch):
     """A workspace with one lead in every stage, and recorders for email, calls and the model."""
     db = FakeDb()
     ws_id, user_id = ObjectId(), ObjectId()
-    sent, calls = [], []
+    sent, calls, briefs = [], [], []
 
     async def fake_email(db_, ws, to, subject, html, reply_to=""):
         sent.append({"to": to, "subject": subject, "html": html})
         return {"sent": True, "via": "platform", "error": ""}
 
-    async def fake_call(db_, ws_id_, lead_id, request, auto=False, raise_on_error=True, agent_config_id=None):
+    import lead_plans
+    monkeypatch.setattr(lead_plans, "send_workspace_email", fake_email)
+    monkeypatch.setattr(lead_plans, "utcnow", lambda: NOW)
+    monkeypatch.setattr(ai_ops, "PLAN_LINK_HOURS", 24 * 3650)  # the tests run on a fixed date; the emailed link must outlive it
+
+    async def fake_call(db_, ws_id_, lead_id, request, auto=False, raise_on_error=True, agent_config_id=None, call_brief=None):
         calls.append({"lead_id": lead_id, "request": request, "auto": auto, "raise_on_error": raise_on_error})
+        briefs.append(call_brief)
         return {"status": "started", "session_id": "session-1"}
 
     import llm_service
@@ -213,7 +219,7 @@ def world(monkeypatch):
     async def setup():
         await db.users.insert_one({"_id": user_id, "email": "owner@example.com", "name": "Owner"})
         await db.workspaces.insert_one({"_id": ws_id, "user_id": str(user_id), "name": "Studio", "model_id": "test",
-                                        "ai_ops": {**settings(run_time="10:30"), "next_run_at": iso(minutes=1)}})
+                                        "ai_ops": {**settings(run_time="10:30"), "next_run_at": iso(minutes=1), "lead_plans": "off"}})
         await db.crm_settings.insert_one({"workspace_id": str(ws_id), "fields": [], "states": STATES})
         await db.workspace_voice_provider_configs.insert_one({"workspace_id": str(ws_id), "provider": "plivo", "enabled": True, "status": "connected"})
         docs = {"new": lead("new"), "contacted": lead("contacted", last_call_at=iso(days=3), last_call_outcome="CONNECTED"),
@@ -225,7 +231,8 @@ def world(monkeypatch):
         return docs
 
     leads = asyncio.run(setup())
-    return type("World", (), {"db": db, "ws_id": str(ws_id), "leads": leads, "sent": sent, "calls": calls, "model": model})
+    return type("World", (), {"db": db, "ws_id": str(ws_id), "user_id": str(user_id), "leads": leads, "sent": sent, "calls": calls, "briefs": briefs,
+                              "model": model, "email": fake_email})
 
 
 def test_daily_run_plans_then_executes_and_reports(world):
@@ -517,9 +524,8 @@ def test_owner_changes_the_time_the_lead_is_called_and_their_answer_comes_back(w
                                 "meeting_topic": "Product demo", "requests_for_admin": []}
     briefs = []
 
-    async def spy_call(db_, ws_id_, lead_id, request, auto=False, raise_on_error=True, agent_config_id=None):
-        doc = await db_.crm_leads.find_one({"_id": ObjectId(lead_id)})
-        briefs.append(list((doc.get("communication_summary") or {}).get("pending_discussion") or []))
+    async def spy_call(db_, ws_id_, lead_id, request, auto=False, raise_on_error=True, agent_config_id=None, call_brief=None):
+        briefs.append(call_brief)  # the reason for the call travels with the call request
         return {"status": "started", "session_id": "s"}
 
     monkeypatch.setattr(plivo_calls, "start_qualification_call", spy_call)
@@ -555,7 +561,8 @@ def test_owner_changes_the_time_the_lead_is_called_and_their_answer_comes_back(w
     assert queued["status"] == "scheduled" and queued["agent_role"] == "follow_up" and queued["payload"]["meeting_id"] == str(proposed["_id"])
     # 3. The call is placed with the reason, and the lead record is left clean.
     assert placed["status"] == "in_progress" and len(briefs) == 1
-    assert "Meeting time change" in briefs[0][-1] and "Fri 20 Nov, 11:30 AM" in briefs[0][-1] and "Thu 19 Nov, 3:00 PM" in briefs[0][-1]
+    assert "Meeting time change" in briefs[0]["text"] and "Fri 20 Nov, 11:30 AM" in briefs[0]["text"] and "Thu 19 Nov, 3:00 PM" in briefs[0]["text"]
+    assert briefs[0]["purpose"] == "meeting_call" and briefs[0]["first_call"] is False
 
     # 4. On that call the lead asks for Saturday 4 pm instead: the owner is told and decides.
     answer(world, target, "Cannot do Friday. Asked to meet on Saturday at 4 pm instead.", meeting_response="other_time",

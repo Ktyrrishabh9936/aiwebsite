@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import api, { formatError } from "../lib/api";
+import "../styles/salesmars.css";
+import "./VoiceAgent.css";
 
 const detail = (error) => { const d = error?.response?.data?.detail; return d && typeof d === "object" && !Array.isArray(d) ? d : null; };
 const errorMessage = (error, fallback) => detail(error)?.message || (error?.response?.data?.detail != null ? formatError(error.response.data.detail) : fallback);
@@ -45,27 +47,27 @@ export default function InboundCallsSetup({ workspaceId }) {
     } finally { setBusy(false); }
   };
 
-  if (!route) return <p className="text-sm text-muted-foreground">Loading inbound calls…</p>;
+  if (!route) return <p className="sm va va-muted">Loading inbound calls…</p>;
   const on = route.enabled && route.status === "active";
   return (
-    <section className="rounded-lg border p-3 space-y-2" aria-label="Inbound calls">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-semibold">Inbound calls{on ? ` · on${route.agent_phone_number ? ` (${route.agent_phone_number})` : ""}` : route.enabled ? "" : " · off"}</p>
+    <section className="sm va" aria-label="Inbound calls"><div className="va-box">
+      <div className="va-head">
+        <p className="va-title">Inbound calls{on ? ` · on${route.agent_phone_number ? ` (${route.agent_phone_number})` : ""}` : route.enabled ? "" : " · off"}</p>
         {route.enabled
-          ? <button type="button" disabled={busy} onClick={() => toggle(false)} className="rounded-lg border px-3 py-1.5 text-sm disabled:opacity-50">{busy ? "Working…" : "Turn off"}</button>
-          : <button type="button" disabled={busy} onClick={() => toggle(true)} className="rounded-lg bg-primary text-primary-foreground px-3 py-1.5 text-sm font-semibold disabled:opacity-50">{busy ? "Working…" : "Turn on inbound calls"}</button>}
+          ? <button type="button" disabled={busy} onClick={() => toggle(false)} className="va-btn">{busy ? "Working…" : "Turn off"}</button>
+          : <button type="button" disabled={busy} onClick={() => toggle(true)} className="va-btn" data-kind="primary">{busy ? "Working…" : "Turn on inbound calls"}</button>}
       </div>
-      {!route.enabled && <p className="text-xs text-muted-foreground">Your agent answers calls to its number 24/7. Known leads are recognised by their number, new callers become leads, and every answered call is qualified like an outbound call.</p>}
-      {route.status === "needs_attention" && <div role="alert" className="rounded border border-destructive/30 bg-destructive/5 p-2 text-sm">
-        Inbound calls need attention: {route.error || "the Sarvam setup is out of date."}
-        <button type="button" disabled={busy} onClick={() => toggle(true)} className="ml-2 underline disabled:opacity-50">Fix now</button>
+      {!route.enabled && <p className="va-small">Your agent answers calls to its number 24/7. Known leads are recognised by their number, new callers become leads, and every answered call is qualified like an outbound call.</p>}
+      {route.status === "needs_attention" && <div role="alert" className="va-note" data-tone="bad">
+        Inbound calls need attention: {route.error || "the Sarvam setup is out of date."}{" "}
+        <button type="button" disabled={busy} onClick={() => toggle(true)} className="va-text">Fix now</button>
       </div>}
       {on && <>
-        <p className="text-xs text-muted-foreground">{lookupText(route)}{lookupMissed(route)
-          && <button type="button" disabled={busy} onClick={() => toggle(true)} className="ml-2 underline disabled:opacity-50">Fix now</button>}</p>
-        <p className="text-xs text-muted-foreground">{route.last_call_at ? `Last inbound call: ${when(route.last_call_at)}` : "No inbound calls yet."}</p>
+        <p className="va-small">{lookupText(route)}{lookupMissed(route)
+          && <> <button type="button" disabled={busy} onClick={() => toggle(true)} className="va-text">Fix now</button></>}</p>
+        <p className="va-small">{route.last_call_at ? `Last inbound call: ${when(route.last_call_at)}` : "No inbound calls yet."}</p>
       </>}
-      {message && <p role="status" className="text-sm">{message}</p>}
-    </section>
+      {message && <p role="status" className="va-status">{message}</p>}
+    </div></section>
   );
 }

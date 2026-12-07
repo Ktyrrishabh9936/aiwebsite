@@ -2277,12 +2277,14 @@ async def save_qualification_result(db, ws_id, lead_id, payload):
     return result
 
 
-async def start_qualification_call(db, ws_id, lead_id, request: Request, auto=False, raise_on_error=True, agent_config_id=None):
+async def start_qualification_call(db, ws_id, lead_id, request: Request, auto=False, raise_on_error=True, agent_config_id=None, call_brief=None):
+    """``call_brief`` ({"text", "purpose", "agent_name", "first_call"}) says why this call is made; the voice agent is told it for this call only."""
     from qualification_service import PlivoCallTriggerService
-    return await PlivoCallTriggerService.trigger(db, ws_id, lead_id, request, auto=auto, raise_on_error=raise_on_error, agent_config_id=agent_config_id)
+    options = {"call_brief": call_brief} if call_brief else {}
+    return await PlivoCallTriggerService.trigger(db, ws_id, lead_id, request, auto=auto, raise_on_error=raise_on_error, agent_config_id=agent_config_id, **options)
 
 
-async def _start_qualification_call(db, ws_id, lead_id, request: Request, auto=False, raise_on_error=True, agent_config_id=None):
+async def _start_qualification_call(db, ws_id, lead_id, request: Request, auto=False, raise_on_error=True, agent_config_id=None, call_brief=None):
     lead = await db.crm_leads.find_one({"workspace_id": ws_id, "_id": ObjectId(lead_id)})
     if not lead:
         raise HTTPException(status_code=404, detail="Lead not found")
@@ -2340,7 +2342,7 @@ async def _start_qualification_call(db, ws_id, lead_id, request: Request, auto=F
     from voice_config import public_base
     workspace = await db.workspaces.find_one({"_id": ObjectId(ws_id)}) or {}
     profile, profile_id = await resolve_profile(db, ws_id, lead, workspace)
-    from managed_voice import call_variables, workspace_calling_agent
+    from managed_voice import brief_text, call_variables, context_with_brief, first_call_questions, is_first_call, workspace_calling_agent
     voice_agent = await workspace_calling_agent(db, ws_id)
     # A workspace AI Voice Agent (trial master or dedicated) always calls through Sarvam; its
     # configuration decides which agent. Workspaces without one keep the profile's provider.
@@ -2372,15 +2374,27 @@ async def _start_qualification_call(db, ws_id, lead_id, request: Request, auto=F
     await update_call_session(db, ws_id, session_id, {"profile_snapshot": profile.model_dump(mode="json"), "profile_id": profile_id})
     base_payload = qualification_payload(public_base(), ws_id, lead_id, lead, lead_phone, agent_config, session_id)
     base_payload["qualification_profile"] = profile.model_dump(mode="json")
+    # Why this call is being made (a follow-up, a proposal call, a meeting time...) and, on a first conversation, the
+    # owner's own questions. Both travel with this one call and are never stored on the voice agent.
+    brief = brief_text(call_brief)
+    questions = first_call_questions(workspace) if is_first_call(call_brief) and not (lead.get("communication_summary") or {}).get("answers") else []
+    if brief or questions:
+        await update_call_session(db, ws_id, session_id, {"call_brief": {
+            "text": brief, "purpose": (call_brief or {}).get("purpose") if isinstance(call_brief, dict) else "",
+            "agent_name": (call_brief or {}).get("agent_name") if isinstance(call_brief, dict) else "", "questions": questions}})
+        if brief:
+            base_payload["pending_discussion"] = [brief, *(base_payload.get("pending_discussion") or [])]
+            base_payload["call_brief"] = brief
     if provider.name == "sarvam" and agent_config.get("payload_mode") in ("lead_context_v1", "managed_v1"):
         from lead_context import prepare_lead_context
         settings = await ensure_crm_settings(db, ws_id)
         context, context_source = await prepare_lead_context(
             lead, profile, settings, ws_id, workspace.get("model_id")
         )
+        context = context_with_brief(context, call_brief, questions)
         base_payload.update({"lead_name": base_payload["customer_name"], "lead_context": context})
         if agent_config.get("payload_mode") == "managed_v1":
-            base_payload["voice_agent_variables"] = call_variables(voice_agent or {})
+            base_payload["voice_agent_variables"] = call_variables(voice_agent or {}, call_brief, questions)
         await update_call_session(db, ws_id, session_id, {
             "lead_context": context,
             "lead_context_source": context_source,

@@ -5,18 +5,21 @@ import api, { formatError } from "../../lib/api";
 import { DEFAULTS, FIELDS } from "../../components/DailyAiSettings";
 import { getAppTimezone, systemTimezone } from "../../lib/timezone";
 import "../../styles/salesmars.css";
+import OwnerCallSetting from "../../components/OwnerCallSetting";
 import "./Crew.css";
 
 const APPROVAL = [["review", "I approve the plan first"], ["auto", "Run the plan automatically"]];
 const MODES = [["auto", "Do it automatically"], ["approval", "Ask me first"], ["off", "Don’t"]];
-// With plan approval on, the one approval covers every channel: a channel is simply in the plan or not.
-const PLAN_MODES = [["auto", "Include in the plan"], ["off", "Don’t"]];
 const MEETING = [["auto", "Book a free time, tell me"], ["admin_first", "Propose a time to me first"]];
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const zones = (current) => [...new Set(["UTC", systemTimezone(), current, ...(Intl.supportedValuesOf?.("timeZone") || ["Asia/Kolkata", "Asia/Dubai", "Europe/London", "America/New_York"])].filter(Boolean))].sort();
 
-function Choice({ label, options, value, onChange, planned }) {
-  const on = (key) => (planned && key === "auto" ? value !== "off" : value === key);
+// "Mon to Fri", "Mon, Wed, Sat": the chosen days in one short line.
+const dayRange = (days) => { const list = [...days].sort(); if (!list.length) return "No days chosen"; const run = list.every((day, i) => i === 0 || day === list[i - 1] + 1);
+  return run && list.length > 2 ? `${DAYS[list[0]]} to ${DAYS[list[list.length - 1]]}` : list.map((day) => DAYS[day]).join(", "); };
+
+function Choice({ label, options, value, onChange }) {
+  const on = (key) => value === key;
   return <div className="cw-choice"><span>{label}</span><span role="group" aria-label={label} className="cw-seg">{options.map(([key, text]) => <button key={key} type="button" aria-pressed={on(key)} onClick={() => onChange(key)}>{text}</button>)}</span></div>;
 }
 
@@ -70,11 +73,12 @@ export default function Autonomy() {
       <div className="cw-col">
         <section className="cw-card"><div className="cw-card-head"><h2>What the AI may do on its own</h2></div>
           <Choice label="Approving the daily plan" options={APPROVAL} value={form.plan_approval} onChange={(value) => set("plan_approval", value)} />
-          <Choice label="AI calls to leads" options={review ? PLAN_MODES : MODES} planned={review} value={form.calls} onChange={(value) => set("calls", value)} />
-          <Choice label="Emails to leads and customers" options={review ? PLAN_MODES : MODES} planned={review} value={form.lead_emails} onChange={(value) => set("lead_emails", value)} />
+          <Choice label="AI calls to leads" options={MODES} value={form.calls} onChange={(value) => set("calls", value)} />
+          <Choice label="Emails to leads and customers" options={MODES} value={form.lead_emails} onChange={(value) => set("lead_emails", value)} />
           <Choice label="When a lead asks for a meeting" options={MEETING} value={form.meeting_mode} onChange={(value) => set("meeting_mode", value)} />
-          {review && <p className="cw-small" style={{ marginTop: 12 }}>You approve the whole plan with one click, so calls and emails are either in the plan or not.</p>}
+          {review && <p className="cw-small" style={{ marginTop: 12 }}>You approve the whole plan with one click. That one approval covers calls and emails set to “Do it automatically” or “Ask me first”; “Don’t” keeps them out of the plan.</p>}
         </section>
+        <OwnerCallSetting wsId={ws.id} />
         <section className="cw-card"><div className="cw-card-head"><h2>Limits</h2></div>
           <div className="cw-g3"><label className="cw-label">Most AI calls per day<input className="cw-input" type="number" min="0" max="200" required value={form.max_calls_per_day} onChange={(event) => set("max_calls_per_day", event.target.value)} /></label>
             <label className="cw-label">Most emails per day<input className="cw-input" type="number" min="0" max="500" required value={form.max_emails_per_day} onChange={(event) => set("max_emails_per_day", event.target.value)} /></label>
@@ -92,6 +96,7 @@ export default function Autonomy() {
           <p style={{ margin: "14px 0 0" }}><Link className="cw-link-strong" to={`/app/w/${ws.id}/daily-plan`}>Open today’s plan →</Link></p>
         </section>
         <section className="cw-card"><div className="cw-card-head"><h2>Meetings</h2></div>
+          <p className="cw-voice-name" style={{ marginBottom: 12 }}>{dayRange(form.meeting_days)} · {form.meeting_hours.start} to {form.meeting_hours.end}</p>
           <div className="cw-form"><div className="cw-label">Meeting days<div className="cw-days">{DAYS.map((label, day) => <button key={label} type="button" aria-pressed={form.meeting_days.includes(day)}
             onClick={() => set("meeting_days", form.meeting_days.includes(day) ? form.meeting_days.filter((item) => item !== day) : [...form.meeting_days, day].sort())}>{label}</button>)}</div></div>
             <div className="cw-g2" data-tight><label className="cw-label">Meetings from<input className="cw-input" type="time" required value={form.meeting_hours.start} onChange={(event) => set("meeting_hours", { ...form.meeting_hours, start: event.target.value })} /></label>

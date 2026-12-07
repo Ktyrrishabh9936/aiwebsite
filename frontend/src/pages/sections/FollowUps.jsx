@@ -10,6 +10,8 @@ import "./Leads.css";
 import "./FollowUps.css";
 
 const clock = (value) => new Date(value).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+/** Pill colour of a person's follow-up: won and onboarding work is green, the rest are tasks. */
+export const taskKind = (title = "") => (/\b(won|onboard|welcome|kick-?off|handover)/i.test(title) ? "won" : "task");
 const startOfDay = (offset = 0) => { const date = new Date(); date.setHours(0, 0, 0, 0); date.setDate(date.getDate() + offset); return date; };
 
 /** Pick a lead and plan a follow-up for it. */
@@ -55,6 +57,9 @@ export default function FollowUps() {
   const [who, setWho] = useState("everyone");
   const [mine, setMine] = useState(null); // { week, overdue, done }
   const [ai, setAi] = useState([]);
+  const [meetings, setMeetings] = useState([]);
+  const [agent, setAgent] = useState("");
+  const [calling, setCalling] = useState("");
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
   const [closing, setClosing] = useState(null); // reminder being marked done
@@ -68,8 +73,12 @@ export default function FollowUps() {
       page({ status: "done", start: startOfDay(-14).toISOString() })])
       .then(([week, overdue, done]) => { setMine({ week, overdue, done }); setError(""); })
       .catch((e) => setError(formatError(e.response?.data?.detail || e.message)));
-    api.get(`/workspaces/${ws.id}/ai-ops/today`).then(({ data }) => setAi((data.actions || []).filter((action) => ["call", "email"].includes(action.kind)
-      && ["scheduled", "awaiting_approval", "running", "in_progress"].includes(action.status) && action.scheduled_for))).catch(() => {});
+    api.get(`/workspaces/${ws.id}/ai-ops/today`).then(({ data }) => {
+      setAi((data.actions || []).filter((action) => ["call", "email"].includes(action.kind) && ["scheduled", "awaiting_approval", "running", "in_progress"].includes(action.status) && action.scheduled_for));
+      setMeetings((Array.isArray(data.meetings) ? data.meetings : []).filter((meeting) => meeting.start && ["proposed", "confirmed", "link_sent"].includes(meeting.status)));
+      const callers = (Array.isArray(data.agents) ? data.agents : []).filter((item) => item.enabled !== false);
+      setAgent((callers.find((item) => (item.actions || []).includes("call")) || callers[0])?.name || "");
+    }).catch(() => {});
   }, [base, ws.id]);
   useEffect(() => { load(); }, [load, revision]);
   useEffect(() => {
@@ -79,11 +88,14 @@ export default function FollowUps() {
   }, []);
 
   const rows = useMemo(() => {
-    const human = (item, done) => ({ key: `r-${item.id}`, id: item.id, at: item.scheduled_time, leadId: item.lead_id, lead: item.lead_name, text: done && item.outcome ? `${item.title} — ${item.outcome}` : item.title, by: "you", pill: "You", open: item.lead_available !== false });
+    const human = (item, done) => ({ key: `r-${item.id}`, id: item.id, at: item.scheduled_time, leadId: item.lead_id, lead: item.lead_name, text: done && item.outcome ? `${item.title} — ${item.outcome}` : item.title, by: "you", pill: "You", kind: taskKind(item.title), open: item.lead_available !== false });
+    const meet = (meeting) => ({ key: `m-${meeting.id}`, at: meeting.start, leadId: meeting.lead_id, lead: meeting.lead_name || meeting.name || "Meeting", by: "you", pill: "You", kind: "meeting", meeting: true, open: Boolean(meeting.lead_id),
+      text: `Meeting${meeting.title ? `: ${meeting.title}` : ""}${meeting.status === "proposed" ? " · time proposed, not confirmed yet" : ""}` });
     const robot = (action) => ({ key: `a-${action.id}`, at: action.scheduled_for, leadId: action.lead_id, lead: action.lead_name, by: "ai", open: true,
       text: `${action.kind === "call" ? "AI call" : "Email"}: ${action.reason || action.purpose_label || "planned by your AI Manager"}`, pill: `AI · ${action.agent_name || "Manager"}`, waiting: action.status === "awaiting_approval" });
     const tomorrow = startOfDay(1).toISOString();
-    const week = (mine?.week.items || []).map((item) => human(item));
+    const weekEnd = startOfDay(7).toISOString();
+    const week = [...(mine?.week.items || []).map((item) => human(item)), ...meetings.map(meet).filter((row) => row.at >= startOfDay().toISOString() && row.at < weekEnd)];
     const aiToday = ai.map(robot).filter((row) => row.at < tomorrow);
     const sort = (list) => [...list].sort((a, b) => String(a.at).localeCompare(String(b.at)));
     return {
@@ -92,7 +104,7 @@ export default function FollowUps() {
       week: sort([...week, ...aiToday]),
       done: [...(mine?.done.items || [])].sort((a, b) => String(b.scheduled_time).localeCompare(String(a.scheduled_time))).map((item) => human(item, true)),
     };
-  }, [mine, ai]);
+  }, [mine, ai, meetings]);
   const shown = rows[tab].filter((row) => who === "everyone" || (who === "mine" ? row.by === "you" : row.by === "ai"));
   const firstOverdue = rows.overdue[0];
   const finish = async (event) => {
@@ -100,6 +112,18 @@ export default function FollowUps() {
     try { await api.patch(`${base}/reminders/${closing.id}`, { status: "done", outcome: outcome.trim() }); toast.success("Outcome recorded"); setClosing(null); setOutcome(""); setRevision((value) => value + 1); shell?.reloadCounts?.(); }
     catch (e) { toast.error(formatError(e.response?.data?.detail || e.message)); }
   };
+  const letAiCall = async (row) => {
+    const name = agent || "the AI";
+    if (!window.confirm(`Let ${name} call ${row.lead} now? This places a real phone call and uses your AI calls.`)) return;
+    setCalling(row.key);
+    try {
+      const { data } = await api.post(`${base}/leads/${row.leadId}/calls/outbound`, {});
+      if (data?.status === "already_active") toast.message(data.reason || "An AI call to this lead is already in progress.");
+      else toast.success(`AI call started${data?.agent_display_name ? ` with ${data.agent_display_name}` : ""}.`);
+    } catch (e) { toast.error(formatError(e.response?.data?.detail || e.message)); }
+    finally { setCalling(""); }
+  };
+  const silent = (row) => { const days = Math.floor((Date.now() - new Date(row.at).getTime()) / 86400000); return days >= 1 ? `${days} day${days === 1 ? "" : "s"} overdue` : `due ${dayLabel(row.at).toLowerCase()}`; };
   const leadLink = (id) => `/app/w/${ws.id}/leads/${id}`;
   const TABS = [["today", "Today", rows.today.length], ["overdue", "Overdue", mine?.overdue.total ?? rows.overdue.length], ["week", "This week", rows.week.length], ["done", "Done", null]];
 
@@ -117,15 +141,17 @@ export default function FollowUps() {
           {shown.map((row) => <li key={row.key}>
             <span className="fu-time" data-late={tab === "overdue" || undefined}>{tab === "today" ? clock(row.at) : dayLabel(row.at, true)}</span>
             <span>{row.open ? <Link to={leadLink(row.leadId)}>{row.lead}</Link> : <b>{row.lead}</b>}<span>{row.text}</span></span>
-            <span className="fu-end">{row.waiting && <span className="ld-pill" data-tone="proposal">Needs approval</span>}<span className="fu-pill" data-by={row.by}>{row.pill}</span>
-              {row.by === "you" && tab !== "done" && <button type="button" className="ld-mini" onClick={() => { setClosing(row); setOutcome(""); }}>Done</button>}</span>
+            <span className="fu-end">{row.waiting && <span className="ld-pill" data-tone="proposal">Needs approval</span>}<span className="fu-pill" data-by={row.by} data-kind={row.kind}>{row.pill}</span>
+              {row.by === "you" && !row.meeting && tab !== "done" && <button type="button" className="ld-mini" onClick={() => { setClosing(row); setOutcome(""); }}>Done</button>}</span>
           </li>)}
         </ol>}
+        {tab === "week" && mine && <p className="fu-note">AI calls and emails are shown for today only. The AI plans each day in the morning, so the rest of the week fills in day by day.</p>}
       </section>
       <div className="fu-side">
         <section className="fu-card"><h2>Overdue</h2>
-          {firstOverdue ? <><p><b>{firstOverdue.lead}</b>: {firstOverdue.text} was due {dayLabel(firstOverdue.at).toLowerCase()}.{rows.overdue.length > 1 ? ` ${rows.overdue.length - 1} more overdue.` : ""}</p>
-            <div className="fu-card-actions"><button type="button" className="ld-btn" data-kind="primary" onClick={() => { setClosing(firstOverdue); setOutcome(""); }}>Record outcome</button>{firstOverdue.open && <Link className="ld-btn" to={leadLink(firstOverdue.leadId)}>Open lead</Link>}</div></>
+          {firstOverdue ? <><p><b>{firstOverdue.lead}</b>: {firstOverdue.text} — {silent(firstOverdue)}.{rows.overdue.length > 1 ? ` ${rows.overdue.length - 1} more overdue.` : ""}</p>
+            <div className="fu-card-actions">{firstOverdue.open && <button type="button" className="ld-btn" data-kind="primary" disabled={calling === firstOverdue.key} onClick={() => letAiCall(firstOverdue)}>{calling === firstOverdue.key ? "Starting the call…" : `Let ${agent || "the AI"} call them`}</button>}
+              <button type="button" className="ld-btn" data-kind={firstOverdue.open ? undefined : "primary"} onClick={() => { setClosing(firstOverdue); setOutcome(""); }}>Record outcome</button>{firstOverdue.open && <Link className="ld-btn" to={leadLink(firstOverdue.leadId)}>Open lead</Link>}</div></>
             : <p className="ld-muted">Nothing is overdue.</p>}</section>
         <section className="fu-card"><h2>How follow-ups work</h2><p className="ld-muted">The AI plans follow-ups every morning in the daily plan. Calls and messages marked AI happen on their own; anything important waits for your approval. <Link to={`/app/w/${ws.id}/daily-plan`}>Open today’s plan</Link></p></section>
       </div>

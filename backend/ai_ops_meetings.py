@@ -279,7 +279,7 @@ async def request_meeting(db, ws, lead, found, now):
         return None  # one open meeting per lead; the owner can change its time
     contact = lead_contact(lead)
     link = await booking_link(db, ws_id)
-    if link and contact["email"]:
+    if link and contact["email"] and not (ws.get("ai_ops") or {}).get("owner_first_only"):  # never email a lead where the owner has not switched the AI run on
         return await send_booking_link(db, ws, lead, contact, found, link, now)
     calendar = await calendar_for(db, ws_id)
     # Read the calendar only around the dates that can be offered (keeps the request small).
@@ -305,10 +305,16 @@ async def request_meeting(db, ws, lead, found, now):
         await db.ai_ops_meetings.update_one({"_id": meeting["_id"]}, {"$set": updates})
     else:
         await add_lead_note(db, ws_id, lead_id, "The lead asked for a meeting. Waiting for the owner to confirm a time.", "Meeting requested")
+    approve_link = ""
+    try:  # tell the owner at once: app + push, a one-tap confirm link, and a phone call when they switched that on
+        from lead_plans import meeting_alert
+        approve_link = await meeting_alert(db, ws, lead, meeting, now)
+    except Exception as exc:
+        logger.warning("meeting_alert_failed workspace=%s error_type=%s", ws_id, type(exc).__name__)
     recipient = await owner_email(db, ws, settings)
     if recipient:
         subject = f"Meeting {'booked' if automatic else 'requested'}: {contact['name']}"
-        await send_workspace_email(db, ws, recipient, subject, meeting_admin_email(ws, meeting, settings["timezone"], bool(calendar)))
+        await send_workspace_email(db, ws, recipient, subject, meeting_admin_email(ws, meeting, settings["timezone"], bool(calendar), approve_link))
     return meeting
 
 
@@ -351,17 +357,25 @@ async def confirm_meeting(ws_id: str, meeting_id: str, request: Request, body: M
     """Confirm the proposed time, or set the owner's own time. The lead is emailed the result, and phoned when the time is not the one they expect."""
     db, user, ws = await access(request, ws_id)
     meeting = await load(db, ws_id, meeting_id)
+    result = await confirm(db, ws, meeting, body.start, body.note, user.get("email") or "owner", utcnow(), body.call_lead)
+    if result.get("unchanged"):
+        return {**out(meeting), "conflict": False}
+    return {**out(await load(db, ws_id, meeting_id)), "conflict": result["conflict"], "lead_call": result["lead_call"]}
+
+
+async def confirm(db, ws, meeting, start, note, by, now, call_lead=True):
+    """Confirm a meeting at its proposed time or at ``start``. Used by the app, the emailed link and the owner's approval call."""
+    ws_id, note = str(ws["_id"]), str(note or "")
     if meeting["status"] == "cancelled":
         raise HTTPException(409, "This meeting was cancelled")
-    now = utcnow()
-    start = body.start or parse(meeting.get("start"))
+    start = start or parse(meeting.get("start"))
     if not start:
         raise HTTPException(422, "Choose a time for the meeting")
     if start <= now:
         raise HTTPException(422, "Choose a time in the future")
     moved = meeting.get("start") != start.isoformat()
-    if meeting["status"] == "confirmed" and not moved and not body.note.strip():
-        return {**out(meeting), "conflict": False}
+    if meeting["status"] == "confirmed" and not moved and not note.strip():
+        return {"unchanged": True, "conflict": False, "lead_call": "none"}
     calendar = await calendar_for(db, ws_id)
     busy, _ = await busy_times(db, ws_id, calendar, start - timedelta(hours=4), start + timedelta(hours=4), exclude_id=meeting["_id"])
     conflict = overlaps(start, start + timedelta(minutes=meeting["duration_minutes"]), busy)
@@ -371,20 +385,20 @@ async def confirm_meeting(ws_id: str, meeting_id: str, request: Request, body: M
     change = "confirmed" if not differs else "rescheduled" if meeting.get("lead_notified") else "changed"
     lead = await db.crm_leads.find_one({"_id": ObjectId(meeting["lead_id"]), "workspace_id": ws_id}) if ObjectId.is_valid(str(meeting["lead_id"])) else None
     call_fields, call_note = (None, "")
-    if differs and body.call_lead and lead:
+    if differs and call_lead and lead:
         call_fields, call_note = await time_call_plan(db, ws, lead)
-    meeting.update({"start": start.isoformat(), "status": "confirmed", "admin_note": body.note.strip(), "slot_note": "", "will_call": bool(call_fields)})
+    meeting.update({"start": start.isoformat(), "status": "confirmed", "admin_note": note.strip(), "slot_note": "", "will_call": bool(call_fields)})
     updates = await book(db, ws, meeting, calendar, change)
-    event = {"at": now.isoformat(), "by": user.get("email") or "owner", "event": "time changed by the owner" if moved else "confirmed by the owner", "start": start.isoformat()}
+    event = {"at": now.isoformat(), "by": by, "event": "time changed by the owner" if moved else "confirmed by the owner", "start": start.isoformat()}
     if call_fields:
         updates["time_call_action_id"] = str(await queue_time_call(db, ws, meeting, call_fields, expected, now))
         event["lead_call"] = "queued"
     await db.ai_ops_meetings.update_one({"_id": meeting["_id"]}, {
-        "$set": {**updates, "start": start.isoformat(), "status": "confirmed", "admin_note": body.note.strip(), "slot_note": "", "updated_at": now.isoformat(),
-                 "will_call": bool(call_fields), "awaiting_lead_reply": bool(call_fields), "lead_confirmed": not differs,
+        "$set": {**updates, "start": start.isoformat(), "status": "confirmed", "admin_note": note.strip(), "slot_note": "", "updated_at": now.isoformat(),
+                 "link_jti": None, "will_call": bool(call_fields), "awaiting_lead_reply": bool(call_fields), "lead_confirmed": not differs,
                  "call_note": call_note if differs else ""},
         "$push": {"history": event}})
-    return {**out(await load(db, ws_id, meeting_id)), "conflict": conflict, "lead_call": "queued" if call_fields else "none"}
+    return {"conflict": conflict, "lead_call": "queued" if call_fields else "none"}
 
 
 @router.post("/{meeting_id}/cancel")

@@ -477,6 +477,7 @@ async def analyse(db, ws, now):
         db.ai_ops_meetings.find({"workspace_id": ws_id, "status": {"$in": ["proposed", "confirmed"]}, "start": {"$gte": now.isoformat()}}).to_list(500),
     )
     states = sorted(crm_settings.get("states") or [], key=lambda state: state.get("order", 0))
+    waiting_plans = await db.lead_plans.find({"workspace_id": ws_id, "status": "pending"}, {"lead_id": 1}).to_list(2000)
     task_map = {}
     for task in tasks:
         task_map.setdefault(str(task.get("lead_id")), []).append(task)
@@ -489,7 +490,7 @@ async def analyse(db, ws, now):
                                                                   "purpose": action.get("purpose"), "agent": action.get("agent_name"), "result": action.get("result")})
     recent = [a for a in actions if str(a.get("created_at")) >= week_ago]
     ctx = {"now": now, "states": states, "labels": {state["key"]: state.get("label") or state["key"] for state in states},
-           "tasks": task_map, "open_leads": {a.get("lead_id") for a in recent if a.get("status") in OPEN},
+           "tasks": task_map, "open_leads": {a.get("lead_id") for a in recent if a.get("status") in OPEN} | {p.get("lead_id") for p in waiting_plans},
            "calls_week": Counter(a.get("lead_id") for a in recent if a.get("kind") == "call" and a.get("status") in {"done", "in_progress"}),
            "meeting_leads": {m.get("lead_id") for m in meetings}, "dues": await customer_dues(db, ws_id, customer_ids),
            "history": history, "resting": []}
@@ -745,6 +746,7 @@ async def start_run(db, ws, now, trigger="schedule"):
     previous = await db.ai_ops_runs.find_one({"workspace_id": ws_id}, sort=[("created_at", -1)])
     # Yesterday's unexecuted plan is replaced by today's; requests awaiting the owner's answer stay.
     await db.ai_ops_actions.update_many({"workspace_id": ws_id, "status": {"$in": PLANNED}, "kind": {"$in": ["call", "email", "task"]},
+                                         "source": {"$ne": "lead_plan"},  # steps of a plan the owner approved for one lead stay
                                          "purpose": {"$ne": "meeting_call"}},  # a meeting-time call the owner triggered still has to happen
                                         {"$set": {"status": "superseded", "updated_at": now.isoformat()}})
     stats, candidates = await analyse(db, ws, now)
@@ -907,23 +909,16 @@ async def approve_plan(db, ws_id, run, by, now, skip=()):
     return {"approved": len(waiting), "removed": removed}
 
 
-def call_brief(action, agent):
-    """One line telling the voice agent why this call is being made. Empty for a plain first call."""
-    notes = clean((agent or {}).get("instructions"), 300)
-    purpose = action.get("purpose") or "first_call"
-    if purpose == "first_call" and not notes:
-        return ""
-    who = (agent or {}).get("name") or action.get("agent_name") or "AI agent"
-    return clean(f"{PURPOSES.get(purpose, 'Call')} today by the {who}: {action.get('reason') or ''}{' Guidance from the business: ' + notes if notes else ''}", 600)
-
-
 # ---------------------------------------------------------------- executing actions
 async def perform(db, action, now):
     """Carry out one due action. Returns (status, result text, extra fields)."""
     ws_id, lead_id = action["workspace_id"], action["lead_id"]
     ws = await db.workspaces.find_one({"_id": ObjectId(ws_id)})
-    if not ws or not settings_of(ws)["enabled"]:
+    from_lead_plan = action.get("source") == "lead_plan"  # approved for this one lead, so it does not need the daily run
+    if not ws or not (settings_of(ws)["enabled"] or from_lead_plan):
         return "cancelled", "The daily AI run is switched off.", {}
+    if from_lead_plan and (ws.get("ai_ops") or {}).get("lead_plans") == "off":
+        return "cancelled", "Lead plans are switched off.", {}
     settings = settings_of(ws)
     lead = await db.crm_leads.find_one({"_id": ObjectId(lead_id), "workspace_id": ws_id})
     if not lead or lead.get("deleted_at"):
@@ -956,22 +951,20 @@ async def perform(db, action, now):
             if action.get("attempts", 0) >= 3:
                 return "skipped", "Outside the calling hours.", {}
             return "scheduled", "Moved to the next calling hours.", {"scheduled_for": next_calling_window_start(workflow, now).isoformat()}
-        # The calling system already briefs the voice agent with the lead's "still to discuss" list. The reason for
-        # this call is added to that list for the moment the call is placed, then taken out again.
-        brief, briefed = call_brief(action, agent), False
-        if brief and isinstance(lead.get("communication_summary") or {}, dict):
-            try:
-                await db.crm_leads.update_one({"_id": lead["_id"], "workspace_id": ws_id}, {"$push": {"communication_summary.pending_discussion": brief}})
-                briefed = True
-            except Exception:
-                logger.warning("ai_ops_call_brief_skipped workspace=%s lead=%s", ws_id, lead_id)
-        try:  # the existing voice agent places the call exactly as it does for a manual CRM call
-            result = await start_qualification_call(db, ws_id, lead_id, None, auto=False, raise_on_error=False)
+        # Every call carries its own brief: who is calling (the agent's role), why now, the approved plan for this
+        # lead and what earlier conversations collected. It travels with the call request, nothing is written to the lead.
+        from lead_plans import call_brief_for
+        payload = action.get("payload") or {}
+        plan = await db.lead_plans.find_one({"_id": ObjectId(payload["plan_id"]), "workspace_id": ws_id}) if ObjectId.is_valid(str(payload.get("plan_id"))) else \
+            await db.lead_plans.find_one({"workspace_id": ws_id, "lead_id": lead_id, "status": "approved"}, sort=[("created_at", -1)])
+        purpose = action.get("purpose") or "first_call"
+        never_spoken = not (lead.get("communication_summary") or {}).get("latest_summary") and not lead.get("conversation_summary")
+        brief = call_brief_for(agent or {"name": action.get("agent_name"), "role": action.get("agent_role")}, purpose, action.get("reason"), lead, plan,
+                               payload.get("talking_points") or [], first_call=purpose == "first_call" or (purpose == "retry_call" and never_spoken))
+        try:  # the existing voice agent places the call through the same entry point as a manual CRM call
+            result = await start_qualification_call(db, ws_id, lead_id, None, auto=False, raise_on_error=False, **({"call_brief": brief} if brief["text"] else {}))
         except HTTPException as exc:
             return "failed", clean(exc.detail, 300), {}
-        finally:
-            if briefed:
-                await db.crm_leads.update_one({"_id": lead["_id"], "workspace_id": ws_id}, {"$pull": {"communication_summary.pending_discussion": brief}})
         status = (result or {}).get("status")
         if status in {"started", "reconcile_required"}:
             return "in_progress", "The AI voice agent is calling the lead.", {"call_session_id": result.get("session_id", "")}
@@ -1119,10 +1112,22 @@ async def process_finished_calls(db, now, deadline, ws_ids):
             if lead.get("last_call_outcome") not in {"CONNECTED", "CALLBACK_REQUESTED"} or lead.get("deleted_at") or lead.get("is_test_lead"):
                 continue
             ws = await db.workspaces.find_one({"_id": ObjectId(ws_id)})
-            since = parse((ws.get("ai_ops") or {}).get("calls_since"))
-            if since and (parse(lead["last_call_at"]) or now) < since:
+            stored, called_at = ws.get("ai_ops") or {}, parse(lead["last_call_at"]) or now
+            since = parse(stored.get("calls_since"))
+            if since and called_at < since:
                 continue
             settings = settings_of(ws)
+            if not settings["enabled"]:
+                # The daily run is off here; this workspace is handled only because lead plans are on. Calls from before
+                # that existed are left alone, and a meeting is only ever proposed to the owner, never booked on its own.
+                plans_since = parse(stored.get("plans_since"))
+                if stored.get("lead_plans") == "off" or not plans_since or called_at < plans_since:
+                    continue
+                ws = {**ws, "ai_ops": {**stored, "meeting_mode": "admin_first", "owner_first_only": True}}
+                settings = settings_of(ws)
+            if stored.get("lead_plans") != "off" and (parse(stored.get("plans_since")) or now) <= called_at:
+                # Orbit writes this lead's plan next (lead_plans.plans_tick), after the meeting handling below.
+                await db.crm_leads.update_one({"_id": lead["_id"]}, {"$set": {"ai_ops.plan_due": lead["last_call_at"]}})
             from ai_ops_meetings import lead_reply, open_meeting
             meeting = await open_meeting(db, ws_id, lead_id, now)
             found = await extract_call_requests(ws, settings, lead, now, min(20, deadline - time.monotonic() - 6),
@@ -1213,7 +1218,17 @@ async def tick(db, now=None, budget_seconds=20):
     if scope:
         enabled["_id"] = due["_id"]
     ws_ids = [str(doc["_id"]) for doc in await db.workspaces.find(enabled, {"_id": 1}).to_list(2000)]
-    summary["calls_processed"] = await process_finished_calls(db, now, deadline, ws_ids)
+    plan_ids = []
+    try:
+        import lead_plans
+        plan_ids = await lead_plans.plan_workspaces(db, now, scope)
+    except Exception:
+        logger.exception("lead plan workspaces failed")
+    summary["calls_processed"] = await process_finished_calls(db, now, deadline, list(dict.fromkeys([*ws_ids, *plan_ids])))
+    try:
+        summary["lead_plans"] = await lead_plans.plans_tick(db, now, deadline, plan_ids) if plan_ids else 0
+    except Exception:
+        logger.exception("lead plans tick failed")
     await sweep(db, now)
     return summary
 
@@ -1241,8 +1256,10 @@ async def today(ws_id: str, request: Request):
     db, _, ws = await access(request, ws_id)
     now = utcnow()
     run = await db.ai_ops_runs.find_one({"workspace_id": ws_id}, sort=[("created_at", -1)])
-    query = {"workspace_id": ws_id, "$or": [{"status": "awaiting_admin"}, *([{"run_id": str(run["_id"])}] if run else [])]}
+    query = {"workspace_id": ws_id, "$or": [{"status": "awaiting_admin"}, {"source": "lead_plan", "status": {"$in": OPEN}},
+                                            *([{"run_id": str(run["_id"])}] if run else [])]}
     actions = await db.ai_ops_actions.find(query).sort("scheduled_for", 1).to_list(500)
+    waiting_plans = await db.lead_plans.find({"workspace_id": ws_id, "status": "pending"}).sort("created_at", -1).to_list(50)
     meetings = await db.ai_ops_meetings.find({"workspace_id": ws_id, "$or": [{"status": {"$in": ["proposed", "needs_time"]}},
                                                                              {"status": "link_sent", "created_at": {"$gte": (now - timedelta(days=7)).isoformat()}},
                                                                              {"start": {"$gte": (now - timedelta(days=1)).isoformat()}}]}).sort("start", 1).to_list(100)
@@ -1250,7 +1267,8 @@ async def today(ws_id: str, request: Request):
     from connectors import connector_status
     agents = await ensure_agents(db, ws_id)
     return {"settings": settings_out(ws), "run": out(run, drop=("candidates", "lease_until")) if run else None,
-            "actions": [action_out(a) for a in actions], "meetings": [out(m) for m in meetings],
+            "actions": [action_out(a) for a in actions], "meetings": [out(m, drop=("link_jti",)) for m in meetings],
+            "lead_plans": [out(p, drop=("link_jti",)) for p in waiting_plans],
             "agents": [{"id": str(a["_id"]), "name": a["name"], "role": a.get("role"), "enabled": bool(a.get("enabled")), "actions": a.get("actions") or [],
                         "stages": a.get("stages") or [], "categories": a.get("categories") or []} for a in agents],
             "purposes": PURPOSES, "connectors": await connector_status(db, ws_id), "server_time": now.isoformat()}

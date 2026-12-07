@@ -24,7 +24,7 @@ function Mark({ kind }) {
 
 function Row({ mark, name, status, connected, children, action }) {
   return (
-    <li className="rounded-2xl border bg-background p-4 transition hover:border-primary/30">
+    <li className="sx-card rounded-2xl border bg-background p-4 transition hover:border-primary/30">
       <div className="flex flex-wrap items-center gap-3">
         <Mark kind={mark} />
         <div className="min-w-0 flex-1">

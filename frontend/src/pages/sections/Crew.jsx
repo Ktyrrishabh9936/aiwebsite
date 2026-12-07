@@ -8,7 +8,10 @@ import "../../styles/salesmars.css";
 import "./Crew.css";
 
 const fail = (e) => toast.error(formatError(e.response?.data?.detail || e.message));
-const STATUS = { ready: ["Ready", "good"], limited: ["Partly connected", "warn"], blocked: ["Not connected", "warn"], off: ["Off", ""] };
+// "limited" and "blocked" both mean something the agent needs is not connected; its settings say what.
+const STATUS = { ready: ["Ready", "good"], limited: ["Not connected", "warn"], blocked: ["Not connected", "warn"], off: ["Off", ""] };
+const statusOf = (agent) => (agent.enabled ? STATUS[agent.status] || STATUS.off : STATUS.off);
+const LANGUAGES = ["English", "Hindi", "Bengali", "Gujarati", "Kannada", "Konkani", "Malayalam", "Tamil", "Telugu", "Punjabi", "Odia", "Marathi", "Assamese"];
 const FACE = { first_call: "rova", follow_up: "ping", proposal: "ping", customer_care: "ping" };
 const ABILITY = { call: "AI call", email: "email", meeting: "meetings" };
 const CAN_DO = [["call,email", "AI call + email"], ["call", "AI call"], ["email", "Email"], ["email,meeting", "Email + meetings"], ["call,email,meeting", "AI call + email + meetings"]];
@@ -16,6 +19,8 @@ const DELAYS = [[30, "30 seconds"], [60, "1 minute"], [300, "5 minutes"], [900, 
 const same = (a, b) => JSON.stringify(Array.isArray(a) ? [...a].sort() : a) === JSON.stringify(Array.isArray(b) ? [...b].sort() : b);
 const formOf = (agent) => ({ name: agent.name, description: agent.description, stages: agent.stages.map((stage) => stage.key), actions: agent.actions, instructions: agent.instructions });
 const stageNames = (agent) => agent.stages.map((stage) => stage.label).join(", ");
+// The call language is offered once the server keeps it on the voice profile (key: language).
+const speaks = (voice) => voice?.profile?.language !== undefined || voice?.defaults?.language !== undefined;
 const modeOf = (settings) => (settings.call_mode === "automatic" ? (Number(settings.initial_delay_seconds) > 0 ? "delay" : "instant") : settings.call_mode === "scheduled" ? "daily" : "manual");
 
 function Chip({ tone, children }) { return <span className="cw-chip" data-tone={tone || undefined}>{children}</span>; }
@@ -90,12 +95,13 @@ export default function Crew() {
   const [busy, setBusy] = useState("");
   const [editing, setEditing] = useState("");
   const [draft, setDraft] = useState({ name: "", stage: "", actions: CAN_DO[0][0], instructions: "" });
+  const [stagesOpen, setStagesOpen] = useState(false);
 
   const loadTeam = useCallback(() => api.get(`/workspaces/${ws.id}/ai-agents`).then(({ data }) => { setTeam(data); setError(""); }).catch((e) => setError(formatError(e.response?.data?.detail || e.message))), [ws.id]);
   useEffect(() => {
     loadTeam();
     api.get(`/workspaces/${ws.id}/crm/qualification/profiles`).then(({ data }) => { setCatalog(data); setCalling(data.calling_settings); setHours(data.calling_settings?.calling_window || {}); }).catch(() => {});
-    api.get(`/workspaces/${ws.id}/voice-agent`).then(({ data }) => { setVoice(data); setSound({ agent_name: data.profile?.agent_name || "", behaviour: data.profile?.behaviour || "" }); }).catch(() => {});
+    api.get(`/workspaces/${ws.id}/voice-agent`).then(({ data }) => { setVoice(data); setSound({ agent_name: data.profile?.agent_name || "", behaviour: data.profile?.behaviour || "", ...(speaks(data) ? { language: data.profile?.language || data.defaults?.language || "English" } : {}) }); }).catch(() => {});
   }, [loadTeam, ws.id]);
 
   const send = async (key, request, message) => {
@@ -141,6 +147,10 @@ export default function Crew() {
   };
 
   const defaults = (team?.agents || []).filter((agent) => agent.builtin);
+  const rova = defaults.filter((agent) => FACE[agent.role] === "rova");
+  const pings = defaults.filter((agent) => FACE[agent.role] === "ping");
+  const otherDefaults = defaults.filter((agent) => !FACE[agent.role]);
+  const pingStatus = !pings.some((agent) => agent.enabled) ? STATUS.off : pings.some((agent) => agent.enabled && agent.status !== "ready") ? STATUS.blocked : STATUS.ready;
   const mine = (team?.agents || []).filter((agent) => !agent.builtin);
   const open = team?.agents.find((agent) => agent.id === editing);
   const trial = voice?.trial;
@@ -151,12 +161,12 @@ export default function Crew() {
   const hoursChanged = calling && hours && !same(hours, calling.calling_window || {});
   const foot = (label, children) => <div className="cw-agent-foot"><span>{label}</span>{children}</div>;
   const card = (agent, label) => {
-    const [text, tone] = STATUS[agent.status] || STATUS.off;
+    const [text, tone] = statusOf(agent);
     const who = FACE[agent.role] || "custom";
     return <article key={agent.id} className="cw-agent" data-testid={`agent-${agent.role}`}>
       <div className="cw-agent-top"><span className="cw-face"><CrewCharacter who={who} size={36} /></span>
-        <div><h3>{who === "rova" ? `Rova · ${agent.name}` : who === "ping" ? `Ping · ${agent.name}` : agent.name}</h3><p>{agent.builtin ? (stageNames(agent) ? `Works on ${stageNames(agent)}` : "No stage yet") : `Custom · ${stageNames(agent) || "no stage"}`}</p></div>
-        <Chip tone={tone}>{agent.builtin ? text : agent.enabled ? (agent.status === "ready" ? "On" : text) : "Off"}</Chip></div>
+        <div><h3>{who === "rova" ? "Rova · Qualification" : agent.name}</h3><p>{who === "rova" ? "Calls new leads" : agent.builtin ? (stageNames(agent) ? `Works on ${stageNames(agent)}` : "No stage yet") : `Custom · ${stageNames(agent) || "no stage"}`}</p></div>
+        <Chip tone={tone}>{text}</Chip></div>
       <p>{agent.builtin ? agent.description : <>{agent.description ? `${agent.description} ` : ""}Can do: {agent.actions.map((key) => ABILITY[key]).join(", ")}.{agent.instructions ? ` “${agent.instructions}”` : ""}</>}</p>
       {foot(label, <>
         {agent.role === "first_call" && <Link className="cw-btn" to={`${base}/agents/voice`}>Voice agent</Link>}
@@ -168,20 +178,31 @@ export default function Crew() {
   return <div className="sm cw">
     <header className="cw-head"><div><h1>AI crew</h1><p>The AI agents working this campaign, what they know and what they ask.</p></div>
       <div className="cw-actions"><Link className="cw-btn" data-size="lg" to={`${base}/brain`}>Business brain</Link><Link className="cw-btn" data-size="lg" to={`${base}/brain/strategy`}>Sales strategy</Link>
-        <Link className="cw-btn" data-size="lg" to={`${base}/agents/autonomy`}>Autonomy & daily run</Link></div></header>
+        <Link className="cw-btn" data-size="lg" to={`${base}/agents/autonomy`}>Autonomy & daily run</Link><Link className="cw-btn" data-size="lg" to={`${base}/agents/characters`}>Meet the crew</Link></div></header>
     {error && <p role="alert" className="sm-alert">{error}</p>}
 
     <section className="cw-group" aria-labelledby="cw-default"><div className="cw-group-head"><h2 id="cw-default">Default agents</h2><span>Come with every workspace · all read the <Link to={`${base}/brain`}>business brain</Link></span></div>
       {!team && !error ? <p className="cw-muted">Loading your AI crew…</p> : <div className="cw-g3">
         <article className="cw-agent" data-testid="agent-manager"><div className="cw-agent-top"><span className="cw-face"><CrewCharacter who="orbit" size={36} /></span><div><h3>Orbit · AI Manager</h3><p>Head of all agents</p></div>
-          {team && <Chip tone={team.manager.enabled ? "good" : ""}>{team.manager.enabled ? `Daily run at ${team.manager.run_time}` : "Daily run off"}</Chip>}</div>
-          <p>Talks with you, understands the business, prepares strategy and the daily plan, decides what each agent does.</p>
+          {team && <Chip tone={team.manager.enabled ? "good" : ""}>{team.manager.enabled ? "Ready" : "Off"}</Chip>}</div>
+          <p>Talks with you, understands the business, prepares strategy and the daily plan, decides what each agent does. {team ? (team.manager.enabled ? `Daily run at ${team.manager.run_time}.` : "The daily run is off.") : ""}</p>
           {foot("DEFAULT", <><Link className="cw-btn" to={`${base}/agents/autonomy`}>Settings</Link><span className="cw-small">Always on</span></>)}</article>
         <article className="cw-agent"><div className="cw-agent-top"><span className="cw-face"><CrewCharacter who="custom" size={36} /></span><div><h3>Lead Context Agent</h3><p>Prepares every lead</p></div><Chip tone="good">Ready</Chip></div>
           <p>Builds each lead’s context from the form, the brain and past conversations before any call.</p>{foot("DEFAULT", <span className="cw-small">Always on</span>)}</article>
-        {defaults.map((agent) => card(agent, "DEFAULT"))}
-        <article className="cw-agent"><div className="cw-agent-top"><span className="cw-face"><CrewCharacter who="pulse" size={36} /></span><div><h3>Pulse · Insight Planner</h3><p>After every call</p></div><Chip>Coming soon</Chip></div>
-          <p>Writes lead insights and hands them to the Lead Context Agent for the next conversation.</p>{foot("DEFAULT", null)}</article>
+        {rova.map((agent) => card(agent, "DEFAULT"))}
+        <article className="cw-agent" data-testid="agent-pulse"><div className="cw-agent-top"><span className="cw-face"><CrewCharacter who="pulse" size={36} /></span><div><h3>Pulse · Insight Planner</h3><p>After every call</p></div><Chip tone="good">Ready</Chip></div>
+          <p>Writes an insight after every call and hands it to the Lead Context Agent for the next conversation.</p>{foot("DEFAULT", <><Link className="cw-btn" to={`${base}/reports`}>Reports</Link><span className="cw-small">Always on</span></>)}</article>
+        {pings.length > 0 && <article className="cw-agent" data-testid="agent-ping"><div className="cw-agent-top"><span className="cw-face"><CrewCharacter who="ping" size={36} /></span><div><h3>Ping · Stage agents</h3><p>Follow-ups by stage</p></div><Chip tone={pingStatus[1]}>{pingStatus[0]}</Chip></div>
+          <p>{pings.length === 1 ? "One agent follows" : `${pings.length} agents follow`} up with leads after the first call, each on its own stages: {pings.map((agent) => stageNames(agent) || agent.name).join(" · ")}.</p>
+          {stagesOpen && <ul className="cw-rows cw-stage-list" aria-label="Stage agents">{pings.map((agent) => { const [text, tone] = statusOf(agent); return <li key={agent.id} data-testid={`agent-${agent.role}`}>
+            <span><b>{agent.name}</b><span>{stageNames(agent) ? `Works on ${stageNames(agent)}` : "No stage yet"}</span></span>
+            <span className="cw-actions"><Chip tone={tone}>{text}</Chip><button type="button" className="cw-btn" onClick={() => setEditing(agent.id)}>Settings</button>
+              <label className="cw-switch">On<input type="checkbox" aria-label={`${agent.name} is on`} checked={agent.enabled} disabled={busy === agent.id} onChange={() => toggle(agent)} /></label></span></li>; })}</ul>}
+          {foot("DEFAULT", <button type="button" className="cw-btn" aria-expanded={stagesOpen} onClick={() => setStagesOpen((value) => !value)}>{stagesOpen ? "Hide stages" : "Open stages"}</button>)}</article>}
+        {otherDefaults.map((agent) => card(agent, "DEFAULT"))}
+        <article className="cw-agent" data-testid="agent-automations"><div className="cw-agent-top"><span className="cw-face"><CrewCharacter who="custom" size={36} /></span><div><h3>Automations</h3><p>Rules that run on their own</p></div></div>
+          <p>When something happens to a lead, do the next step without waiting: place the call, send the email, move the stage.</p>
+          {foot("", <Link className="cw-btn" data-kind="primary" to={`${base}/agents/automations`}>Open automations</Link>)}</article>
       </div>}
       {team?.unassigned_stages.length > 0 && <p role="note" className="cw-note">No agent works on <b>{team.unassigned_stages.map((stage) => stage.label).join(", ")}</b> leads, so those come to you as tasks.</p>}
     </section>
@@ -198,11 +219,10 @@ export default function Crew() {
 
     <div className="cw-split">
       <section className="cw-card"><Questions wsId={ws.id} />
-        <p className="cw-small" style={{ marginBottom: 16 }}>These are the questions saved at quick start. What the voice agent says on a call today comes from its behaviour, set under <Link to={`${base}/agents/voice`}>Voice agent</Link>.</p>
         <div className="cw-g2" data-tight><label className="cw-label">A lead is qualified when<input className="cw-input" readOnly value={!catalog ? "" : defaultProfile ? `Score ${defaultProfile.qualified_threshold}+ on ${defaultProfile.product_name}` : "No default profile yet: you review each call"} /></label>
           <div className="cw-label">Calling hours{calling?.timezone ? ` (${calling.timezone})` : ""}
-            <div className="cw-g2" data-tight><input className="cw-input" type="time" aria-label="Calling hours from" value={hours?.start || ""} onChange={(event) => setHours({ ...hours, start: event.target.value })} />
-              <input className="cw-input" type="time" aria-label="Calling hours until" value={hours?.end || ""} onChange={(event) => setHours({ ...hours, end: event.target.value })} /></div>
+            <div className="cw-input cw-hours" role="group" aria-label="Calling hours"><input type="time" aria-label="Calling hours from" value={hours?.start || ""} onChange={(event) => setHours({ ...hours, start: event.target.value })} /><span>to</span>
+              <input type="time" aria-label="Calling hours until" value={hours?.end || ""} onChange={(event) => setHours({ ...hours, end: event.target.value })} /></div>
             {hoursChanged && <button type="button" className="cw-btn" style={{ alignSelf: "flex-start" }} disabled={busy === "calling" || !hours.start || !hours.end} onClick={() => saveCalling({ ...calling, calling_window: hours }, "Calling hours saved")}>Save hours</button>}</div></div></section>
       <div className="cw-col">
         <section className="cw-card"><div className="cw-card-head"><h2>Voice agent</h2><Link to={`${base}/agents/voice`} style={{ fontSize: 13 }}>Manage</Link></div>
@@ -213,9 +233,10 @@ export default function Crew() {
         <section className="cw-card"><div className="cw-card-head"><h2>How {agentName} sounds</h2></div>
           {!voice ? <p className="cw-muted">Loading…</p> : kind === "master" ? <form className="cw-form" onSubmit={saveSound}>
             <label className="cw-label">Agent name<input className="cw-input" required maxLength={50} value={sound.agent_name} onChange={(event) => setSound({ ...sound, agent_name: event.target.value })} /></label>
-            <label className="cw-label">Tone and behaviour<textarea className="cw-input" rows={4} maxLength={3000} value={sound.behaviour} onChange={(event) => setSound({ ...sound, behaviour: event.target.value })} placeholder="Warm, brief, professional. The questions to ask and the next step to agree on." /></label>
-            <button type="submit" className="cw-btn" style={{ alignSelf: "flex-start" }} disabled={busy === "sound" || !sound.agent_name.trim() || (sound.agent_name === (voice.profile?.agent_name || "") && sound.behaviour === (voice.profile?.behaviour || ""))}>{busy === "sound" ? "Saving…" : "Save"}</button></form>
-            : <p className="cw-muted">{kind === "dedicated" ? "Your own agent’s name, voice and instructions were set when it was created." : "Set up the voice agent first."} <Link to={`${base}/agents/voice`}>Open voice agent</Link></p>}</section>
+            {sound.language !== undefined && <label className="cw-label">Language<select className="cw-input" value={sound.language} onChange={(event) => setSound({ ...sound, language: event.target.value })}>{LANGUAGES.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>}
+            <label className="cw-label">Tone<textarea className="cw-input" rows={4} maxLength={3000} value={sound.behaviour} onChange={(event) => setSound({ ...sound, behaviour: event.target.value })} placeholder="Warm, brief, professional. The questions to ask and the next step to agree on." /></label>
+            <button type="submit" className="cw-btn" style={{ alignSelf: "flex-start" }} disabled={busy === "sound" || !sound.agent_name.trim() || (sound.agent_name === (voice.profile?.agent_name || "") && sound.behaviour === (voice.profile?.behaviour || "") && (sound.language === undefined || sound.language === (voice.profile?.language || voice.defaults?.language || "English")))}>{busy === "sound" ? "Saving…" : "Save"}</button></form>
+            : <p className="cw-muted">{kind === "dedicated" ? "Your own agent’s name, languages, voice and instructions are set on the voice agent page." : "Set up the voice agent first."} <Link to={`${base}/agents/voice`}>Open voice agent</Link></p>}</section>
       </div>
     </div>
 

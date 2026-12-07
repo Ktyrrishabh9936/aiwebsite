@@ -17,6 +17,24 @@ const EDITABLE = ["awaiting_approval", "scheduled"];
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const dayKey = (value, zone) => new Date(value).toLocaleDateString("en-CA", { timeZone: zone });
 
+/**
+ * Three or more AI actions of the same kind, by the same agent, at the same minute and in the same state
+ * show as one row ("Email · 12 leads"); the row opens to the single actions.
+ */
+export function groupRows(rows) {
+  const keyOf = (item) => (["call", "email"].includes(item.kind) && item.status !== "suggested" && item.scheduled_for
+    ? [item.kind, item.agent_name || "AI Manager", item.status, String(item.scheduled_for).slice(0, 16)].join("|") : "");
+  const sizes = rows.reduce((map, item) => { const key = keyOf(item); if (key) map.set(key, (map.get(key) || 0) + 1); return map; }, new Map());
+  const out = [], made = new Map();
+  rows.forEach((item) => {
+    const key = keyOf(item);
+    if (!key || sizes.get(key) < 3) { out.push(item); return; }
+    if (!made.has(key)) { const entry = { key, kind: item.kind, agent: item.agent_name || "AI Manager", status: item.status, items: [] }; made.set(key, entry); out.push(entry); }
+    made.get(key).items.push(item);
+  });
+  return out;
+}
+
 /** Which agents may do this kind of action for this planned item. */
 function agentsFor(agents, item, kind) {
   return agents.filter((agent) => agent.enabled && agent.actions.includes(kind)
@@ -33,6 +51,7 @@ export default function DailyPlan() {
   const [editing, setEditing] = useState(null);
   const [adding, setAdding] = useState(false);
   const [left, setLeft] = useState(() => new Set()); // actions unticked before approving
+  const [opened, setOpened] = useState(() => new Set()); // grouped rows shown lead by lead
 
   const load = useCallback(() => api.get(`/workspaces/${wsId}/ai-ops/today`)
     .then(({ data: next }) => { setData(next); setError(""); })
@@ -111,6 +130,46 @@ export default function DailyPlan() {
   const addButton = !preparing && run && <button type="button" className="dp-btn" aria-expanded={adding} onClick={() => setAdding((open) => !open)}>Add to the plan</button>;
   const planner = agents.find((agent) => /strateg|planner|manager/i.test(agent.role || ""))?.name || "Your AI Manager";
 
+  const toggleMany = (items) => setLeft((current) => {
+    const next = new Set(current), allOut = items.every((item) => next.has(item.id));
+    items.forEach((item) => { if (allOut) next.delete(item.id); else next.add(item.id); });
+    return next;
+  });
+  const openGroup = (key) => setOpened((current) => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next; });
+  const display = groupRows(groups.rows);
+  // One row of the plan: a tick box while the plan waits for approval, and a single Edit button (DailyPlan board).
+  const row = (item) => {
+    const open = EDITABLE.includes(item.status);
+    const suggestion = item.status === "suggested";
+    const [label, tone] = STATUS[item.status] || [];
+    const kind = suggestion ? "task" : item.kind;
+    const quick = [
+      open && item.status === "awaiting_approval" && !pending && { label: "Approve", primary: true, run: () => action(item.id, "approve") },
+      suggestion && { label: "Mark done", primary: true, run: () => action(item.id, "done", { note: "" }) },
+      suggestion && { label: "Dismiss", run: () => action(item.id, "cancel") },
+    ].filter(Boolean);
+    return <li key={item.id} data-off={item.status === "cancelled" || left.has(item.id) || undefined}>
+      <div className="dp-item">
+        {pending && item.status === "awaiting_approval"
+          ? <input type="checkbox" checked={!left.has(item.id)} onChange={() => toggle(item.id)} aria-label={`Include ${item.lead_name} in the plan`} />
+          : <span className="dp-tick" data-tone={tone} aria-hidden="true">{item.status === "done" || item.status === "scheduled" ? "✓" : ""}</span>}
+        <span className="dp-time">{clock(item.scheduled_for) || "—"}</span>
+        <span className="dp-what">
+          <span className="dp-line"><span className="dp-pill" data-kind={kind}>{KIND[kind] || KIND.task}</span>
+            <Link to={leadLink(item.lead_id)}>{item.lead_name}</Link><span className="dp-agent">· {suggestion ? "You" : item.agent_name || "AI Manager"}{!suggestion && item.purpose_label && item.purpose_label !== KIND[item.kind] ? ` · ${item.purpose_label}` : ""}</span>
+            {label && !(pending && item.status === "awaiting_approval") && item.status !== "suggested" && <span className="dp-pill" data-tone={tone}>{label}</span>}</span>
+          <span className="dp-why">{item.result ? item.result : `Why: ${item.reason || "Planned by your AI Manager."}`}</span>
+          {item.kind === "email" && open && editing !== item.id && item.payload?.subject && <span className="dp-why">Email: {item.payload.subject}</span>}
+        </span>
+        <span className="dp-item-actions">
+          {(open || suggestion) && <button type="button" className="dp-mini" aria-expanded={editing === item.id} aria-label={`Edit action for ${item.lead_name}`} onClick={() => setEditing(editing === item.id ? null : item.id)}>Edit</button>}
+        </span>
+      </div>
+      {editing === item.id && <ActionEditor key={item.updated_at} item={item} agents={agents} wsId={wsId} zone={zone} act={act} quick={quick} busy={busy} onClose={() => setEditing(null)}
+        onRemove={open ? () => action(item.id, "cancel").then(() => setEditing(null)) : null} />}
+    </li>;
+  };
+
   return <div className="sm dp">
     {header}
 
@@ -146,37 +205,23 @@ export default function DailyPlan() {
         </section>)}
 
         <section aria-label="Today’s actions" className="dp-card dp-actions">
-          <div className="dp-actions-head"><h2>For you and your team</h2><span>Each action can also go to another agent, or be marked done or dismissed</span></div>
+          <div className="dp-actions-head"><h2>For you and your team</h2><span>Edit an action to change it, give it to another agent, or mark it done</span></div>
           {groups.rows.length === 0 ? <p className="dp-empty">{preparing ? "Actions appear here once the strategy is written." : run ? "No calls, emails or reminders in this plan." : "Nothing is planned yet."}</p> : <ol>
-            {groups.rows.map((item) => {
-              const open = EDITABLE.includes(item.status);
-              const suggestion = item.status === "suggested";
-              const [label, tone] = STATUS[item.status] || [];
-              const kind = suggestion ? "task" : item.kind;
-              return <li key={item.id} data-off={item.status === "cancelled" || left.has(item.id) || undefined}>
-                <div className="dp-item">
-                  {pending && item.status === "awaiting_approval"
-                    ? <input type="checkbox" checked={!left.has(item.id)} onChange={() => toggle(item.id)} aria-label={`Include ${item.lead_name} in the plan`} />
-                    : <span className="dp-tick" data-tone={tone} aria-hidden="true">{item.status === "done" || item.status === "scheduled" ? "✓" : ""}</span>}
-                  <span className="dp-time">{clock(item.scheduled_for) || "—"}</span>
-                  <span className="dp-what">
-                    <span className="dp-line"><span className="dp-pill" data-kind={kind}>{suggestion ? KIND.task : item.purpose_label || KIND[item.kind]}</span>
-                      <Link to={leadLink(item.lead_id)}>{item.lead_name}</Link><span className="dp-agent">· {suggestion ? "You" : item.agent_name || "AI Manager"}</span>
-                      {label && !(pending && item.status === "awaiting_approval") && item.status !== "suggested" && <span className="dp-pill" data-tone={tone}>{label}</span>}</span>
-                    <span className="dp-why">{item.result ? item.result : `Why: ${item.reason || "Planned by your AI Manager."}`}</span>
-                    {item.kind === "email" && open && editing !== item.id && item.payload?.subject && <span className="dp-why">Email: {item.payload.subject}</span>}
-                  </span>
-                  <span className="dp-item-actions">
-                    {open && item.status === "awaiting_approval" && !pending && <button type="button" className="dp-mini" data-kind="primary" disabled={busy === `approve-${item.id}`} onClick={() => action(item.id, "approve")}>Approve</button>}
-                    {suggestion && <button type="button" className="dp-mini" disabled={busy === `done-${item.id}`} onClick={() => action(item.id, "done", { note: "" })}>Done</button>}
-                    {suggestion && <button type="button" className="dp-mini" onClick={() => action(item.id, "cancel")}>Dismiss</button>}
-                    {(open || (suggestion && (item.allowed || []).some((value) => value !== "task"))) && <button type="button" className="dp-mini" aria-expanded={editing === item.id} aria-label={`Edit action for ${item.lead_name}`} onClick={() => setEditing(editing === item.id ? null : item.id)}>Edit</button>}
-                  </span>
-                </div>
-                {editing === item.id && <ActionEditor key={item.updated_at} item={item} agents={agents} wsId={wsId} zone={zone} act={act} onClose={() => setEditing(null)}
-                  onRemove={open ? () => action(item.id, "cancel").then(() => setEditing(null)) : null} />}
-              </li>;
-            })}
+            {display.map((entry) => (entry.items ? <li key={entry.key} data-off={entry.items.every((item) => left.has(item.id)) || undefined}>
+              <div className="dp-item">
+                {pending && entry.status === "awaiting_approval"
+                  ? <input type="checkbox" checked={entry.items.some((item) => !left.has(item.id))} onChange={() => toggleMany(entry.items)} aria-label={`Include these ${entry.items.length} leads in the plan`} />
+                  : <span className="dp-tick" data-tone={(STATUS[entry.status] || [])[1]} aria-hidden="true">{entry.status === "done" || entry.status === "scheduled" ? "✓" : ""}</span>}
+                <span className="dp-time">{clock(entry.items[0].scheduled_for) || "—"}</span>
+                <span className="dp-what">
+                  <span className="dp-line"><span className="dp-pill" data-kind={entry.kind}>{KIND[entry.kind]}</span><b>{entry.items.length} leads</b><span className="dp-agent">· {entry.agent}</span>
+                    {STATUS[entry.status] && !(pending && entry.status === "awaiting_approval") && <span className="dp-pill" data-tone={STATUS[entry.status][1]}>{STATUS[entry.status][0]}</span>}</span>
+                  <span className="dp-why">{entry.items.slice(0, 4).map((item) => item.lead_name).join(", ")}{entry.items.length > 4 ? ` and ${entry.items.length - 4} more` : ""}</span>
+                </span>
+                <span className="dp-item-actions"><button type="button" className="dp-mini" aria-expanded={opened.has(entry.key)} aria-label={`Edit these ${entry.items.length} actions`} onClick={() => openGroup(entry.key)}>{opened.has(entry.key) ? "Close" : "Edit"}</button></span>
+              </div>
+              {opened.has(entry.key) && <ol className="dp-group">{entry.items.map(row)}</ol>}
+            </li> : row(entry)))}
           </ol>}
         </section>
       </div>
@@ -206,7 +251,7 @@ export default function DailyPlan() {
 }
 
 /** Change how, by whom and when a planned action is done, and what its email says. */
-function ActionEditor({ item, agents, wsId, zone, act, onClose, onRemove }) {
+function ActionEditor({ item, agents, wsId, zone, act, onClose, onRemove, quick = [], busy = "" }) {
   const kinds = (item.allowed?.length ? item.allowed : [item.kind]).filter((kind) => kind === "task" || agentsFor(agents, item, kind).length > 0 || kind === item.kind);
   const [kind, setKind] = useState(item.kind);
   const [agentId, setAgentId] = useState(item.agent_id || "");
@@ -231,7 +276,14 @@ function ActionEditor({ item, agents, wsId, zone, act, onClose, onRemove }) {
     if (await act(`edit-${item.id}`, () => api.patch(`/workspaces/${wsId}/ai-ops/actions/${item.id}`, changes), "Plan updated")) onClose();
   };
 
+  // A reminder that can only stay a reminder has nothing to change: it can be marked done or dismissed.
+  const fixed = item.status === "suggested" && kinds.every((value) => value === "task");
+  const quickRow = quick.length > 0 && <div className="dp-row-actions dp-quick">{quick.map((entry) => <button key={entry.label} type="button" className="dp-btn" data-kind={entry.primary ? "primary" : undefined} disabled={Boolean(busy)} onClick={entry.run}>{entry.label}</button>)}
+    {fixed && <button type="button" className="dp-btn" onClick={onClose}>Close</button>}</div>;
+  if (fixed) return <div className="dp-editor">{quickRow}</div>;
+
   return <div className="dp-editor">
+    {quickRow}
     <div className="dp-fields">
       <label className="dp-field">Action
         <select className="dp-input" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Action type">

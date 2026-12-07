@@ -1,14 +1,15 @@
-"""Agency products and services; activated per workspace."""
+"""Catalogue of products and services: Projects for agencies, Products & services for other businesses."""
 from bson import ObjectId
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 
 from crm import db_from, require_workspace_access
 from models import now_iso
-from workspace_modules import money_minor, minor_to_price, require_module, workspace_currency
+from workspace_modules import money_minor, minor_to_price, require_module, workspace_currency, workspace_modules
 
 router = APIRouter(prefix="/workspaces/{ws_id}/catalog", tags=["agency catalog"])
 KINDS = {"product", "service"}
 STATUSES = {"active", "inactive", "sold_out"}
+PERIODS = {"", "month", "quarter", "year", "hour", "day"}   # "" = one-time price
 
 
 def output(doc):
@@ -37,17 +38,37 @@ def clean_item(body, existing=None):
         stock = 0
     elif stock == 0 and status == "active":
         status = "sold_out"
+    details = body.get("details", existing.get("details", {}))
+    details = dict(details) if isinstance(details, dict) else {}
+    # A price can be a range ("1.8L - 3L") and can repeat ("15K / month"); both live in details.
+    period = str(details.get("price_period") or "").lower().strip()
+    if period not in PERIODS:
+        raise HTTPException(400, "Price period must be month, quarter, year, hour or day")
+    details["price_period"] = period
+    top = details.get("price_max")
+    top_minor = money_minor(top) if str(top or "").strip() else 0
+    if top_minor and top_minor < price_minor:
+        raise HTTPException(400, "The upper price must be higher than the starting price")
+    details["price_max"] = minor_to_price(top_minor) if top_minor > price_minor else ""
+    details["price_max_minor"] = top_minor if top_minor > price_minor else 0
     return {"name": name, "kind": kind, "description": str(body.get("description", existing.get("description", ""))).strip(),
             "sku": str(body.get("sku", existing.get("sku", ""))).strip(), "price": minor_to_price(price_minor),
             "price_minor": price_minor, "stock_quantity": stock, "status": status,
-            "details": body.get("details", existing.get("details", {})) if isinstance(body.get("details", existing.get("details", {})), dict) else {},
+            "details": details,
             "updated_at": now_iso()}
 
 
 async def module_context(request, ws_id):
     _, workspace = await require_workspace_access(request, ws_id)
-    require_module(workspace, "agency")
+    if not catalog_enabled(workspace):
+        raise HTTPException(403, "This workspace lists properties, not products and services")
     return db_from(request), workspace
+
+
+def catalog_enabled(workspace):
+    """Agencies list projects here; a business that is neither an agency nor real estate lists products and services."""
+    modules = workspace_modules(workspace)
+    return modules["agency"] or not modules["real_estate"]
 
 
 @router.get("")
@@ -75,6 +96,21 @@ async def linked_leads(ws_id: str, request: Request):
         item_id = (row.get("opportunity") or {}).get("item_id")
         if item_id:
             counts[item_id] = counts.get(item_id, 0) + 1
+    return {"counts": counts}
+
+
+@router.get("/linked-properties")
+async def linked_property_leads(ws_id: str, request: Request):
+    """How many leads (not in Trash) are interested in each property project."""
+    _, workspace = await require_workspace_access(request, ws_id)
+    require_module(workspace, "real_estate")
+    rows = await db_from(request).crm_leads.find({"workspace_id": ws_id, "deleted_at": None, "opportunity.project_id": {"$nin": [None, ""]}},
+                                                 {"opportunity.project_id": 1}).to_list(20000)
+    counts = {}
+    for row in rows:
+        project_id = (row.get("opportunity") or {}).get("project_id")
+        if project_id:
+            counts[project_id] = counts.get(project_id, 0) + 1
     return {"counts": counts}
 
 

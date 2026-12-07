@@ -14,6 +14,8 @@ from models import now_iso
 from workspace_modules import workspace_currency
 
 router = APIRouter(prefix="/workspaces/{ws_id}/crm", tags=["CRM workspace"])
+# Lead filters the pipeline board shares with the list.
+PIPELINE_FILTERS = ("sales_agent_id", "channel_partner_id", "introduced_by_id", "tags", "acquisition_channel", "source", "junk", "test_leads")
 logger = logging.getLogger(__name__)
 
 
@@ -24,11 +26,11 @@ class StageInput(BaseModel):
 
 @router.patch("/pipeline/leads/{lead_id}")
 async def move_lead(ws_id: str, lead_id: str, request: Request, body: StageInput):
-    await access(request, ws_id)
+    allowed = await access(request, ws_id)
     if not await db_from(request).crm_leads.find_one({**lead_query(ws_id), "_id": oid(lead_id)}):
         raise HTTPException(404, "Active lead not found")
     from crm import update_lead
-    return await update_lead(ws_id, lead_id, request, {"status": body.status})
+    return await update_lead(ws_id, lead_id, request, {"status": body.status}, allowed)
 
 
 def oid(value):
@@ -45,7 +47,7 @@ async def access(request, ws_id):
 @router.get("/pipeline")
 async def pipeline(ws_id: str, request: Request, status: str = Query(max_length=100), search: str = Query(default="", max_length=200), campaign: str = Query(default="", max_length=200), created_from: datetime = Query(None), created_before: datetime = Query(None), offset: int = Query(default=0, ge=0), limit: int = Query(default=30, ge=1, le=100)):
     _, workspace = await access(request, ws_id)
-    query = apply_lead_filters(lead_query(ws_id), search, campaign, created_from, created_before, **{key: request.query_params.get(key, "") for key in ("sales_agent_id", "channel_partner_id", "introduced_by_id")})
+    query = apply_lead_filters(lead_query(ws_id), search, campaign, created_from, created_before, **{key: request.query_params.get(key, "") for key in PIPELINE_FILTERS})
     return await pipeline_stage(db_from(request), workspace, {**query, "status": status}, offset, limit)
 
 
@@ -61,7 +63,7 @@ async def pipeline_stage(db, workspace, query, offset, limit):
 @router.get("/pipeline-value")
 async def pipeline_value(ws_id: str, request: Request, search: str = Query(default="", max_length=200), campaign: str = Query(default="", max_length=200), created_from: datetime = Query(None), created_before: datetime = Query(None), status: str = Query(default="all", max_length=100)):
     _, workspace = await access(request, ws_id)
-    query = apply_lead_filters(lead_query(ws_id), search, campaign, created_from, created_before, **{key: request.query_params.get(key, "") for key in ("sales_agent_id", "channel_partner_id", "introduced_by_id")})
+    query = apply_lead_filters(lead_query(ws_id), search, campaign, created_from, created_before, **{key: request.query_params.get(key, "") for key in PIPELINE_FILTERS})
     return await pipeline_total(db_from(request), workspace, query, status)
 
 

@@ -49,7 +49,7 @@ def test_workspace_membership_lifecycle(monkeypatch):
             assert accepted.status_code == 200, accepted.text
             assert (await client.post(f"/membership-invitations/{token}/accept")).status_code == 410
             visible = await accessible_workspaces(db, await db.users.find_one({"_id": agent}))
-            assert visible == [{"id": str(ws), "name": "Private workspace", "access_role": "sales_agent"}]
+            assert visible == [{"id": str(ws), "name": "Private workspace", "access_role": "sales_agent", "shared_by": visible[0].get("shared_by")}] and visible[0]["shared_by"]   # a shared workspace names its owner
             membership = await db.workspace_memberships.find_one({"user_id": str(agent), "workspace_id": str(ws)})
             shell = await workspace_shell(db, await db.workspaces.find_one({"_id": ws}), membership)
             assert shell["shared_by"] == {"name": "owner", "email": "owner@example.com"}

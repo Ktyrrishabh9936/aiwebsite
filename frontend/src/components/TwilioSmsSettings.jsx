@@ -42,7 +42,7 @@ export default function TwilioSmsSettings({ wsId }) {
   };
 
   return (
-    <section className="rounded-xl border bg-card p-5 space-y-4 xl:col-span-2">
+    <section className="sx-card rounded-xl border bg-card p-5 space-y-4 xl:col-span-2">
       <div>
         <h3 className="font-bold flex items-center gap-2"><MessageSquare className="w-4 h-4 text-primary" /> Twilio SMS</h3>
         <p className="mt-1 text-sm text-muted-foreground">Send SMS to a lead from their saved phone number. Twilio charges for sent messages.</p>

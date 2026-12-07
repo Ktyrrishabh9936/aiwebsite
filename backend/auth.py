@@ -309,6 +309,8 @@ async def get_current_user_and_workspace(request: Request, db, workspace_id: str
         raise HTTPException(status_code=404, detail="Workspace not found")
     if str(workspace.get("user_id")) != str(user.get("_id")) and user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Forbidden")
+    from activity_log import record as record_activity   # admin metrics: who used which workspace
+    await record_activity(db, workspace_id, user["_id"], "active", request)
     return user, workspace
 
 

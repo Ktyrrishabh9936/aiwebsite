@@ -39,7 +39,7 @@ test("a new workspace chooses the free trial, drafts details with AI and starts 
   await act(async () => button("Start 14-day free trial").click());
   // The trial path never mentions providers, accounts or keys (only the "own agent" option does).
   expect(button("Start 14-day free trial").textContent).not.toMatch(/sarvam|plivo|api key/i);
-  expect(container.querySelector("p.text-xs").textContent).not.toMatch(/sarvam|plivo|api key/i);
+  expect(container.querySelector("[data-trial-note]").textContent).not.toMatch(/sarvam|plivo|api key/i);
   expect(field("Business name").value).toBe("Acme Homes");
   await act(async () => button("Generate with AI").click());
   expect(field("Agent behaviour").value).toBe("Ask budget first.");

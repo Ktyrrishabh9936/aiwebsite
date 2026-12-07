@@ -28,6 +28,7 @@ from manager_agent import router as manager_agent_router
 from sales_leadership import router as sales_router, leadership_loop, sales_strategy
 from brain_conversation import router as brain_conversation_router
 from brain_versions import router as brain_versions_router, record as record_brain_version
+from brain_learning import router as brain_learning_router, loop as brain_learning_loop, keep_owner_edits
 from coding import build_coding_router
 import agents
 import llm_service
@@ -127,6 +128,8 @@ async def owned_workspace(ws_id, user):
         raise HTTPException(404, "Workspace not found")
     if str(ws["user_id"]) != str(user["_id"]) and user.get("role") != "admin":
         raise HTTPException(403, "Forbidden")
+    from activity_log import record as record_activity   # admin metrics: who used which workspace
+    await record_activity(db, ws_id, user["_id"])
     return ws
 
 
@@ -257,6 +260,7 @@ async def _build_brain_bg(ws_id, url, model_id):
             raise ValueError(f"No readable pages found while crawling {url}. The site may block crawlers or return no HTML content.")
         with usage_scope(ws_id, "brain_training"):
             brain = await agents.build_brain(model_id, crawl)
+        brain = await keep_owner_edits(db, ws_id, brain)   # the owner's own edits survive a re-train
         name = brain.get("business_profile", {}).get("company_name") or url
         await db.workspaces.update_one({"_id": oid(ws_id)},
                                        {"$set": {"brain": brain, "brain_status": "ready", "name": name}})
@@ -1309,11 +1313,15 @@ api.include_router(crm_performance_router)
 api.include_router(crm_workspace_router)
 api.include_router(properties_router)
 api.include_router(catalog_router)
+from workspace_duplicate import router as workspace_duplicate_router
+api.include_router(workspace_duplicate_router)
 api.include_router(sales_modules_router)
 api.include_router(ai_usage_router)
 api.include_router(billing_router)
 from plans import router as plans_router
 api.include_router(plans_router)
+from setup_status import router as setup_status_router
+api.include_router(setup_status_router)
 from admin_metrics import router as admin_metrics_router
 api.include_router(admin_metrics_router)
 api.include_router(push_router)
@@ -1321,6 +1329,7 @@ api.include_router(manager_agent_router)
 api.include_router(sales_router)
 api.include_router(brain_conversation_router)
 api.include_router(brain_versions_router)
+api.include_router(brain_learning_router)
 from onboarding import router as onboarding_router
 from lead_forms import router as lead_forms_router, public_router as lead_forms_public_router
 api.include_router(onboarding_router)
@@ -1333,8 +1342,14 @@ from ai_ops_meetings import router as ai_ops_meetings_router
 api.include_router(connectors_router)
 api.include_router(ai_ops_router)
 api.include_router(ai_ops_public_router)
+from lead_plans import router as lead_plans_router, public_router as lead_plans_public_router
+api.include_router(lead_plans_router)
+api.include_router(lead_plans_public_router)
 api.include_router(ai_agents_router)
 api.include_router(ai_ops_meetings_router)
+from automations import router as automations_router, public_router as automations_public_router, automations_loop
+api.include_router(automations_router)
+api.include_router(automations_public_router)
 api.include_router(build_voice_router(db, manager_service, owned_workspace, require_user))
 
 app.include_router(build_auth_router(db))
@@ -1375,11 +1390,13 @@ async def startup():
         if os.environ.get("VERCEL"):
             logger.warning("Background loops are enabled on Vercel; keep them enabled for compatibility until a durable worker is deployed")
         app.state.sales_leadership_job = asyncio.create_task(leadership_loop(db))
+        app.state.brain_learning_job = asyncio.create_task(brain_learning_loop(db))
         asyncio.create_task(scheduler_loop())
         asyncio.create_task(google_sheets_poller_loop())
         from sarvam_inbound import sweep_loop as sarvam_inbound_sweep_loop
         app.state.sarvam_inbound_sweep = asyncio.create_task(sarvam_inbound_sweep_loop(db))
         app.state.ai_ops_job = asyncio.create_task(ai_ops_loop(db))
+        app.state.automations_job = asyncio.create_task(automations_loop(db))
         if not os.environ.get("VERCEL"):
             app.state.push_scheduler = asyncio.create_task(push_scheduler(db))
     else:

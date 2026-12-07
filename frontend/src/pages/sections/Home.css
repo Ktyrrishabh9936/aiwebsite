@@ -91,3 +91,17 @@
   .hm-input input, .hm-input button { height: 44px; }
   .hm-input button { width: 44px; }
 }
+
+/* Phone approval cards (HomePhone board): shown instead of the desktop cards at phone width. */
+.hm-phone-approvals { display: none; }
+@media (max-width: 760px) {
+  .hm-ai-body > .hm-approval { display: none; }
+  .hm-brief-kind { display: none; }
+  .hm-phone-approvals { display: flex; flex-direction: column; gap: 14px; }
+  .hm-papproval { padding: 14px; border-radius: var(--sm-radius-card); background: var(--sm-surface); border: 1px solid var(--sm-warning); }
+  .hm-papproval > p { margin: 0 0 4px; font-size: 11px; font-weight: 600; color: var(--sm-warning); }
+  .hm-papproval > p + p { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--sm-warm-ivory); }
+  .hm-papproval > p[data-muted] { font-weight: 400; color: var(--sm-text-secondary); }
+  .hm-papproval > div { display: flex; gap: 8px; }
+  .hm-papproval > div > :is(a, button) { flex: 1; height: 44px; justify-content: center; font-size: 14px; }
+}

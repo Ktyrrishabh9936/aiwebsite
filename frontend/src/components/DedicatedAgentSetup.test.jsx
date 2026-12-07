@@ -19,32 +19,68 @@ let container, root;
 beforeEach(() => { global.IS_REACT_ACT_ENVIRONMENT = true; container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container); });
 afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMocks(); });
 const button = (text) => [...container.querySelectorAll("button")].find((item) => item.textContent.trim() === text);
-const options = () => [...container.querySelectorAll("details")].find((item) => item.textContent.includes("More options"));
+const field = (label) => [...container.querySelectorAll("label")].find((item) => item.textContent.startsWith(label)).querySelector("input, select, textarea");
+const type = async (element, value) => act(async () => {
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), "value").set.call(element, value);
+  element.dispatchEvent(new Event(element.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
+});
 
-test("auto-filled Sarvam fields stay folded away and the agent is created with the same request as before", async () => {
+test("the design's fields are shown and the agent is created with them", async () => {
   api.get.mockImplementation(routes(true));
-  api.post.mockResolvedValue({ data: { creation: { agent_name: "Doon Alliance Lead Qualifier" }, provider: { status: "connected" } } });
+  api.post.mockResolvedValue({ data: { creation: { agent_name: "Doon Alliance Lead Qualifier", app_version: 1 }, provider: { status: "connected" } } });
   const onConnected = jest.fn();
   await act(async () => root.render(<DedicatedAgentSetup workspaceId="A" profile={PROFILE} configured={false} onConnected={onConnected} />));
   expect(container.textContent).toContain("Connected as owner@example.com");
-  expect(container.textContent).toContain("Calls will come from +917971413693 (Main line).");
-  expect(options().open).toBe(false);                                   // nothing technical on show
+  expect(field("Phone line").value).toBe("conn-1|+917971413693");
+  expect(field("Phone line").textContent).toContain("Main line · +917971413693");
+  expect(container.querySelectorAll('.va-langs input[type="checkbox"]')).toHaveLength(13);
+  expect(field("Opening line").value).toBe("Hi, am I speaking with {{lead_name}}?");
   expect(container.querySelector('input[type="password"]')).toBeNull(); // the saved key is never asked for again
-  await act(async () => button("Create my agent").click());
+  expect(button("Save changes and publish")).toBeUndefined();           // nothing to publish to yet
+  await act(async () => button("Create agent").click());
   expect(api.post).toHaveBeenCalledWith("/workspaces/A/voice-providers/sarvam/agents", {
     creation_key: expect.any(String), agent_name: "Doon Alliance Lead Qualifier", business_name: "Doon Alliance", offer: "Premium gated townships.", objective: "",
     instructions: "Ask the budget first.", connection_id: "conn-1", agent_phone_number: "+917971413693", initial_language: "English", supported_languages: ["English", "Hindi"] });
   expect(onConnected).toHaveBeenCalledTimes(1);
   expect(container.querySelector('[role="status"]').textContent).toContain("Connection verified");
+  expect([...container.querySelectorAll(".va-steps li")].map((item) => [item.textContent, item.hasAttribute("data-done")])).toEqual([["✓Agent created in Sarvam", true], ["✓Your instructions written", true],
+    ["✓Checked", true], ["✓Published as version 1", true], ["✓Saved to SalesMars: calls use it now", true]]);
 });
 
-test("the options open by themselves when the calling key is still needed", async () => {
+test("objective, languages and opening line are sent when the owner sets them", async () => {
+  api.get.mockImplementation(routes(true));
+  api.post.mockResolvedValue({ data: { creation: { agent_name: "x" }, provider: { status: "connected" } } });
+  await act(async () => root.render(<DedicatedAgentSetup workspaceId="A" profile={PROFILE} configured={false} />));
+  await type(field("Call objective"), "Book a site visit");
+  await type(field("Opening line"), "Namaste {{lead_name}}, this is Priya.");
+  await act(async () => [...container.querySelectorAll(".va-langs label")].find((item) => item.textContent === "Tamil").querySelector("input").click());
+  await act(async () => button("Create agent").click());
+  expect(api.post.mock.calls[0][1]).toMatchObject({ objective: "Book a site visit", intro_message: "Namaste {{lead_name}}, this is Priya.", supported_languages: ["English", "Hindi", "Tamil"] });
+});
+
+test("the calling key is asked for when it is still needed", async () => {
   api.get.mockImplementation(routes(false));
   await act(async () => root.render(<DedicatedAgentSetup workspaceId="A" profile={PROFILE} configured={false} />));
-  expect(options().open).toBe(true);
-  expect(options().textContent).toContain("needs your input");
   expect(container.querySelector('input[type="password"]')).not.toBeNull();
-  expect(button("Create my agent").disabled).toBe(true);
+  expect(button("Create agent").disabled).toBe(true);
+});
+
+test("an agent in use can be re-published, and an expired sign-in is shown in amber with Reconnect", async () => {
+  api.get.mockImplementation(routes(true));
+  api.post.mockResolvedValue({ data: { current: 4, versions: [], intro_skipped: false } });
+  const onConnected = jest.fn();
+  await act(async () => root.render(<DedicatedAgentSetup workspaceId="A" profile={PROFILE} configured onConnected={onConnected} />));
+  expect(button("Reconnect")).toBeTruthy();
+  await act(async () => button("Save changes and publish").click());
+  expect(api.post).toHaveBeenCalledWith("/workspaces/A/voice-providers/sarvam/republish", { offer: "Premium gated townships.", objective: "", instructions: "Ask the budget first.", initial_language: "English", supported_languages: ["English", "Hindi"] });
+  expect(container.querySelector('[role="status"]').textContent).toContain("Published as version 4");
+  expect(onConnected).toHaveBeenCalledTimes(1);
+
+  api.post.mockRejectedValue({ response: { data: { detail: { code: "account_reconnect_required", message: "Sign in to Sarvam again." } } } });
+  await act(async () => button("Save changes and publish").click());
+  expect(container.querySelector('.va-note[data-tone="warn"]').textContent).toContain("Sign-in expired.");
+  expect(button("Reconnect Sarvam")).toBeTruthy();
+  expect(container.querySelector('.va-dot[data-state="expired"]')).not.toBeNull();
 });
 
 test("the connected agent is shown as a readable page with its greeting and instructions", async () => {
@@ -54,7 +90,7 @@ test("the connected agent is shown as a readable page with its greeting and inst
     inputs: [{ name: "lead_name", description: "Lead name" }], outputs: [{ name: "budget", description: "Explicit amount" }], settings: [["Calls from", "+917971413693"]], note: "Created with these instructions." } });
   await act(async () => root.render(<VoiceAgentDetails workspaceId="A" />));
   expect(api.get).toHaveBeenCalledWith("/workspaces/A/ai-agents/voice-details");
-  expect(container.textContent).toContain("Doon Alliance/ v2");
+  expect(container.textContent).toContain("Doon Alliance / v2");
   expect(container.textContent).toContain("Hi, am I speaking with {} lead_name?");
   expect([...container.querySelectorAll("h5")].map((item) => item.textContent)).toEqual(["Role", "Call inputs", "Objective", "Business and offer"]);
   expect(container.querySelector("li").textContent).toBe("lead_name: the lead's name");

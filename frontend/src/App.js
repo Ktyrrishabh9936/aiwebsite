@@ -32,6 +32,10 @@ const SettingsDeveloper = lazy(() => import("./pages/sections/SettingsDeveloper"
 const Crew = lazy(() => import("./pages/sections/Crew"));
 const Autonomy = lazy(() => import("./pages/sections/Autonomy"));
 const VoiceAgent = lazy(() => import("./pages/sections/VoiceAgent"));
+const Automations = lazy(() => import("./pages/sections/Automations"));
+const AutomationEdit = lazy(() => import("./pages/sections/AutomationEdit"));
+const AutomationChat = lazy(() => import("./pages/sections/AutomationChat"));
+const Characters = lazy(() => import("./pages/sections/Characters"));
 const BrainHistory = lazy(() => import("./pages/sections/BrainHistory"));
 const Strategy = lazy(() => import("./pages/sections/Strategy"));
 const AdminMetrics = lazy(() => import("./pages/AdminMetrics"));
@@ -69,6 +73,7 @@ const ProductsServices = lazy(() => import("./pages/sections/ProductsServices"))
 const DailyPlan = lazy(() => import("./pages/sections/DailyPlan"));
 const AgentsDirectory = lazy(() => import("./pages/sections/Agents"));
 const PlanApproval = lazy(() => import("./pages/PlanApproval"));
+const OwnerApproval = lazy(() => import("./pages/OwnerApproval"));
 
 // Old lead links (crm?lead=…) open the new lead page; the old CRM screen stays for its remaining tabs.
 function CrmRoute() {
@@ -111,6 +116,7 @@ function App() {
               <Route path="/privacy" element={<Privacy />} />
               <Route path="/blog/:slug" element={<PublicBlog />} />
               <Route path="/plan" element={<PlanApproval />} />
+              <Route path="/approve" element={<OwnerApproval />} />
               <Route element={<Protected />}>
                 <Route path="/welcome" element={<Onboarding />} />
                 <Route path="/app" element={<Dashboard />} />
@@ -161,6 +167,10 @@ function App() {
                   <Route path="agents" element={<Crew />} />
                   <Route path="agents/autonomy" element={<Autonomy />} />
                   <Route path="agents/voice" element={<VoiceAgent />} />
+                  <Route path="agents/automations" element={<Automations />} />
+                  <Route path="agents/automations/setup" element={<AutomationChat />} />
+                  <Route path="agents/automations/:automationId" element={<AutomationEdit />} />
+                  <Route path="agents/characters" element={<Characters />} />
                   <Route path="brain/history" element={<BrainHistory />} />
                   <Route path="brain/strategy" element={<Strategy />} />
                   <Route path="crm" element={<CrmRoute />} />

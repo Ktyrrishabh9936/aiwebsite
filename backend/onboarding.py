@@ -72,6 +72,9 @@ async def _set_user_onboarding(db, user, updates):
     current = user.get("onboarding") or new_onboarding_state()
     merged = {**current, **updates, "updated_at": now_iso()}
     await db.users.update_one({"_id": user["_id"]}, {"$set": {"onboarding": merged}})
+    if updates.get("step"):
+        from activity_log import onboarding_step   # admin metrics: the quick-start funnel
+        await onboarding_step(db, user["_id"], updates["step"], merged.get("workspace_id"))
     return {**merged, "completed": bool(merged.get("completed_at"))}
 
 

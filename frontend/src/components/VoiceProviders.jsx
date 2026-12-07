@@ -2,13 +2,15 @@ import { formatDateTime } from "../lib/timezone";
 import { useEffect, useRef, useState } from "react";
 import api, { formatError } from "../lib/api";
 import SarvamPasteSignIn from "./SarvamPasteSignIn";
+import "../styles/salesmars.css";
+import "./VoiceAgent.css";
 
 const fields = {
   plivo: [["auth_id", "Auth ID"], ["from_number", "Calling phone number"], ["trigger_url", "Plivo agent flow URL"], ["flow_id", "Flow ID (optional)"], ["staff_number", "Staff bridge number (optional)"]],
   sarvam: [["organization_id", "Sarvam organization ID"], ["workspace_id", "Sarvam workspace ID"], ["app_id", "Agent / App ID"], ["app_version", "Committed app version"], ["connection_id", "Telephony connection ID"], ["agent_phone_number", "Agent phone number"]],
 };
 const secrets = { plivo: [["auth_token", "Auth token"], ["callback_token", "Callback token (32+ characters, optional with signatures)"], ["bearer_token", "Flow bearer token (only for bearer authentication)"]], sarvam: [["api_key", "Voice Agents API key"]] };
-const input = "w-full border rounded px-3 py-2 bg-background text-sm";
+const input = "va-input";
 const LANGUAGES = ["English", "Hindi", "Bengali", "Gujarati", "Kannada", "Konkani", "Malayalam", "Tamil", "Telugu", "Punjabi", "Odia", "Marathi", "Assamese"];
 const newCreationKey = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `k-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 const agentNameFor = (business) => `${(business || "AREVEI").replace(/[^\w\- ()]/g, " ").replace(/\s+/g, " ").trim().slice(0, 34) || "AREVEI"} Lead Qualifier`;
@@ -17,9 +19,9 @@ const errorMessage = (error, fallback) => errorDetail(error)?.message || (error?
   : !error?.response ? (error?.message && !error?.request ? error.message : fallback) : `The backend returned HTTP ${error.response.status}.`);
 const ACCOUNT_LABELS = { connected: "connected", expired: "signed out (Sarvam ends sign-ins after 24 hours; calls keep working)", disconnected: "not connected", unavailable: "status unavailable" };
 
-export default function VoiceProviders({ workspaceId }) {
+export default function VoiceProviders({ workspaceId, initialProvider }) {
   const [providers, setProviders] = useState([]);
-  const [provider, setProvider] = useState("plivo");
+  const [provider, setProvider] = useState(initialProvider || "plivo");
   const [draft, setDraft] = useState({ config: {}, enabled: false });
   const [credentials, setCredentials] = useState({});
   const [busy, setBusy] = useState(false);
@@ -82,9 +84,11 @@ export default function VoiceProviders({ workspaceId }) {
     api.get(base).then(({ data }) => {
       if (!active) return;
       setProviders(data);
-      setProvider(data.find((item) => item.is_default)?.provider || "plivo");
+      setProvider(initialProvider || data.find((item) => item.is_default)?.provider || "plivo");
     }).catch(() => { if (active) setMessage("Could not load voice providers"); });
     return () => { active = false; };
+    // The provider to open first is only read when the list loads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [base]);
   useEffect(() => {
     const config = { ...(selected?.config || {}) };
@@ -239,100 +243,100 @@ export default function VoiceProviders({ workspaceId }) {
   };
 
   const sarvamMode = draft.config.payload_mode || "legacy";
-  return <section className="rounded-xl border p-5 space-y-4 bg-card" aria-label="Voice providers">
-    <h2 className="font-bold text-lg">Voice Providers</h2>
-    <p className="text-sm text-muted-foreground">Configure automated lead qualification calls for this workspace.</p>
-    <fieldset disabled={busy} className="space-y-4">
-      <label className="block text-sm">Provider<select className={input} value={provider} onChange={(e) => { setProvider(e.target.value); setMessage(""); }}><option value="plivo">Plivo</option><option value="sarvam">Sarvam</option></select></label>
-      <label className="flex gap-2 text-sm"><input type="checkbox" checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })} />Enabled</label>
+  return <section className="sm va" data-card aria-label="Voice providers">
+    <h2 className="va-title">Voice Providers</h2>
+    <p className="va-muted">Configure automated lead qualification calls for this workspace.</p>
+    <fieldset disabled={busy} className="va-set">
+      <label className="va-label">Provider<select className={input} value={provider} onChange={(e) => { setProvider(e.target.value); setMessage(""); }}><option value="plivo">Plivo</option><option value="sarvam">Sarvam</option></select></label>
+      <label className="va-check"><input type="checkbox" checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })} />Enabled</label>
 
       {provider === "sarvam" && <>
-        <label className="block text-sm">Agent input mode
+        <label className="va-label">Agent input mode
           <select aria-label="Agent input mode" className={input} value={sarvamMode} onChange={(e) => setDraft({ ...draft, config: { ...draft.config, payload_mode: e.target.value } })}>
             <option value="lead_context_v1">Lead context (recommended)</option>
             <option value="legacy">Existing agent (legacy variables)</option>
           </select>
         </label>
-        <p className="text-xs text-muted-foreground">{sarvamMode === "lead_context_v1" ? "AREVEI sends lead_name, lead_phone, and a dynamic lead_context to every call." : "Keeps the original variables expected by your current working agent."}</p>
-        <details className="border rounded-lg p-3 space-y-3">
-          <summary className="font-medium text-sm cursor-pointer">Set up a new Sarvam agent</summary>
-          <p className="text-xs text-muted-foreground mt-3">Add the business details once. AREVEI will create the prompt and exact variable checklist.</p>
-          <div className="grid sm:grid-cols-2 gap-3 mt-3">
-            <label className="text-sm">Business name<input className={input} value={guideForm.business_name} onChange={(e) => setGuideForm({ ...guideForm, business_name: e.target.value })} placeholder="Uses workspace name if blank" /></label>
-            <label className="text-sm">Product or service<input className={input} value={guideForm.offer} onChange={(e) => setGuideForm({ ...guideForm, offer: e.target.value })} placeholder="Uses qualification profile if blank" /></label>
-            <label className="text-sm sm:col-span-2">Call objective<input className={input} value={guideForm.objective} onChange={(e) => setGuideForm({ ...guideForm, objective: e.target.value })} placeholder="Qualify the lead and agree on the next step" /></label>
-            <label className="text-sm sm:col-span-2">Additional instructions<textarea className={input} rows="3" value={guideForm.instructions} onChange={(e) => setGuideForm({ ...guideForm, instructions: e.target.value })} placeholder="Optional policies, tone, language, or handoff rules" /></label>
+        <p className="va-small">{sarvamMode === "lead_context_v1" ? "AREVEI sends lead_name, lead_phone, and a dynamic lead_context to every call." : "Keeps the original variables expected by your current working agent."}</p>
+        <details className="va-details">
+          <summary className="va-sum">Set up a new Sarvam agent</summary>
+          <p className="va-small">Add the business details once. AREVEI will create the prompt and exact variable checklist.</p>
+          <div className="va-g2">
+            <label className="va-label">Business name<input className={input} value={guideForm.business_name} onChange={(e) => setGuideForm({ ...guideForm, business_name: e.target.value })} placeholder="Uses workspace name if blank" /></label>
+            <label className="va-label">Product or service<input className={input} value={guideForm.offer} onChange={(e) => setGuideForm({ ...guideForm, offer: e.target.value })} placeholder="Uses qualification profile if blank" /></label>
+            <label className="va-label va-span2">Call objective<input className={input} value={guideForm.objective} onChange={(e) => setGuideForm({ ...guideForm, objective: e.target.value })} placeholder="Qualify the lead and agree on the next step" /></label>
+            <label className="va-label va-span2">Additional instructions<textarea className={input} rows="3" value={guideForm.instructions} onChange={(e) => setGuideForm({ ...guideForm, instructions: e.target.value })} placeholder="Optional policies, tone, language, or handoff rules" /></label>
           </div>
-          <div className="border rounded p-3 space-y-3 mt-3" aria-label="Sarvam account">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-medium">Sarvam account: {ACCOUNT_LABELS[account.status] || account.status}{account.connected_by ? ` (${account.connected_by})` : ""}</p>
+          <div className="va-box" aria-label="Sarvam account">
+            <div className="va-head">
+              <p className="va-status">Sarvam account: {ACCOUNT_LABELS[account.status] || account.status}{account.connected_by ? ` (${account.connected_by})` : ""}</p>
               {sarvamAccountConnected
-                ? <button type="button" className="underline text-xs" onClick={disconnectAccount}>Disconnect</button>
-                : <button type="button" className="border rounded px-3 py-2 text-sm" onClick={connectAccount}>Connect Sarvam account</button>}
+                ? <button type="button" className="va-text" onClick={disconnectAccount}>Disconnect</button>
+                : <button type="button" className="va-btn" onClick={connectAccount}>Connect Sarvam account</button>}
             </div>
             {pasting && !sarvamAccountConnected && <SarvamPasteSignIn workspaceId={workspaceId} onCancel={() => setPasting(false)}
               onConnected={async () => { setPasting(false); setCreateMessage("Sarvam account connected."); await loadAccount(); }} />}
             {sarvamAccountConnected ? <>
-              <p className="text-xs text-muted-foreground">AREVEI creates the agent with your business details above, configures the lead-context inputs and qualification outputs, commits a version and connects it here.</p>
-              <div className="grid sm:grid-cols-2 gap-3">
-                <label className="text-sm">Agent name<input className={input} maxLength="50" value={createForm.agent_name} placeholder={agentNameFor(guideForm.business_name)} onChange={(e) => setCreateForm({ ...createForm, agent_name: e.target.value })} /></label>
-                <label className="text-sm">Language<select aria-label="Agent language" className={input} value={createForm.initial_language} onChange={(e) => setCreateForm({ ...createForm, initial_language: e.target.value, voice_id: "" })}>{LANGUAGES.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
-                <label className="text-sm">Telephony connection<select aria-label="Telephony connection" className={input} value={createForm.connection_id} onChange={(e) => { const item = connections.find((c) => c.connection_id === e.target.value); setCreateForm({ ...createForm, connection_id: e.target.value, agent_phone_number: item?.phone_numbers?.[0] || "" }); }}>
+              <p className="va-small">AREVEI creates the agent with your business details above, configures the lead-context inputs and qualification outputs, commits a version and connects it here.</p>
+              <div className="va-g2">
+                <label className="va-label">Agent name<input className={input} maxLength="50" value={createForm.agent_name} placeholder={agentNameFor(guideForm.business_name)} onChange={(e) => setCreateForm({ ...createForm, agent_name: e.target.value })} /></label>
+                <label className="va-label">Language<select aria-label="Agent language" className={input} value={createForm.initial_language} onChange={(e) => setCreateForm({ ...createForm, initial_language: e.target.value, voice_id: "" })}>{LANGUAGES.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
+                <label className="va-label">Telephony connection<select aria-label="Telephony connection" className={input} value={createForm.connection_id} onChange={(e) => { const item = connections.find((c) => c.connection_id === e.target.value); setCreateForm({ ...createForm, connection_id: e.target.value, agent_phone_number: item?.phone_numbers?.[0] || "" }); }}>
                   {connections.length === 0 && <option value="">No telephony connection in Sarvam yet</option>}
                   {connections.map((item) => <option key={item.connection_id} value={item.connection_id}>{item.name}{item.provider ? ` · ${item.provider}` : ""}</option>)}
                 </select></label>
-                <label className="text-sm">Agent phone number<select aria-label="Agent phone number" className={input} value={createForm.agent_phone_number} onChange={(e) => setCreateForm({ ...createForm, agent_phone_number: e.target.value })}>
+                <label className="va-label">Agent phone number<select aria-label="Agent phone number" className={input} value={createForm.agent_phone_number} onChange={(e) => setCreateForm({ ...createForm, agent_phone_number: e.target.value })}>
                   {(connections.find((c) => c.connection_id === createForm.connection_id)?.phone_numbers || []).map((phone) => <option key={phone} value={phone}>{phone}</option>)}
                   {!(connections.find((c) => c.connection_id === createForm.connection_id)?.phone_numbers || []).length && <option value="">No onboarded number</option>}
                 </select></label>
-                <label className="text-sm">Voice (optional)<select aria-label="Agent voice" className={input} value={createForm.voice_id} onChange={(e) => setCreateForm({ ...createForm, voice_id: e.target.value })}>
+                <label className="va-label">Voice (optional)<select aria-label="Agent voice" className={input} value={createForm.voice_id} onChange={(e) => setCreateForm({ ...createForm, voice_id: e.target.value })}>
                   <option value="">Sarvam default voice</option>
                   {voices.map((voice) => <option key={voice.voice_id} value={voice.voice_id}>{voice.name}{voice.gender ? ` · ${voice.gender}` : ""}</option>)}
                 </select></label>
-                {!selected?.configured_secrets?.includes("api_key") && <label className="text-sm">Voice Agents API key<input type="password" autoComplete="new-password" className={input} value={createForm.api_key} placeholder="Required for placing calls" onChange={(e) => setCreateForm({ ...createForm, api_key: e.target.value })} /></label>}
+                {!selected?.configured_secrets?.includes("api_key") && <label className="va-label">Voice Agents API key<input type="password" autoComplete="new-password" className={input} value={createForm.api_key} placeholder="Required for placing calls" onChange={(e) => setCreateForm({ ...createForm, api_key: e.target.value })} /></label>}
               </div>
-              <button type="button" className="rounded-lg bg-primary text-primary-foreground px-4 py-2 text-sm disabled:opacity-50" disabled={busy || !createForm.connection_id || !createForm.agent_phone_number} onClick={createAgent}>Create agent in Sarvam</button>
-            </> : <p className="text-xs text-muted-foreground">{account.error || "Connect the Sarvam account that owns your voice agents. AREVEI then creates and connects the agent for you; the manual guide below remains available."}</p>}
-            {createMessage && <p role="status" className="text-sm">{createMessage}</p>}
-            {creation?.status === "created_unsaved" && <button type="button" className="border rounded px-3 py-2 text-sm" onClick={finishConnecting}>Finish connecting</button>}
+              <button type="button" className="va-btn va-primary" disabled={busy || !createForm.connection_id || !createForm.agent_phone_number} onClick={createAgent}>Create agent in Sarvam</button>
+            </> : <p className="va-small">{account.error || "Connect the Sarvam account that owns your voice agents. AREVEI then creates and connects the agent for you; the manual guide below remains available."}</p>}
+            {createMessage && <p role="status" className="va-status">{createMessage}</p>}
+            {creation?.status === "created_unsaved" && <button type="button" className="va-btn" onClick={finishConnecting}>Finish connecting</button>}
           </div>
-          <p className="text-xs text-muted-foreground mt-3">Manual alternative: generate a prompt for Sarvam's AI agent builder.</p>
-          <button type="button" className="border rounded px-3 py-2 text-sm mt-1" onClick={generateGuide}>Generate setup guide</button>
-          {guideMessage && <p role="status" className="text-sm mt-2">{guideMessage}</p>}
-          {guide && <div className="space-y-3 mt-4" aria-label="Sarvam setup guide">
-            <div><p className="text-sm font-medium">Inputs Sarvam AI will configure</p><div className="flex flex-wrap gap-2 mt-1">{guide.variables.map((item) => <code key={item.name} className="border rounded px-2 py-1 text-xs">{item.name}</code>)}</div><p className="text-xs text-muted-foreground mt-1">Your existing qualification output variables will remain unchanged.</p></div>
-            <div><div className="flex items-center justify-between"><p className="text-sm font-medium">Sarvam AI setup prompt</p><button type="button" className="underline text-xs" onClick={() => copy(guide.prompt, "Sarvam setup prompt copied")}>Copy setup prompt</button></div><textarea readOnly aria-label="Generated Sarvam agent prompt" className={`${input} mt-1 font-mono`} rows="12" value={guide.prompt} /></div>
-            <ol className="list-decimal pl-5 text-xs space-y-1">{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
-            {guide.output_prompt && <details className="border rounded p-3">
-              <summary className="font-medium text-sm cursor-pointer">Creating a fresh agent? Add qualification outputs</summary>
-              <p className="text-xs text-muted-foreground mt-2">Paste this separately into Sarvam's AI builder after the main setup prompt. Existing working agents do not need it.</p>
-              <div className="flex items-center justify-between mt-3"><p className="text-sm font-medium">Output-variable setup prompt</p><button type="button" className="underline text-xs" onClick={() => copy(guide.output_prompt, "Output-variable setup prompt copied")}>Copy output prompt</button></div>
-              <textarea readOnly aria-label="Generated Sarvam output variable prompt" className={`${input} mt-1 font-mono`} rows="12" value={guide.output_prompt} />
-              <p className="text-sm font-medium mt-3">Outputs Sarvam AI will configure</p>
-              <div className="grid sm:grid-cols-2 gap-1 mt-1">{guide.output_variables?.map((item) => <code key={item.name} className="border rounded px-2 py-1 text-xs">{item.name} · {item.type}</code>)}</div>
-              <ol className="list-decimal pl-5 text-xs space-y-1 mt-3">{guide.fresh_agent_steps?.map((step) => <li key={step}>{step}</li>)}</ol>
+          <p className="va-small">Manual alternative: generate a prompt for Sarvam's AI agent builder.</p>
+          <button type="button" className="va-btn" onClick={generateGuide}>Generate setup guide</button>
+          {guideMessage && <p role="status" className="va-status">{guideMessage}</p>}
+          {guide && <div className="va-stack" aria-label="Sarvam setup guide">
+            <div><p className="va-status">Inputs Sarvam AI will configure</p><div className="va-actions">{guide.variables.map((item) => <code key={item.name} className="va-code">{item.name}</code>)}</div><p className="va-small">Your existing qualification output variables will remain unchanged.</p></div>
+            <div><div className="va-head"><p className="va-status">Sarvam AI setup prompt</p><button type="button" className="va-text" onClick={() => copy(guide.prompt, "Sarvam setup prompt copied")}>Copy setup prompt</button></div><textarea readOnly aria-label="Generated Sarvam agent prompt" className="va-input va-mono" rows="12" value={guide.prompt} /></div>
+            <ol className="va-steps-list">{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>
+            {guide.output_prompt && <details className="va-details">
+              <summary className="va-sum">Creating a fresh agent? Add qualification outputs</summary>
+              <p className="va-small">Paste this separately into Sarvam's AI builder after the main setup prompt. Existing working agents do not need it.</p>
+              <div className="va-head"><p className="va-status">Output-variable setup prompt</p><button type="button" className="va-text" onClick={() => copy(guide.output_prompt, "Output-variable setup prompt copied")}>Copy output prompt</button></div>
+              <textarea readOnly aria-label="Generated Sarvam output variable prompt" className="va-input va-mono" rows="12" value={guide.output_prompt} />
+              <p className="va-status">Outputs Sarvam AI will configure</p>
+              <div className="va-g2">{guide.output_variables?.map((item) => <code key={item.name} className="va-code">{item.name} · {item.type}</code>)}</div>
+              <ol className="va-steps-list">{guide.fresh_agent_steps?.map((step) => <li key={step}>{step}</li>)}</ol>
             </details>}
           </div>}
         </details>
       </>}
 
-      <details open className="border rounded-lg p-3">
-        <summary className="font-medium text-sm cursor-pointer">{provider === "sarvam" ? "Connect committed agent" : "Provider connection"}</summary>
-        <div className="grid sm:grid-cols-2 gap-3 mt-3">{fields[provider].map(([key, label]) => <label key={key} className="text-sm">{label}<input className={input} value={draft.config[key] ?? ""} onChange={(e) => setDraft({ ...draft, config: { ...draft.config, [key]: e.target.value } })} /></label>)}
-          {provider === "plivo" && <label className="text-sm">Flow authentication<select className={input} value={draft.config.auth_type || "basic"} onChange={(e) => setDraft({ ...draft, config: { ...draft.config, auth_type: e.target.value } })}><option value="basic">Account credentials</option><option value="bearer">Bearer token</option></select></label>}
-          {secrets[provider].filter(([key]) => key !== "bearer_token" || draft.config.auth_type === "bearer").map(([key, label]) => <label key={key} className="text-sm">{label}<input type="password" autoComplete="new-password" className={input} value={credentials[key] || ""} placeholder={selected?.configured_secrets?.includes(key) ? "Saved •••••••• — enter to replace" : "Not configured"} onChange={(e) => setCredentials({ ...credentials, [key]: e.target.value })} /></label>)}
-          {provider === "sarvam" && <div className="text-sm border rounded p-3 space-y-2" aria-label="Callback Security"><p className="font-medium">Callback Security</p><p>✓ Automatically configured</p><button type="button" className="underline disabled:opacity-50" disabled={!selected?.callback_security_configured} onClick={regenerateCallbackSecurity}>Regenerate Secret</button></div>}
+      <details open className="va-details">
+        <summary className="va-sum">{provider === "sarvam" ? "Connect committed agent" : "Provider connection"}</summary>
+        <div className="va-g2">{fields[provider].map(([key, label]) => <label key={key} className="va-label">{label}<input className={input} value={draft.config[key] ?? ""} onChange={(e) => setDraft({ ...draft, config: { ...draft.config, [key]: e.target.value } })} /></label>)}
+          {provider === "plivo" && <label className="va-label">Flow authentication<select className={input} value={draft.config.auth_type || "basic"} onChange={(e) => setDraft({ ...draft, config: { ...draft.config, auth_type: e.target.value } })}><option value="basic">Account credentials</option><option value="bearer">Bearer token</option></select></label>}
+          {secrets[provider].filter(([key]) => key !== "bearer_token" || draft.config.auth_type === "bearer").map(([key, label]) => <label key={key} className="va-label">{label}<input type="password" autoComplete="new-password" className={input} value={credentials[key] || ""} placeholder={selected?.configured_secrets?.includes(key) ? "Saved •••••••• — enter to replace" : "Not configured"} onChange={(e) => setCredentials({ ...credentials, [key]: e.target.value })} /></label>)}
+          {provider === "sarvam" && <div className="va-box" aria-label="Callback Security"><p className="va-status">Callback Security</p><p>✓ Automatically configured</p><button type="button" className="va-text" disabled={!selected?.callback_security_configured} onClick={regenerateCallbackSecurity}>Regenerate Secret</button></div>}
         </div>
       </details>
-      <div className="flex gap-3"><button type="button" className="border rounded px-3 py-2 text-sm" onClick={() => run()}>Save</button><button type="button" className="border rounded px-3 py-2 text-sm" onClick={() => run(true)}>Save & Test Connection</button></div>
+      <div className="va-actions"><button type="button" className="va-btn" onClick={() => run()}>Save</button><button type="button" className="va-btn" onClick={() => run(true)}>Save & Test Connection</button></div>
     </fieldset>
-    <p className="text-sm">Status: {(selected?.status || "missing_configuration").replaceAll("_", " ")}{selected?.is_default && " · Workspace default"}{selected?.last_verified_at && ` · Checked ${formatDateTime(selected.last_verified_at)}`}</p>
-    {message && <p role="status" className="text-sm">{message}</p>}
-    {provider === "sarvam" && message.includes("cannot be decrypted") && <div className="border rounded-lg p-4 space-y-3"><p className="text-sm">The saved API key is unreadable. Enter your Sarvam Voice Agents API key above, then reconnect. Agent settings are preserved. Callback security will be regenerated; update the callback URL in Sarvam using the refreshed webhook details below.</p><button type="button" disabled={busy || !credentials.api_key?.trim()} className="rounded-lg bg-primary text-primary-foreground px-4 py-2 text-sm disabled:opacity-50" onClick={() => run(true, true)}>Reconnect Sarvam</button></div>}
-    <div className="space-y-2"><h3 className="font-semibold text-sm">Webhooks</h3><p className="text-xs text-muted-foreground">{selected?.last_callback_at ? `Last verified callback: ${formatDateTime(selected.last_callback_at)}` : "No verified callback received yet"}</p>
-      {selected?.webhooks?.message && <p className="text-sm">{selected.webhooks.message}</p>}
-      {selected?.webhooks?.endpoints?.map((endpoint) => <div key={endpoint.event} className="text-xs border rounded p-2 space-y-1"><p>{endpoint.method} · {endpoint.event}</p><code className="break-all">{endpoint.url}</code><button type="button" className="block underline" onClick={() => copy(endpoint.url, "Webhook URL copied")}>Copy</button></div>)}
-      <p className="text-xs text-muted-foreground">{provider === "plivo" ? "Use Plivo signatures, or send your saved callback token in the X-Arevei-Webhook-Token header for qualification results." : "Callback URLs and authentication metadata are attached automatically to each outbound call."}</p>
+    <p className="va-status">Status: {(selected?.status || "missing_configuration").replaceAll("_", " ")}{selected?.is_default && " · Workspace default"}{selected?.last_verified_at && ` · Checked ${formatDateTime(selected.last_verified_at)}`}</p>
+    {message && <p role="status" className="va-status">{message}</p>}
+    {provider === "sarvam" && message.includes("cannot be decrypted") && <div className="va-box"><p className="va-status">The saved API key is unreadable. Enter your Sarvam Voice Agents API key above, then reconnect. Agent settings are preserved. Callback security will be regenerated; update the callback URL in Sarvam using the refreshed webhook details below.</p><button type="button" disabled={busy || !credentials.api_key?.trim()} className="va-btn va-primary" onClick={() => run(true, true)}>Reconnect Sarvam</button></div>}
+    <div className="va-stack"><h3 className="va-title">Webhooks</h3><p className="va-small">{selected?.last_callback_at ? `Last verified callback: ${formatDateTime(selected.last_callback_at)}` : "No verified callback received yet"}</p>
+      {selected?.webhooks?.message && <p className="va-status">{selected.webhooks.message}</p>}
+      {selected?.webhooks?.endpoints?.map((endpoint) => <div key={endpoint.event} className="va-box"><p>{endpoint.method} · {endpoint.event}</p><code className="va-code">{endpoint.url}</code><button type="button" className="va-text" onClick={() => copy(endpoint.url, "Webhook URL copied")}>Copy</button></div>)}
+      <p className="va-small">{provider === "plivo" ? "Use Plivo signatures, or send your saved callback token in the X-Arevei-Webhook-Token header for qualification results." : "Callback URLs and authentication metadata are attached automatically to each outbound call."}</p>
     </div>
   </section>;
 }

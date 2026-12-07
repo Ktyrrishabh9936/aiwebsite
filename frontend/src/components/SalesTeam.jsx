@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import api, { formatError } from "../lib/api";
 import { toast } from "sonner";
 import WorkspaceMembers from "./WorkspaceMembers";
+import "../styles/salesmars.css";
+import "./SettingsNav.css";
 
 export function useSalesPeople(wsId) {
   const [people, setPeople] = useState([]);
@@ -38,7 +40,7 @@ export function SalesAssignment({ wsId, lead, onUpdated }) {
   </section>;
 }
 
-export default function SalesTeam({ wsId }) {
+export default function SalesTeam({ wsId, invite = true }) {
   const [, setPeople] = useState([]);
   const [report, setReport] = useState(null);
   const [propertyId, setPropertyId] = useState("");
@@ -68,9 +70,24 @@ export default function SalesTeam({ wsId }) {
     finally { togglePending.current = false; setUpdatingId(""); }
   };
   const money = (minor) => new Intl.NumberFormat(undefined, { style: "currency", currency: report?.currency || "INR", maximumFractionDigits: 0 }).format(minor / 100);
-  return <div className="space-y-5">
-    <WorkspaceMembers wsId={wsId} />
-    <section className="rounded-xl border bg-card p-5 space-y-4"><h3 className="font-semibold">Sales agents & channel partners</h3><p className="text-sm text-muted-foreground">Manage sales contacts, assignments, and referral credit.</p><form onSubmit={add} className="grid sm:grid-cols-2 lg:grid-cols-5 gap-3"><input aria-label="Sales person name" required placeholder="Name" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} className="h-10 px-3 rounded-lg border bg-background text-sm" /><select aria-label="Sales person role" value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value })} className="h-10 px-2 rounded-lg border bg-background text-sm"><option value="sales_agent">Sales agent</option><option value="channel_partner">Channel partner</option></select>{["phone", "email"].map((key) => <input key={key} aria-label={`Sales person ${key}`} placeholder={key === "phone" ? "Phone (optional)" : "Email (optional)"} type={key === "email" ? "email" : "tel"} value={draft[key]} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} className="h-10 px-3 rounded-lg border bg-background text-sm" />)}<button disabled={saving} className="h-10 rounded-lg bg-primary text-primary-foreground text-sm font-semibold">{saving ? "Adding…" : "Add person"}</button></form></section>
-    <section className="rounded-xl border bg-card p-5 space-y-4"><div className="flex flex-wrap justify-between gap-3"><h3 className="font-semibold">Sales & lead contribution</h3><select aria-label="Performance property" value={propertyId} onChange={(event) => setPropertyId(event.target.value)} className="h-10 px-3 rounded-lg border bg-background text-sm"><option value="">All properties</option>{report?.properties.map((property) => <option key={property.id} value={property.id}>{property.name}</option>)}</select></div><p className="text-xs text-muted-foreground">Sales value is booked deal value, not collected payments. A deal assigned to both roles appears under each person; do not add their totals together. Trashed leads are excluded.</p>{error && <p className="text-sm text-destructive">{error}</p>}{!report && !error && <p className="text-sm text-muted-foreground">Loading performance…</p>}<div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead className="text-muted-foreground"><tr>{["Name / role", "Assigned", "Sales", "Sales value", "Brought leads", "Marketing", "Referrals", "Brought → sales", "Status"].map((label) => <th key={label} className="p-3 whitespace-nowrap font-medium">{label}</th>)}</tr></thead><tbody>{report?.items.map((row) => <tr key={row.id} className="border-t"><td className="p-3 font-medium">{row.name}<span className="block text-xs text-muted-foreground">{row.role === "sales_agent" ? "Sales agent" : "Channel partner"}</span></td>{[row.assigned_leads, row.sales, money(row.sales_minor), row.introduced_leads, row.marketing_leads, row.referral_leads, row.introduced_sales].map((value, index) => <td key={index} className="p-3 whitespace-nowrap">{value}</td>)}<td className="p-3"><span className={`block mb-2 text-xs font-semibold ${row.active ? "text-emerald-500" : "text-muted-foreground"}`}>{row.active ? "Active" : "Inactive"}</span><button type="button" disabled={Boolean(updatingId)} onClick={() => toggle(row)} className="text-xs underline underline-offset-4 disabled:opacity-50">{updatingId === row.id ? "Saving..." : row.active ? "Deactivate" : "Reactivate"}</button></td></tr>)}</tbody></table>{report?.items.length === 0 && <p className="p-4 text-sm text-muted-foreground">Add your first sales agent or channel partner above.</p>}</div></section>
+  return <div className="sm st-team">
+    <WorkspaceMembers wsId={wsId} invite={invite} />
+    <section className="st-card"><div className="st-head"><h2>Sales agents & channel partners</h2></div>
+      <p className="st-muted">Add the people who work your leads. A person needs to be here before you can invite them or assign leads to them.</p>
+      <form onSubmit={add} className="st-add">
+        <input className="sm-input" aria-label="Sales person name" required placeholder="Name" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
+        <select className="sm-input" aria-label="Sales person role" value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value })}><option value="sales_agent">Sales agent</option><option value="channel_partner">Channel partner</option></select>
+        {["phone", "email"].map((key) => <input key={key} className="sm-input" aria-label={`Sales person ${key}`} placeholder={key === "phone" ? "Phone (optional)" : "Email (optional)"} type={key === "email" ? "email" : "tel"} value={draft[key]} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} />)}
+        <button className="st-btn" data-kind="primary" disabled={saving}>{saving ? "Adding…" : "Add person"}</button>
+      </form></section>
+    <section className="st-card"><div className="st-head"><h2>Sales & lead contribution</h2>
+        <select className="sm-input st-pick" aria-label="Performance property" value={propertyId} onChange={(event) => setPropertyId(event.target.value)}><option value="">All properties</option>{report?.properties.map((property) => <option key={property.id} value={property.id}>{property.name}</option>)}</select></div>
+      <p className="st-muted">Sales value is booked deal value, not collected payments. A deal assigned to both roles appears under each person, so do not add their totals together. Trashed leads are left out.</p>
+      {error && <p role="alert" className="sm-alert" data-tone="error">{error}</p>}{!report && !error && <p className="st-muted">Loading performance…</p>}
+      <div className="st-scroll"><table className="st-people st-wide-table"><thead><tr>{["Name / role", "Assigned", "Sales", "Sales value", "Brought leads", "Marketing", "Referrals", "Brought → sales", "Status"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
+        <tbody>{report?.items.map((row) => <tr key={row.id}><td>{row.name}<span>{row.role === "sales_agent" ? "Sales agent" : "Channel partner"}</span></td>
+          {[row.assigned_leads, row.sales, money(row.sales_minor), row.introduced_leads, row.marketing_leads, row.referral_leads, row.introduced_sales].map((value, index) => <td key={index}>{value}</td>)}
+          <td><span className="st-pill" data-tone={row.active ? "ok" : undefined}>{row.active ? "Active" : "Inactive"}</span> <button type="button" className="st-mini" disabled={Boolean(updatingId)} onClick={() => toggle(row)}>{updatingId === row.id ? "Saving..." : row.active ? "Deactivate" : "Reactivate"}</button></td></tr>)}</tbody></table>
+        {report?.items.length === 0 && <p className="st-muted">Add your first sales agent or channel partner above.</p>}</div></section>
   </div>;
 }

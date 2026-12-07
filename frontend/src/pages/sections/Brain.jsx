@@ -11,7 +11,7 @@ export const BRAIN_TEMPLATE = {
   organization: { company_name: "", logo_url: "", address: "", phone: "", email: "", website: "", tax_number: "", bank_details: "", authorized_signatory: "",
     receipt_prefix: "", invoice_prefix: "", document_accent_color: "", document_text_color: "", document_muted_color: "", document_table_header_color: "" },
   brand_identity: { voice: "", personality: "", tone_words: [""], approved_wording: [""] },
-  audience: { icps: [{ name: "", pains: [""], motivations: [""], objections: [""] }], buying_triggers: [""] },
+  audience: { icps: [{ name: "", pains: [""], motivations: [""], objections: [""], buying_triggers: [""] }] },
   goals_constraints: { kpis: [""], priorities: [""], restrictions: [""], publishing_cadence: "" },
   evidence: { summary: "", testimonials: [""], differentiators: [""] },
   decision_memory: { approved: [""], rejected: [""], notes: [""] },
@@ -20,7 +20,11 @@ const COLOURS = [["document_accent_color", "Accent"], ["document_text_color", "T
 const DOCUMENT_FIELDS = [["company_name", "Legal company name"], ["website", "Website"], ["phone", "Phone"], ["email", "Email"], ["tax_number", "Tax number"], ["authorized_signatory", "Authorised signatory"],
   ["receipt_prefix", "Receipt prefix"], ["invoice_prefix", "Invoice prefix"], ["logo_url", "Logo URL"]];
 const MEMORY = [["notes", "Note"], ["approved", "Approved"], ["rejected", "Rejected"]];
-const ICP_PARTS = [["pains", "PAINS"], ["motivations", "MOTIVATIONS"], ["objections", "OBJECTIONS"]];
+const ICP_PARTS = [["pains", "PAINS", "pains"], ["motivations", "MOTIVATIONS", "motivations"], ["objections", "OBJECTIONS", "objections"], ["buying_triggers", "BUYING TRIGGERS", "triggers"]];
+const FREQUENCIES = [["weekly", "Weekly"], ["15d", "Every 15 days"], ["monthly", "Monthly"], ["custom", "Custom"]];
+const APPLY = [["approve", "Show me the changes to approve first"], ["auto", "Update automatically and tell me"]];
+const OUTCOMES = { pending: "The suggested changes are ready for you to approve.", applied: "The brain was updated. See version history for what changed.",
+  nothing_new: "Nothing new to learn from since the last update.", no_changes: "No changes were suggested this time.", waiting: "Approve or reject the waiting changes first.", busy: "Website training is running. Try again when it finishes." };
 
 const clone = (value) => JSON.parse(JSON.stringify(value ?? {}));
 function mergeTemplate(template, source) {
@@ -34,9 +38,19 @@ function mergeTemplate(template, source) {
   }
   return source == null ? template : typeof template === "string" && typeof source !== "string" ? (Array.isArray(source) ? source.join(" · ") : String(source)) : source;
 }
+/** Older brains kept one list of buying triggers for the whole workspace. They move into the first ICP; nothing is dropped. */
+export function triggersPerIcp(audience) {
+  const old = (Array.isArray(audience?.buying_triggers) ? audience.buying_triggers : []).filter((item) => String(item ?? "").trim());
+  if (!audience || !old.length) return audience;
+  const rest = { ...audience };
+  delete rest.buying_triggers;
+  const icps = Array.isArray(audience.icps) && audience.icps.length ? audience.icps : [{ name: "" }];
+  const mine = (Array.isArray(icps[0]?.buying_triggers) ? icps[0].buying_triggers : []).filter((item) => String(item ?? "").trim());
+  return { ...rest, icps: [{ ...icps[0], buying_triggers: [...mine, ...old.filter((item) => !mine.includes(item))] }, ...icps.slice(1)] };
+}
 function withOrganizationFallback(brain, websiteUrl = "") {
   const source = brain || {}, profile = source.business_profile || {}, organization = source.organization || {};
-  return { ...source, organization: { ...organization, company_name: organization.company_name || profile.company_name || "", website: organization.website || source._source_url || websiteUrl || "" } };
+  return { ...source, ...(source.audience ? { audience: triggersPerIcp(source.audience) } : {}), organization: { ...organization, company_name: organization.company_name || profile.company_name || "", website: organization.website || source._source_url || websiteUrl || "" } };
 }
 function stripEmpty(value) {
   const keep = (item) => (Array.isArray(item) ? item.length > 0 : item && typeof item === "object" ? Object.keys(item).length > 0 : String(item ?? "").trim() !== "");
@@ -47,6 +61,10 @@ function stripEmpty(value) {
 const filled = (value) => Object.keys(stripEmpty(value) || {}).length > 0;
 const items = (list) => (Array.isArray(list) ? list : []).map((item, index) => [String(item ?? ""), index]).filter(([item]) => item.trim());
 const host = (url) => String(url || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+const shortDay = (iso) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "");
+const longDay = (iso) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long" }) : "");
+/** "Tue" for this week, "2 Dec" for anything older. */
+const when = (iso) => (!iso ? "" : Date.now() - new Date(iso).getTime() < 6 * 864e5 ? new Date(iso).toLocaleDateString("en-GB", { weekday: "short" }) : shortDay(iso));
 
 function Text({ label, value, onChange, area, type = "text" }) {
   return <label className="bn-field">{label}{area ? <textarea rows={3} value={value ?? ""} onChange={(event) => onChange(event.target.value)} />
@@ -81,9 +99,12 @@ export default function Brain() {
   const [json, setJson] = useState(null);
   const [memo, setMemo] = useState({ kind: "notes", text: "" });
   const [versions, setVersions] = useState(null);
+  const [learning, setLearning] = useState(null);
+  const [days, setDays] = useState("10");
   useEffect(() => { setDraft(mergeTemplate(BRAIN_TEMPLATE, brain)); setDirty(false); }, [brain]);
   const loadVersions = () => api.get(`/workspaces/${ws.id}/brain/versions`).then(({ data }) => setVersions(data)).catch(() => setVersions(null));
-  useEffect(() => { loadVersions(); }, [ws.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const showLearning = (data) => { if (data?.settings) { setLearning(data); setDays(String(data.settings.custom_days || 10)); } };
+  useEffect(() => { loadVersions(); api.get(`/workspaces/${ws.id}/brain/learning`).then(({ data }) => showLearning(data)).catch(() => setLearning(null)); }, [ws.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (params.get("tab") === "sales") return <Navigate to="strategy" replace />;
   const base = `/app/w/${ws.id}`;
@@ -93,7 +114,8 @@ export default function Brain() {
   const put = async (next, message) => {
     setBusy("save");
     try {
-      await api.put(`/workspaces/${ws.id}/brain`, { brain: { ...next, _source_url: brain._source_url, _pages_crawled: brain._pages_crawled } });
+      // Details the page does not edit (where the brain was trained from, and when) travel with every save.
+      await api.put(`/workspaces/${ws.id}/brain`, { brain: { ...next, ...Object.fromEntries(Object.entries(brain).filter(([key]) => key.startsWith("_"))) } });
       await refresh(); loadVersions(); toast.success(message); return true;
     } catch (e) { toast.error(formatError(e.response?.data?.detail || "The brain could not be saved. Try again.")); return false; }
     finally { setBusy(""); }
@@ -106,10 +128,28 @@ export default function Brain() {
     if (await put(parsed, "Business brain saved")) setJson(null);
   };
   const retrain = async () => {
-    if (!window.confirm("Read the website again and rebuild the business brain? Your edits may be replaced; the brain as it is now stays in version history.")) return;
     setBusy("train");
     try { await api.post(`/workspaces/${ws.id}/rebrain`); await refresh(); toast.success("Reading the website. The business brain updates in a few minutes."); }
     catch (e) { toast.error(formatError(e.response?.data?.detail || "Re-training could not start.")); }
+    finally { setBusy(""); }
+  };
+  const rules = learning?.settings;
+  const saveLearning = async (change) => {
+    if (change.apply === "auto" && !window.confirm("Update the brain automatically? Changes learned from your pipeline will go live without waiting for your approval. You are told each time, and every change stays in version history.")) return;
+    const next = { frequency: rules.frequency, custom_days: rules.custom_days, apply: rules.apply, ...change };
+    setBusy("learning");
+    try { const { data } = await api.put(`/workspaces/${ws.id}/brain/learning`, next); showLearning(data); }
+    catch (e) { toast.error(formatError(e.response?.data?.detail || "The setting could not be saved. Try again.")); }
+    finally { setBusy(""); }
+  };
+  const learn = async (path, working, done) => {
+    setBusy(working);
+    try {
+      const { data } = await api.post(`/workspaces/${ws.id}/brain/learning${path}`);
+      showLearning(data);
+      if (["applied", "approved"].includes(data.outcome)) { await refresh(); loadVersions(); }
+      toast.success(done || OUTCOMES[data.outcome] || "Done");
+    } catch (e) { toast.error(formatError(e.response?.data?.detail || "That did not work. Nothing was changed; try again.")); }
     finally { setBusy(""); }
   };
   const addMemory = (event) => {
@@ -122,25 +162,27 @@ export default function Brain() {
   const { business_profile: profile, organization, brand_identity: brand, audience, goals_constraints: goals, evidence, decision_memory: memory } = draft;
   const icps = audience.icps.map((icp, index) => [icp, index]);
   const memories = MEMORY.flatMap(([kind, label]) => items(memory[kind]).map(([text, index]) => ({ kind, label, text, index })));
+  const learned = (Array.isArray(memory.learned) ? memory.learned : []).map((item, index) => [item, index]).filter(([item]) => item && String(item.text || "").trim());
   const mark = (value) => (filled(value) ? ["done", "✓"] : ["add", "Add"]);
   const NAV = [["org", "Organisation", mark(profile)], ["brand", "Brand identity", mark(brand)],
     ["aud", "Audience & ICPs", audience.icps.some(filled) ? ["count", audience.icps.filter(filled).length] : ["add", "Add"]],
-    ["goals", "Goals & constraints", mark(goals)], ["evi", "Evidence", mark(evidence)], ["mem", "Decision memory", memories.length ? ["", memories.length] : ["add", "Add"]]];
+    ["goals", "Goals & constraints", mark(goals)], ["evi", "Evidence", mark(evidence)], ["mem", "Decision memory", memories.length + learned.length ? ["", memories.length + learned.length] : ["add", "Add"]]];
   const pages = (brain._pages_crawled || []).length;
   const latest = versions?.versions?.[0];
   const source = host(brain._source_url || ws.website_url);
 
   return <>
     <div className="sm bn">
-      <header className="bn-head"><div><h1>Business brain</h1><p>The centre of SalesMars: every agent reads it.</p></div>
+      <header className="bn-head"><div><h1>Business brain</h1><p>The centre of SalesMars: every agent reads it, and it keeps learning from your pipeline.</p></div>
         <div className="bn-actions"><Link className="bn-btn" to={`${base}/agents`}>← AI crew</Link>
-          <button type="button" className="bn-btn" aria-pressed={coach} onClick={() => setCoach(!coach)}>{coach ? "Back to the brain" : "Teach by conversation"}</button>
+          {coach && <button type="button" className="bn-btn" onClick={() => setCoach(false)}>Back to the brain</button>}
           <Link className="bn-btn" data-kind={dirty ? undefined : "primary"} data-update="sales-strategy" to={`${base}/brain/strategy`}>Build sales strategy</Link>
           {dirty && <button type="button" className="bn-btn" data-kind="primary" data-testid="save-brain-form-btn" disabled={busy === "save" || building} onClick={save}>{busy === "save" ? "Saving…" : "Save changes"}</button>}</div></header>
       {building && <p className="bn-note" role="status">The website is being read now. Saving is paused until training finishes, so your edits are not overwritten.</p>}
       {ws.brain_status === "ready" && source && pages === 0 && <p className="bn-note">This brain was saved without reading any website page. Fill it in here, or re-train from the website.</p>}
       {!coach && <div className="bn-grid">
         <nav aria-label="Brain sections" className="bn-nav">{NAV.map(([id, label, [state, text]]) => <a key={id} href={`#bn-${id}`} aria-current={section === id ? "true" : undefined} onClick={() => setSection(id)}>{label}<span data-state={state || undefined}>{text}</span></a>)}
+          <button type="button" onClick={() => setCoach(true)}>Teach by conversation</button>
           <button type="button" data-testid="edit-brain-btn" onClick={() => setJson(JSON.stringify(stripEmpty(draft), null, 2))}>Advanced editor (JSON)</button></nav>
 
         <div className="bn-col">
@@ -165,12 +207,11 @@ export default function Brain() {
                   <p className="bn-muted" style={{ marginTop: 6 }}>Used on receipts and invoices.</p></div></div></div></section>
 
           <section id="bn-aud" className="bn-card" data-testid="brain-domain-audience"><div className="bn-card-head"><h2>Audience &amp; ICPs</h2>
-            <button type="button" className="bn-text" onClick={() => set("audience", "icps", [...audience.icps, { name: "", pains: [""], motivations: [""], objections: [""] }])}>+ Add ICP</button></div>
+            <button type="button" className="bn-text" onClick={() => set("audience", "icps", [...audience.icps, clone(BRAIN_TEMPLATE.audience.icps[0])])}>+ Add ICP</button></div>
             <div className="bn-g2">{icps.map(([icp, index]) => <article key={index} className="bn-icp"><div className="bn-icp-head">
               <input aria-label="ICP name" placeholder="Name this customer type" value={icp.name ?? ""} onChange={(event) => setIcp(index, "name", event.target.value)} />
               <button type="button" className="bn-text" data-tone="quiet" onClick={() => set("audience", "icps", audience.icps.length > 1 ? audience.icps.filter((_, i) => i !== index) : clone(BRAIN_TEMPLATE.audience.icps))}>Remove</button></div>
-              {ICP_PARTS.map(([key, label]) => <Chips key={key} tone={key} label={label} values={icp[key]} onChange={(v) => setIcp(index, key, v)} />)}</article>)}</div>
-            <div className="bn-wide"><Chips tone="triggers" label="BUYING TRIGGERS" values={audience.buying_triggers} onChange={(v) => set("audience", "buying_triggers", v)} /></div></section>
+              {ICP_PARTS.map(([key, label, tone]) => <Chips key={key} tone={tone} label={label} values={icp[key]} onChange={(v) => setIcp(index, key, v)} />)}</article>)}</div></section>
 
           <section id="bn-goals" className="bn-card" data-testid="brain-domain-goals_constraints"><div className="bn-card-head"><h2>Goals &amp; constraints</h2></div>
             <div className="bn-g2"><Joined label="KPIs" values={goals.kpis} onChange={(v) => set("goals_constraints", "kpis", v)} /><Joined label="Priorities" values={goals.priorities} onChange={(v) => set("goals_constraints", "priorities", v)} /></div>
@@ -184,21 +225,45 @@ export default function Brain() {
         </div>
 
         <div className="bn-col">
-          <section className="bn-card" data-kind="feature"><div><h2>Version history</h2><p className="bn-muted" style={{ marginTop: 4 }}>Every change to the brain is saved as a version, so you can compare and go back.</p></div>
-            {latest && <p className="bn-muted"><b style={{ color: "var(--sm-warm-ivory)" }}>v{latest.number}</b> · {latest.source_label} · {new Date(latest.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</p>}
-            <div className="bn-actions"><Link className="bn-btn" to={`${base}/brain/history`}>Version history{latest ? ` (v${latest.number})` : ""}</Link></div></section>
+          <section className="bn-card" data-kind="feature" aria-label="Learn from your pipeline"><div><h2>Learn from your pipeline</h2>
+            <p className="bn-muted" style={{ marginTop: 4 }}>The brain updates itself from won and lost deals, call transcripts, objections and your approvals.</p></div>
+            {learning?.pending && <div className="bn-suggest" data-testid="brain-proposal"><p className="bn-suggest-tag">CHANGES TO APPROVE</p>
+              <p>Learned from {learning.pending.basis || "your pipeline"} · {shortDay(learning.pending.created_at)}</p>
+              {learning.pending.groups.map((group) => <div key={group.label}><p className="bn-diff-group">{group.label}</p>
+                {group.added.map((line) => <div key={line} className="bn-row" data-kind="add"><span aria-hidden="true">+</span><span>{line}</span></div>)}</div>)}
+              {learning.can_edit ? <div className="bn-actions"><button type="button" className="bn-btn" data-kind="primary" disabled={Boolean(busy)} onClick={() => learn(`/proposals/${learning.pending.id}/approve`, "approve", "Approved. The brain is updated and saved as a new version.")}>{busy === "approve" ? "Saving…" : "Approve changes"}</button>
+                <button type="button" className="bn-btn" disabled={Boolean(busy)} onClick={() => learn(`/proposals/${learning.pending.id}/reject`, "reject", "Rejected. The brain was not changed.")}>Reject</button></div>
+                : <p>Only the workspace owner can approve these.</p>}</div>}
+            {rules && <>
+              <div><p className="bn-label">How often</p>
+                <div className="bn-radios" role="radiogroup" aria-label="How often">{FREQUENCIES.map(([id, label]) => <label key={id} className="bn-radio" data-on={rules.frequency === id || undefined}>
+                  <input type="radio" name="bn-frequency" checked={rules.frequency === id} disabled={!learning.can_edit || busy === "learning"} onChange={() => saveLearning({ frequency: id })} />{label}</label>)}</div>
+                {rules.frequency === "custom" && <label className="bn-every">Custom: every <input type="number" min="1" max="180" aria-label="Days between updates" value={days} disabled={!learning.can_edit} onChange={(event) => setDays(event.target.value)}
+                  onBlur={() => { const value = Math.max(1, Math.min(180, parseInt(days, 10) || 10)); setDays(String(value)); if (value !== rules.custom_days) saveLearning({ custom_days: value }); }} /> days</label>}</div>
+              <div className="bn-choices" role="radiogroup" aria-label="How changes are applied">{APPLY.map(([id, label]) => <label key={id}>
+                <input type="radio" name="bn-apply" checked={rules.apply === id} disabled={!learning.can_edit || busy === "learning"} onChange={() => saveLearning({ apply: id })} />{label}</label>)}</div>
+              <p className="bn-muted">{rules.frequency === "off" ? "No schedule yet. Pick how often, or update now." : <><b style={{ color: "var(--sm-warm-ivory)" }}>Next update:</b> {longDay(rules.next_at)}</>}
+                {rules.last_at && ` · Last: ${shortDay(rules.last_at)}${rules.last_summary ? ` — ${rules.last_summary}` : ""}`}</p></>}
+            {!rules && <p className="bn-muted">Learning settings could not be loaded. Reload the page to try again.</p>}
+            <div className="bn-actions">{rules && learning.can_edit && <button type="button" className="bn-btn" disabled={Boolean(busy) || building || Boolean(learning.pending)} onClick={() => learn("/run", "learn")}>{busy === "learn" ? "Reading your pipeline…" : "Update now"}</button>}
+              <Link className="bn-btn" to={`${base}/brain/history`}>Version history{latest ? ` (v${latest.number})` : ""}</Link>
+              {rules && learning.can_edit && rules.frequency !== "off" && <button type="button" className="bn-text" data-tone="quiet" disabled={busy === "learning"} onClick={() => saveLearning({ frequency: "off" })}>Turn off the schedule</button>}</div></section>
           <section className="bn-card">
-            <p className="bn-eyebrow" data-state={building ? "building" : ws.brain_status === "error" ? "error" : undefined}>{building ? "● TRAINING" : ws.brain_status === "error" ? "TRAINING FAILED" : pages ? "✓ TRAINED" : "NOT TRAINED FROM A WEBSITE"}</p>
+            <p className="bn-eyebrow" data-state={building ? "building" : ws.brain_status === "error" ? "error" : undefined}>{building ? "● TRAINING" : ws.brain_status === "error" ? "TRAINING FAILED" : pages ? "● TRAINED" : "NOT TRAINED FROM A WEBSITE"}</p>
             <p className="bn-strong">{source ? `From ${source}` : "No website yet"}</p>
             <p className="bn-muted" style={{ marginBottom: 12 }}>{building ? "Reading the website now. This takes a few minutes." : ws.brain_status === "error" ? "The website could not be read. Edit the brain here, or try again."
-              : `${pages} page${pages === 1 ? "" : "s"} read. Re-training may replace your edits; the earlier brain stays in version history.`}</p>
+              : `${brain._trained_at ? `Last trained ${shortDay(brain._trained_at)} · ` : ""}${pages} page${pages === 1 ? "" : "s"} read. Your edits here are kept when you re-train.`}</p>
             <button type="button" className="bn-btn" data-testid="rebrain-btn" disabled={building || busy === "train" || !ws.website_url} onClick={retrain}>Re-train from website</button></section>
           <section id="bn-mem" className="bn-card" data-testid="brain-domain-decision_memory"><div className="bn-card-head"><h2>Decision memory</h2></div>
-            <p className="bn-muted">What your AI should remember: decisions you approved or rejected, and notes.</p>
-            <ul className="bn-list">{memories.map((item) => <li key={`${item.kind}-${item.index}`}><p>{item.text}</p><p><span>{item.label}</span>
+            <p className="bn-muted">What the AI Manager has learned from your calls and approvals.</p>
+            <ul className="bn-list">{learned.map(([item, index]) => <li key={`learned-${index}`}><p>{item.text}</p><p><span>{[item.source, when(item.at)].filter(Boolean).join(" · ")}</span>
+              <button type="button" className="bn-text" data-tone="quiet" aria-label={`Remove ${item.text}`} onClick={() => set("decision_memory", "learned", memory.learned.filter((_, i) => i !== index))}>Remove</button></p></li>)}
+              {memories.map((item) => <li key={`${item.kind}-${item.index}`}><p>{item.text}</p><p><span>{item.label}</span>
               <button type="button" className="bn-text" data-tone="quiet" aria-label={`Remove ${item.text}`} onClick={() => set("decision_memory", item.kind, memory[item.kind].filter((_, i) => i !== item.index))}>Remove</button></p></li>)}</ul>
-            <form className="bn-add" onSubmit={addMemory}><select aria-label="Kind" value={memo.kind} onChange={(event) => setMemo({ ...memo, kind: event.target.value })}>{MEMORY.map(([kind, label]) => <option key={kind} value={kind}>{`${label}`}</option>)}</select>
-              <input aria-label="Add to decision memory" placeholder="Add something to remember" value={memo.text} onChange={(event) => setMemo({ ...memo, text: event.target.value })} /><button type="submit" className="bn-btn" disabled={!memo.text.trim()}>Add</button></form></section>
+            {!learned.length && !memories.length && <p className="bn-muted" style={{ marginTop: 10 }}>Nothing yet. Insights appear here after the brain learns from your pipeline.</p>}
+            <details className="bn-details" style={{ marginTop: 12 }}><summary>Add something yourself</summary>
+              <form className="bn-add" style={{ marginTop: 0 }} onSubmit={addMemory}><select aria-label="Kind" value={memo.kind} onChange={(event) => setMemo({ ...memo, kind: event.target.value })}>{MEMORY.map(([kind, label]) => <option key={kind} value={kind}>{`${label}`}</option>)}</select>
+                <input aria-label="Add to decision memory" placeholder="Add something to remember" value={memo.text} onChange={(event) => setMemo({ ...memo, text: event.target.value })} /><button type="submit" className="bn-btn" disabled={!memo.text.trim()}>Add</button></form></details></section>
           <section className="bn-card"><div className="bn-card-head"><h2>Used by</h2></div><p className="bn-muted">Every agent reads the brain: Rova’s calls, Ping’s follow-ups, the AI Manager’s plans and the sales strategy.</p></section>
         </div>
       </div>}
@@ -208,7 +273,7 @@ export default function Brain() {
           <textarea className="bn-json" data-testid="brain-json-editor" aria-label="Brain JSON" value={json} onChange={(event) => setJson(event.target.value)} />
           <div className="bn-actions"><button type="button" className="bn-btn" data-kind="primary" data-testid="save-brain-btn" disabled={busy === "save" || building} onClick={saveJson}>{busy === "save" ? "Saving…" : "Save JSON"}</button>
             <button type="button" className="bn-btn" onClick={() => setJson(null)}>Cancel</button></div></div></div>}
+      {coach && <BrainConversation />}
     </div>
-    {coach && <BrainConversation />}
   </>;
 }

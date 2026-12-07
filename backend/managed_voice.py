@@ -88,16 +88,69 @@ def clean(value, limit):
     return " ".join(str(value or "").split())[:limit]
 
 
-def agent_brief(profile):
+MAX_CALL_BRIEF, MAX_QUESTIONS = 1800, 8
+
+
+def first_call_questions(workspace):
+    """The questions the owner wrote on the AI crew page (saved by quick start). Asked on a first conversation."""
+    questions = ((workspace or {}).get("quick_start") or {}).get("questions") or []
+    return [clean(item, 200) for item in questions if clean(item, 200)][:MAX_QUESTIONS] if isinstance(questions, list) else []
+
+
+def questions_text(questions):
+    return "\n".join(f"{index}. {item}" for index, item in enumerate(questions or [], 1))
+
+
+def brief_text(call_brief):
+    """The plain-text reason and instructions for one call, or "" for an ordinary first call."""
+    if not call_brief:
+        return ""
+    return str(call_brief.get("text") if isinstance(call_brief, dict) else call_brief).strip()[:MAX_CALL_BRIEF]
+
+
+def is_first_call(call_brief):
+    return not brief_text(call_brief) or bool(isinstance(call_brief, dict) and call_brief.get("first_call"))
+
+
+def agent_brief(profile, call_brief=None, questions=None):
+    """What the trial (master) agent is told for this call.
+
+    A first call gets the business's own calling behaviour plus the owner's questions. Any later call gets its own
+    purpose first, and the business's behaviour only as tone and rules, so the first-call script is not repeated.
+    """
     details = str(profile.get("business_details") or "").strip()[:MAX_DETAILS] or "No additional business details."
     behaviour = str(profile.get("behaviour") or "").strip()[:MAX_BEHAVIOUR] or "No additional instructions."
+    text = brief_text(call_brief)
+    asked = questions_text(questions) if is_first_call(call_brief) else ""
+    if text and not is_first_call(call_brief):
+        behaviour = (f"{text}\n\nThis is NOT a first qualification call. Do not run the first-call script and do not re-ask questions that "
+                     f"lead_context already answers.\n\nTONE AND RULES FROM THE BUSINESS (follow the tone and limits; ignore its first-call steps)\n{behaviour[:1200]}")
+    elif text:
+        behaviour = f"{behaviour}\n\nFOR THIS CALL\n{text}"
+    if asked:
+        behaviour = f"{behaviour}\n\nQUESTIONS THE BUSINESS WANTS ANSWERED ON THIS CALL (skip any that lead_context already answers)\n{asked}"
     return f"BUSINESS DETAILS\n{details}\n\nCALLING BEHAVIOUR SET BY THE BUSINESS\n{behaviour}"
 
 
-def call_variables(profile):
-    """Agent variables the master agent needs for this workspace."""
+def call_variables(profile, call_brief=None, questions=None):
+    """Agent variables the master agent needs for this workspace and this call."""
     return {"agent_name": clean(profile.get("agent_name"), 50), "business_name": clean(profile.get("business_name"), 120),
-            "agent_brief": agent_brief(profile)}
+            "agent_brief": agent_brief(profile, call_brief, questions)}
+
+
+def context_with_brief(context, call_brief=None, questions=None, limit=6000):
+    """lead_context for one call. Own Sarvam agents receive nothing else per call, so the reason for the call leads it."""
+    parts, text = [], brief_text(call_brief)
+    if text:
+        opening = "THIS CALL (why you are calling now; continue from here" + ("" if is_first_call(call_brief) else "; this is not a first qualification call") + "):"
+        parts.append(f"{opening}\n{text}")
+    asked = questions_text(questions) if is_first_call(call_brief) else ""
+    if asked:
+        parts.append(f"Questions the business wants answered on this call when not answered yet:\n{asked}")
+    if not parts:
+        return context
+    head = "\n\n".join(parts)
+    return f"{head}\n\n{context}"[:max(limit, len(head) + 200)]
 
 
 def utcnow():

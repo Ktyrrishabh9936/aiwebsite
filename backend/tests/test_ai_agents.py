@@ -237,9 +237,8 @@ def test_follow_up_calls_brief_the_voice_agent_and_leave_the_lead_record_clean(w
     import plivo_calls
     seen = []
 
-    async def spy_call(db_, ws_id_, lead_id, request, auto=False, raise_on_error=True, agent_config_id=None):
-        doc = await db_.crm_leads.find_one({"_id": ObjectId(lead_id)})
-        seen.append(list((doc.get("communication_summary") or {}).get("pending_discussion") or []))
+    async def spy_call(db_, ws_id_, lead_id, request, auto=False, raise_on_error=True, agent_config_id=None, call_brief=None):
+        seen.append(call_brief)
         return {"status": "started", "session_id": "s"}
 
     monkeypatch.setattr(plivo_calls, "start_qualification_call", spy_call)
@@ -261,9 +260,11 @@ def test_follow_up_calls_brief_the_voice_agent_and_leave_the_lead_record_clean(w
 
     followed, plain, off, saved = asyncio.run(scenario())
     assert followed[0] == "in_progress" and plain[0] == "in_progress" and len(seen) == 2
-    assert seen[0][0] == "Budget" and "Follow-up call today by the Follow-up Agent" in seen[0][1] and "Offer a site visit this week." in seen[0][1]
-    assert seen[1] == []                                                       # a plain first call is placed exactly as before
-    assert saved["communication_summary"]["pending_discussion"] == ["Budget"]  # the brief is removed once the call is placed
+    text = seen[0]["text"]
+    assert "You are calling as the Follow-up Agent" in text and "Purpose of this call: Follow-up call. Spoke 3 days ago, no next step." in text
+    assert "Offer a site visit this week." in text and "Do not repeat questions" in text and seen[0]["first_call"] is False
+    assert seen[1] is None                                                     # a plain first call is placed exactly as before
+    assert saved["communication_summary"]["pending_discussion"] == ["Budget"]  # the brief never touches the lead record
     assert off[0] == "skipped" and "switched off" in off[1]
 
 

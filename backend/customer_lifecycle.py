@@ -40,12 +40,15 @@ def customer_summary(root, deals, currency):
         closed = lead.get("status") in {"won", "lost"} or lead.get("customer_status") == "customer"
         history.append({"id": str(lead["_id"]), "status": lead.get("status", "new"),
                         "request": lead.get("repeat_request") or "Initial purchase",
+                        # The catalogue item linked to the deal: what the customer actually bought.
+                        "product": str((lead.get("opportunity") or {}).get("name") or ""),
                         "kind": lead.get("opportunity_kind") or "initial", "paid": str(paid),
                         "due": str(due), "payment_complete": complete, "open": not closed,
                         "created_at": lead.get("created_at"), "archived": bool(lead.get("deleted_at"))})
     _, _, root_complete = payment_state(root)
     return {"id": str(root["_id"]), "name": values.get("full_name") or root.get("full_name") or "Unnamed customer",
             "phone": values.get("phone") or root.get("phone") or "", "email": values.get("email") or root.get("email") or "",
+            "company": str(values.get("company") or values.get("company_name") or ""),
             "currency": currency, "ltv": str(ltv), "outstanding": str(due_total),
             "lifecycle": "customer" if root_complete else "won_payment_pending",
             "deals": history, "open_opportunities": sum(d["open"] and not d["archived"] for d in history),
@@ -77,7 +80,11 @@ async def customers(ws_id: str, request: Request, page: int = 1, limit: int = 25
     roots = await db.crm_leads.find(query).sort("converted_at", -1).skip((page - 1) * limit).limit(limit).to_list(limit)
     ws = await db.workspaces.find_one({"_id": oid(ws_id)}) or {}
     rows = [await customer_history(db, ws_id, str(root["_id"]), ws.get("currency") or "INR") for root in roots]
-    return {"items": rows, "total": total, "page": page, "limit": limit}
+    # Open upsell, cross-sell and repeat leads across the whole workspace, not only this page.
+    open_upsells = await db.crm_leads.count_documents({
+        "workspace_id": ws_id, "customer_id": {"$nin": [None, ""]}, "deleted_at": None, "is_test_lead": {"$ne": True},
+        "status": {"$nin": ["won", "lost"]}, "customer_status": {"$ne": "customer"}})
+    return {"items": rows, "total": total, "page": page, "limit": limit, "open_upsells": open_upsells}
 
 
 @router.get("/{customer_id}")

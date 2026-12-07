@@ -16,20 +16,24 @@ export function withRunEvent(message, event) {
  * The AI Manager's "confirm before I change this" card. `onReply` sends the owner's answer as the next
  * message; it is only given for the latest, unanswered proposal.
  */
-export function ProposalCard({ groups, onReply, busy }) {
+export function ProposalCard({ groups, onReply, busy, chips = false }) {
   const total = groups.reduce((sum, group) => sum + (group.count || 0), 0);
-  return <div className="mp" role="group" aria-label="Changes waiting for your confirmation">
+  // On the home chat a plain list of leads reads as chips ("Rahul K. · Proposal") with a yes / not now answer.
+  const asChips = (group) => chips && group.items?.length > 0 && group.items.every((item) => !item.change);
+  const single = chips && groups.length === 1 ? groups[0].title.trim() : "";
+  return <div className="mp" role="group" aria-label="Changes waiting for your confirmation" data-chips={chips || undefined}>
     {groups.map((group) => <div key={group.title} className="mp-group">
       <p className="mp-title">CONFIRM · {group.title.toUpperCase()}</p>
-      {group.items?.length > 0 && <ul>{group.items.map((item) => <li key={`${item.name}${item.change || ""}`}>
+      {asChips(group) && <ul className="mp-chips">{group.items.map((item) => <li key={`${item.name}${item.detail || ""}`}>{item.name}{item.detail && <span> · {item.detail}</span>}</li>)}</ul>}
+      {group.items?.length > 0 && !asChips(group) && <ul>{group.items.map((item) => <li key={`${item.name}${item.change || ""}`}>
         <span><b>{item.name}</b>{item.detail && <span> · {item.detail}</span>}</span>{item.change && <span>{item.change}</span>}</li>)}</ul>}
       {group.items?.length > 0 && group.count > group.items.length && <p className="mp-note">and {group.count - group.items.length} more</p>}
       {group.note && <p className="mp-note">{group.note}</p>}
     </div>)}
     {onReply ? <div className="mp-actions">
-      <button type="button" data-kind="primary" disabled={busy} onClick={() => onReply(PROPOSAL_REPLIES.confirm)}>Confirm {total === 1 ? "this change" : `all ${total} changes`}</button>
-      {total > 1 && <button type="button" disabled={busy} onClick={() => onReply(PROPOSAL_REPLIES.review)}>Review one by one</button>}
-      <button type="button" disabled={busy} onClick={() => onReply(PROPOSAL_REPLIES.cancel)}>Cancel</button>
+      <button type="button" data-kind="primary" disabled={busy} onClick={() => onReply(PROPOSAL_REPLIES.confirm)}>{single ? `Yes, ${single.charAt(0).toLowerCase()}${single.slice(1)}` : `Confirm ${total === 1 ? "this change" : `all ${total} changes`}`}</button>
+      {total > 1 && !single && <button type="button" disabled={busy} onClick={() => onReply(PROPOSAL_REPLIES.review)}>Review one by one</button>}
+      <button type="button" disabled={busy} onClick={() => onReply(PROPOSAL_REPLIES.cancel)}>{single ? "Not now" : "Cancel"}</button>
     </div> : <p className="mp-note">Answered</p>}
   </div>;
 }

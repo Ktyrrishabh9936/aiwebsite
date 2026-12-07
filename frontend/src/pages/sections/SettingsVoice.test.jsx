@@ -10,10 +10,10 @@ jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: WS, setWs:
 jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), put: jest.fn(), delete: jest.fn(), patch: jest.fn() } }));
 jest.mock("../../context/AuthContext", () => ({ useAuth: () => ({ user: { name: "Sarah" } }) }));
 jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
-jest.mock("../../components/VoiceAgentSetup", () => ({ __esModule: true, default: () => <div data-testid="voice-setup" />, useVoiceAgent: () => [mockAgent, jest.fn(), jest.fn()] }));
+jest.mock("../../components/VoiceAgentSetup", () => ({ __esModule: true, default: ({ initialChoice }) => <div data-testid="voice-setup" data-choice={initialChoice} />, useVoiceAgent: () => [mockAgent, jest.fn(), jest.fn()] }));
 jest.mock("../../components/ConnectorsSettings", () => () => <div data-testid="connectors" />);
 jest.mock("../../components/TwilioSmsSettings", () => () => <div data-testid="sms" />);
-jest.mock("../../components/DailyAiSettings", () => () => <div data-testid="daily" />);
+jest.mock("../../components/VoiceProviders", () => ({ initialProvider }) => <div data-testid="providers" data-provider={initialProvider} />);
 jest.mock("../../components/ModelPicker", () => ({ ModelPicker: () => <div data-testid="model" /> }));
 
 const DATA = {
@@ -40,10 +40,24 @@ test("shows the trial agent, the channels and opens the existing voice setup", a
   expect(container.querySelector(".st-active").textContent).toContain("Arevei trial agentSarvam · calls as Northlight Studio · nothing to set up3 of 5 free calls left");
   expect(container.querySelectorAll(".st-pips span[data-used]").length).toBe(2);
   expect([...container.querySelectorAll(".st-rows li")].map((row) => row.textContent)).toEqual(["EmailGoogle · sarah@northlight.studioConnected", "CalendarGoogle Calendar · sarah@northlight.studioConnected",
-    "CalendlyYour booking linkNot set", "SMSTwilioNot set", "WhatsAppBusiness numberComing soon"]);
+    "CalendlyYour booking linkNot set", "SMSTwilioNot set", "WhatsAppOpens WhatsApp with the message ready: you send itNo setup needed"]);
   expect(container.querySelector('[data-testid="voice-setup"]')).toBeNull();
+  expect(container.textContent).not.toContain("Coming soon");
+  expect(container.querySelector(".st-legacy")).toBeNull();
+  // The daily run lives in one place: AI crew > Autonomy.
+  expect(button("Change time and rules")).toBeUndefined();
+  expect([...container.querySelectorAll("a")].find((link) => link.textContent === "AI crew › Autonomy").getAttribute("href")).toBe("/app/w/w1/agents/autonomy");
   await act(async () => button("Connect Sarvam").click());
-  expect(container.querySelector('[data-testid="voice-setup"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="voice-setup"]').getAttribute("data-choice")).toBe("dedicated");
+  await act(async () => button("Connect Plivo").click());
+  expect(container.querySelector('[data-testid="voice-setup"]')).toBeNull();
+  expect(container.querySelector('[data-testid="providers"]').getAttribute("data-provider")).toBe("plivo");
+  await act(async () => button("Set up inbound calls").click());
+  expect(container.querySelector('[data-testid="voice-setup"]').getAttribute("data-choice")).toBe("dedicated");
+  await act(async () => button("Manage voice agent").click());
+  expect(container.querySelector('[data-testid="voice-setup"]')).toBeNull();
+  await act(async () => button("Manage voice agent").click());
+  expect(container.querySelector('[data-testid="voice-setup"]').getAttribute("data-choice")).toBe("");
   await act(async () => button("Manage").click());
   expect(container.querySelector('[data-testid="connectors"]')).not.toBeNull();
   expect(container.querySelector('[data-testid="sms"]')).not.toBeNull();

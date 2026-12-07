@@ -10,6 +10,7 @@ import { ModelPicker } from "../components/ModelPicker";
 import { ManagerChatWidget } from "../components/ManagerChatWidget";
 import { AgentWorkspace } from "../components/AgentWorkspace";
 import LimitPrompt from "../components/LimitPrompt";
+import SetupStatus from "../components/SetupStatus";
 import ProductUpdates from "../components/ProductUpdates";
 import { startCheckout } from "../lib/checkout";
 import useReminderNotifications from "../hooks/useReminderNotifications";
@@ -122,20 +123,29 @@ function NewWorkspace({ modelId, onClose, onCreated }) {
   </div>;
 }
 
+/** This month's AI credits, as one small line and bar inside the plan card. */
+function CreditLine({ credits }) {
+  if (!credits) return null;
+  return <span className="sh-credits" data-state={credits.state} data-testid="sidebar-ai-credits">
+    <span className="sh-plan-text">AI credits · {credits.used.toLocaleString()} of {credits.limit.toLocaleString()}</span>
+    <span className="sh-plan-bar" role="img" aria-label={`${credits.percent}% of this month's AI credits used`}><span style={{ width: `${credits.percent}%` }} /></span></span>;
+}
+
 /** Trial or plan summary at the foot of the sidebar; opens Plans. */
 function PlanCard({ plan, wsId }) {
   if (!plan) return null;
   const { trial, current, usage, limits } = plan;
   const to = `/app/plans?ws=${wsId}`;
+  const credits = <CreditLine credits={plan.ai_credits} />;
   if (current.plan !== "free") {
     return <Link className="sh-plan" to={to}><span className="sh-plan-label">{current.name.toUpperCase()} PLAN</span>
       <span className="sh-plan-text">{limits.leads ? `${usage.leads.toLocaleString()} of ${limits.leads.toLocaleString()} leads this month` : `${usage.leads.toLocaleString()} leads this month`}</span>
-      {limits.leads && <span className="sh-plan-bar"><span style={{ width: `${Math.min(100, Math.round((usage.leads / limits.leads) * 100))}%` }} /></span>}</Link>;
+      {limits.leads && <span className="sh-plan-bar"><span style={{ width: `${Math.min(100, Math.round((usage.leads / limits.leads) * 100))}%` }} /></span>}{credits}</Link>;
   }
-  if (!trial || trial.status === "unavailable") return <Link className="sh-plan" to={to}><span className="sh-plan-label">FREE PLAN</span><span className="sh-plan-text">See plans to switch on AI calls</span></Link>;
-  if (trial.status === "expired") return <Link className="sh-plan" to={to}><span className="sh-plan-label">FREE PLAN</span><span className="sh-plan-text">Trial ended · choose a plan to keep calling</span></Link>;
+  if (!trial || trial.status === "unavailable") return <Link className="sh-plan" to={to}><span className="sh-plan-label">FREE PLAN</span><span className="sh-plan-text">See plans to switch on AI calls</span>{credits}</Link>;
+  if (trial.status === "expired") return <Link className="sh-plan" to={to}><span className="sh-plan-label">FREE PLAN</span><span className="sh-plan-text">Trial ended · choose a plan to keep calling</span>{credits}</Link>;
   return <Link className="sh-plan" to={to}><span className="sh-plan-label">FREE TRIAL</span><span className="sh-plan-text">{trial.calls_left} of {trial.calls_total} AI calls left</span>
-    <span className="sh-pips" role="img" aria-label={`${trial.calls_used} of ${trial.calls_total} calls used`}>{Array.from({ length: trial.calls_total }, (_, i) => <span key={i} data-used={i < trial.calls_used || undefined} />)}</span></Link>;
+    <span className="sh-pips" role="img" aria-label={`${trial.calls_used} of ${trial.calls_total} calls used`}>{Array.from({ length: trial.calls_total }, (_, i) => <span key={i} data-used={i < trial.calls_used || undefined} />)}</span>{credits}</Link>;
 }
 
 export default function WorkspaceLayout() {
@@ -326,6 +336,7 @@ export default function WorkspaceLayout() {
             </div>
           </div>
         </header>
+        {isOwner && <SetupStatus wsId={wsId} path={location.pathname} />}
 
         <main id="workspace-content" tabIndex={-1} hidden={agentMode} className={`sh-main ${agentMode ? "hidden" : ""} ${isBlogEditor ? "sh-main-fixed" : ""}`}>
           <Outlet key={dataVersion} context={{ ws, setWs, refresh, loadNotes, shell: { analytics, plan, zone, reloadCounts: loadCounts } }} />

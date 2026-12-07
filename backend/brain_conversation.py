@@ -20,7 +20,7 @@ SCHEMAS = {
     "business_profile": {"company_name": "", "industry": "", "description": "", "offers": [""], "pricing_summary": "", "locations": [""], "founders": [""]},
     "organization": {"company_name": "", "website": "", "address": "", "phone": "", "email": ""},
     "brand_identity": {"voice": "", "personality": "", "tone_words": [""], "approved_wording": [""]},
-    "audience": {"icps": [{"name": "", "pains": [""], "motivations": [""], "objections": [""]}], "buying_triggers": [""]},
+    "audience": {"icps": [{"name": "", "pains": [""], "motivations": [""], "objections": [""], "buying_triggers": [""]}], "buying_triggers": [""]},
     "goals_constraints": {"kpis": [""], "priorities": [""], "restrictions": [""], "publishing_cadence": ""},
     "evidence": {"summary": "", "testimonials": [""], "differentiators": [""]},
     "decision_memory": {"approved": [""], "rejected": [""], "notes": [""]},

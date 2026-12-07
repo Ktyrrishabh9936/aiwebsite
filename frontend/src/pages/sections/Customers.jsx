@@ -5,6 +5,7 @@ import "../../styles/salesmars.css";
 import "./Leads.css";
 import "./FollowUps.css";
 
+const searchIcon = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B9A99C" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>;
 const SYMBOLS = { INR: "₹", USD: "$", GBP: "£", EUR: "€", AED: "AED " };
 /** ₹2.4L / ₹90K / $1.2K: short money for tiles and table cells. */
 export function shortMoney(value, currency = "INR") {
@@ -50,24 +51,24 @@ export default function Customers() {
   const totals = shell?.analytics?.totals;
   // Collected and outstanding come from the workspace totals; before those load, the page's own rows are added up.
   const sum = (key) => items.reduce((total, customer) => total + Number(customer[key] || 0), 0);
-  const bought = (customer) => (customer.deals || []).filter((deal) => deal.status === "won" || deal.kind === "initial").map((deal) => deal.request).filter(Boolean).slice(0, 2).join(" · ") || "—";
+  const bought = (customer) => (customer.deals || []).filter((deal) => deal.status === "won" || deal.kind === "initial").map((deal) => deal.product || deal.request).filter(Boolean).filter((name, index, all) => all.indexOf(name) === index).slice(0, 3).join(" · ") || "—";
 
   return <div className="sm ld cu">
     <header className="ld-head"><div><h1>Customers</h1><p>Customer relationships, lifetime value and repeat opportunities.</p></div>
-      <div className="ld-head-actions"><label className="ld-search"><span className="ld-hidden">Search customers</span><input type="search" aria-label="Search customers" placeholder="Search name, phone or email" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} style={{ paddingLeft: 12 }} /></label></div></header>
+      <div className="ld-head-actions"><label className="ld-search"><span className="ld-hidden">Search customers</span><span className="ld-search-icon">{searchIcon}</span><input type="search" aria-label="Search customers" placeholder="Search name, phone or email" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} /></label></div></header>
     <nav aria-label="Leads and customers" className="ld-switch"><Link to={`/app/w/${ws.id}/leads`}>Leads</Link><Link to={`/app/w/${ws.id}/customers`} aria-current="page">Customers</Link></nav>
     <div className="cu-stats">
       <div><p>CUSTOMERS</p><p>{data ? data.total : "…"}</p></div>
       <div><p>COLLECTED</p><p>{data ? money(totals?.payments_collected ?? sum("ltv")) : "…"}</p></div>
       <div><p>OUTSTANDING</p><p>{data ? money(totals?.due_amount ?? sum("outstanding")) : "…"}</p></div>
-      <div><p>OPEN UPSELLS</p><p>{data ? sum("open_opportunities") : "…"}</p></div>
+      <div><p>OPEN UPSELLS</p><p>{data ? data.open_upsells ?? sum("open_opportunities") : "…"}</p></div>
     </div>
     {error && <p role="alert" className="sm-alert">{error}</p>}
     <section aria-label="Customers" className="ld-list"><div className="ld-scroll"><table>
       <thead><tr><th scope="col">Customer</th><th scope="col">Collected LTV</th><th scope="col">Bought</th><th scope="col">Opportunities</th><th scope="col"><span className="ld-hidden">Actions</span></th></tr></thead>
       <tbody>
         {items.map((customer) => <tr key={customer.id}>
-          <td><button type="button" className="ld-name" onClick={() => open(customer)}>{customer.name}</button><div>{customer.lifecycle === "customer" ? "Customer · fully paid" : "Won · payment pending"}{customer.archived ? " · archived" : ""}{customer.email || customer.phone ? ` · ${customer.email || customer.phone}` : ""}</div></td>
+          <td><button type="button" className="ld-name" onClick={() => open(customer)}>{customer.name}</button><div>{[customer.company || customer.email || customer.phone, customer.lifecycle === "customer" ? "fully paid" : "payment pending", customer.archived ? "archived" : ""].filter(Boolean).join(" · ")}</div></td>
           <td><p><b>{money(customer.ltv)}</b>{customer.capped ? "+" : ""}</p>{Number(customer.outstanding) > 0 && <p><span data-tone="warn">{money(customer.outstanding)} due</span></p>}</td>
           <td><p className="ld-muted">{bought(customer)}</p></td>
           <td><p>{customer.open_opportunities ? `${customer.open_opportunities} open` : "—"}</p></td>

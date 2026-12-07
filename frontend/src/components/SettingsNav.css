@@ -134,3 +134,58 @@
 .sm .st-legacy a[class*="text-primary-foreground"] { color: hsl(var(--primary-foreground)); }
 .sm .st-legacy a[class*="border"]:not([class*="text-primary"]) { color: inherit; }
 @media (max-width: 760px) { .st-choice, .st-formgrid, .st-info { grid-template-columns: 1fr; } }
+
+/* Workspace cards */
+.st-ws[data-current] { border: 2px solid var(--sm-mars-orange); }
+.st-ws .st-ws-count { font-size: 12px; color: var(--sm-text-muted, var(--sm-text-secondary)); }
+.st-tag[data-tone="shared"] { border-color: var(--sm-info, #60a5fa); color: var(--sm-info, #60a5fa); }
+
+/* Team manager and invite link */
+.st-team { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.st-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.sm .st-add .sm-input { height: 38px; flex: 1 1 160px; min-width: 0; width: auto; color-scheme: dark; }
+.sm .st-pick { height: 36px; width: auto; max-width: 220px; color-scheme: dark; }
+.st-link { margin-top: 12px; }
+.sm .st-link .sm-input { height: 38px; flex: 1; min-width: 180px; font: 12px ui-monospace, Menlo, monospace; }
+.st-access { margin-top: 14px; }
+.st-wide-table { min-width: 760px; margin-top: 12px; }
+.st-wide-table td { white-space: nowrap; }
+.st-wide-table td:first-child span { display: block; font-size: 12px; font-weight: 400; color: var(--sm-text-secondary); }
+.st-invite { margin-top: 14px; padding: 14px; border-radius: var(--sm-radius-card); border: 1px solid var(--sm-border); background: var(--sm-bg-secondary); }
+.st-invite .st-add { margin-top: 0; }
+.st-invite .st-muted { margin-top: 8px; }
+
+/* CRM setup: colour swatches and the keyboard fallback beside the drag handle */
+.st-dot[data-color="cyan"] { background: #4FC3C8; } .st-dot[data-color="slate"] { background: var(--sm-text-secondary); }
+.st-swatches { display: inline-flex; gap: 8px; align-items: center; padding: 0 4px; }
+.st-swatches .st-dot { width: 22px; height: 22px; border: 2px solid transparent; padding: 0; cursor: pointer; }
+.st-swatches .st-dot[aria-checked="true"] { border-color: var(--sm-warm-ivory); box-shadow: 0 0 0 2px var(--sm-bg-secondary) inset; }
+.st-handle { display: inline-flex; align-items: center; gap: 4px; }
+.st-kbd { width: 0; overflow: hidden; opacity: 0; }
+.st-kbd:focus-visible { width: auto; overflow: visible; opacity: 1; }
+
+/* Shared panels (alerts, timezone, AI usage, connectors, SMS) drawn in the SalesMars look when they sit inside a Settings tab.
+   They are also used on older screens, so their own classes stay and these rules only apply here. */
+.sm.st .sx-card { padding: 20px; border-radius: var(--sm-radius-panel); background: var(--sm-surface); border: 1px solid var(--sm-border); color: var(--sm-warm-ivory); font-family: var(--sm-font); box-shadow: none; }
+.sm.st li.sx-card { padding: 16px; border-radius: var(--sm-radius-card); background: var(--sm-bg-secondary); }
+.sm.st .sx-card :is(h2, h3) { margin: 0; font: 600 16px/22px var(--sm-font); letter-spacing: 0; }
+.sm.st .sx-card [class~="font-display"] { font-family: var(--sm-font); }
+.sm.st .sx-card [class~="text-muted-foreground"] { color: var(--sm-text-secondary); }
+.sm.st .sx-card [class~="text-primary"] { color: var(--sm-mars-orange); }
+.sm.st .sx-card [class~="text-destructive"] { color: var(--sm-error); }
+.sm.st .sx-card :is([class~="text-amber-600"], [class~="text-amber-500"]) { color: var(--sm-warning); }
+.sm.st .sx-card :is([class~="text-emerald-500"], [class~="text-emerald-600"]) { color: var(--sm-success); }
+.sm.st .sx-card :is([class~="border"], [class~="border-t"], [class~="border-b"], [class~="divide-y"] > *) { border-color: var(--sm-border); }
+.sm.st .sx-card :is([class~="bg-background"], [class~="bg-background/70"], [class~="bg-background/75"], [class~="bg-card"]) { background: var(--sm-bg-secondary); backdrop-filter: none; }
+.sm.st .sx-card [class~="bg-secondary"] { background: var(--sm-surface-hover); }
+.sm.st .sx-card [class~="bg-primary/10"] { background: rgba(255, 90, 31, 0.12); box-shadow: none; border-color: rgba(255, 90, 31, 0.3); }
+.sm.st .sx-card [class~="bg-primary"], .sm.st .sx-card [class~="bg-gradient-to-r"] { background: var(--sm-mars-orange); box-shadow: none; }
+.sm.st .sx-card [class~="bg-amber-500"] { background: var(--sm-warning); }
+.sm.st .sx-card [class~="pointer-events-none"][class~="absolute"] { display: none; }
+.sm.st .sx-card :is(button, a)[class~="bg-primary"] { height: 36px; min-height: 0; padding: 0 14px; border: 0; border-radius: var(--sm-radius-button); color: var(--sm-on-primary); font: 600 13px/18px var(--sm-font); text-decoration: none; }
+.sm.st .sx-card :is(button, a)[class~="bg-primary"]:hover:not(:disabled) { background: var(--sm-mars-orange-hover); }
+.sm.st .sx-card :is(button, a)[class~="border"] { height: 36px; padding: 0 14px; border: 1px solid var(--sm-text-muted); border-radius: var(--sm-radius-button); background: var(--sm-surface); color: var(--sm-warm-ivory); font: 500 13px/18px var(--sm-font); text-decoration: none; }
+.sm.st .sx-card :is(button, a)[class~="border"]:hover:not(:disabled) { background: var(--sm-surface-hover); }
+.sm.st .sx-card button[class~="w-9"] { padding: 0; }
+.sm.st .sx-card :is(input:not([type="checkbox"]), select) { height: 40px; border-radius: var(--sm-radius-button); border: 1px solid var(--sm-text-muted); background: var(--sm-bg-secondary); color: var(--sm-warm-ivory); color-scheme: dark; font: 14px var(--sm-font); }
+.sm.st .sx-card :is(input, select):focus-visible { outline: 2px solid var(--sm-mars-orange); outline-offset: 2px; }
