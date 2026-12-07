@@ -7,6 +7,8 @@ import pytest
 import agents
 import llm_service as llm
 
+MANTLE = "openai.gpt-oss-120b"  # the Bedrock model; no longer the default
+
 
 def test_manager_crm_analytics_with_zero_payments():
     from crm import build_crm_analytics
@@ -35,7 +37,7 @@ def test_mantle_json_request_and_safe_logs(monkeypatch, caplog):
 
     mock_http(monkeypatch, handler)
     with caplog.at_level("INFO", logger="llm"):
-        assert asyncio.run(llm.generate_json(llm.DEFAULT_MODEL, "private company", "private transcript", max_tokens=1800)) == {"score": 80}
+        assert asyncio.run(llm.generate_json(MANTLE, "private company", "private transcript", max_tokens=1800)) == {"score": 80}
     assert "bedrock_mantle" in caplog.text
     assert "latency_ms" in caplog.text
     for secret in ("test-secret", "private company", "private transcript"):
@@ -55,7 +57,7 @@ def test_mantle_manager_stream_preserves_context(monkeypatch):
     mock_http(monkeypatch, handler)
 
     async def run():
-        return "".join([d async for d in agents.manager_chat_stream(llm.DEFAULT_MODEL, {"business_profile": {"company_name": "Example Company"}}, {"strategy_summary": "Grow organically"}, [{"role": "user", "content": "Prior question"}], "CRM total: 17")])
+        return "".join([d async for d in agents.manager_chat_stream(MANTLE, {"business_profile": {"company_name": "Example Company"}}, {"strategy_summary": "Grow organically"}, [{"role": "user", "content": "Prior question"}], "CRM total: 17")])
 
     assert asyncio.run(run()) == "17 leads"
 
@@ -64,7 +66,7 @@ def test_stream_http_failure_is_visible(monkeypatch):
     mock_http(monkeypatch, lambda r: httpx.Response(401, json={"error": "unauthorized"}))
 
     async def run():
-        return [d async for d in llm.stream_text(llm.DEFAULT_MODEL, "system", "prompt")]
+        return [d async for d in llm.stream_text(MANTLE, "system", "prompt")]
 
     with pytest.raises(httpx.HTTPStatusError):
         asyncio.run(run())
@@ -73,23 +75,25 @@ def test_stream_http_failure_is_visible(monkeypatch):
 def test_removed_and_failing_models_use_the_default(monkeypatch):
     calls = []
 
-    def handler(request):
-        calls.append(json.loads(request.content)["model"])
-        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+    async def claude(model, system, prompt, max_tokens):
+        calls.append(model)
+        return "ok", {}
 
-    mock_http(monkeypatch, handler)
+    monkeypatch.setattr(llm, "_anthropic_message", claude)
     # Workspaces saved with a model from a removed provider keep working on the default.
     assert asyncio.run(llm.generate_text("deepseek/deepseek-chat", "system", "prompt")) == "ok"
-    # A Claude call that fails (here: no key configured) is retried on the default.
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    assert asyncio.run(llm.generate_text("claude-opus-5-5", "system", "prompt")) == "ok"
-    assert calls == ["openai.gpt-oss-120b", "openai.gpt-oss-120b"]
+    # A Bedrock call that fails (here: the key was refused) is retried on the default.
+    mock_http(monkeypatch, lambda r: httpx.Response(401, json={"error": "expired"}))
+    assert asyncio.run(llm.generate_text(MANTLE, "system", "prompt")) == "ok"
+    assert calls == [llm.DEFAULT_MODEL, llm.DEFAULT_MODEL]
 
 
-def test_missing_mantle_key(monkeypatch):
-    monkeypatch.delenv("BEDROCK_MANTLE_API_KEY", raising=False)
-    monkeypatch.delenv("AWS_BEARER_TOKEN_BEDROCK", raising=False)
-    with pytest.raises(ValueError, match="BEDROCK_MANTLE_API_KEY"):
+def test_default_model_failure_is_raised(monkeypatch):
+    async def claude(*args):
+        raise ValueError("ANTHROPIC_API_KEY is required")
+
+    monkeypatch.setattr(llm, "_anthropic_message", claude)
+    with pytest.raises(ValueError, match="ANTHROPIC_API_KEY"):
         asyncio.run(llm.generate_text(llm.DEFAULT_MODEL, "system", "prompt"))
 
 

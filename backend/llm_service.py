@@ -24,7 +24,7 @@ ANTHROPIC_THINKING_HEADROOM = 8000
 # Models that can hand a declined request to another Claude model inside the same call.
 ANTHROPIC_FALLBACK_MODELS = {"claude-opus-5-5", "claude-sonnet-5-5"}
 
-DEFAULT_MODEL = "openai.gpt-oss-120b"
+DEFAULT_MODEL = "claude-sonnet-5-5"
 
 
 def mantle_config():
@@ -36,12 +36,13 @@ def mantle_config():
 
 # Model registry surfaced to the UI model picker
 MODELS = [
+    {"id": "claude-sonnet-5-5", "label": "Claude Sonnet 5.5 — Anthropic", "real": "claude-sonnet-5-5", "provider": "anthropic", "tier": "fast", "vision": True},
+    {"id": "claude-opus-5-5", "label": "Claude Opus 5.5 — Anthropic", "real": "claude-opus-5-5", "provider": "anthropic", "tier": "premium", "vision": True},
+    {"id": "claude-haiku-5-5", "label": "Claude Haiku 5.5 — Anthropic", "real": "claude-haiku-5-5", "provider": "anthropic", "tier": "cheap", "vision": True},
+    # Amazon Bedrock models stay selectable, listed last.
     {"id": "openai.gpt-oss-120b", "label": "GPT-OSS 120B — Amazon Bedrock", "real": "openai.gpt-oss-120b", "provider": "bedrock_mantle", "tier": "premium"},
     {"id": "bedrock-claude-sonnet", "label": "Bedrock Claude Sonnet", "real": BEDROCK_TEXT_MODEL_ID, "provider": "bedrock", "tier": "premium"},
     {"id": "bedrock-vision", "label": "Bedrock Vision", "real": BEDROCK_VISION_MODEL_ID, "provider": "bedrock", "tier": "premium", "vision": True},
-    {"id": "claude-opus-5-5", "label": "Claude Opus 5.5 — Anthropic", "real": "claude-opus-5-5", "provider": "anthropic", "tier": "premium", "vision": True},
-    {"id": "claude-sonnet-5-5", "label": "Claude Sonnet 5.5 — Anthropic", "real": "claude-sonnet-5-5", "provider": "anthropic", "tier": "fast", "vision": True},
-    {"id": "claude-haiku-5-5", "label": "Claude Haiku 5.5 — Anthropic", "real": "claude-haiku-5-5", "provider": "anthropic", "tier": "cheap", "vision": True},
 ]
 MODEL_MAP = {m["id"]: m for m in MODELS}
 

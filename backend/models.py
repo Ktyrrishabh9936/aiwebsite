@@ -43,7 +43,7 @@ class Workspace(BaseDocument):
     website_url: str
     public_key: str
     allowed_blog_origins: List[str] = Field(default_factory=list)
-    model_id: str = "openai.gpt-oss-120b"
+    model_id: str = "claude-sonnet-5-5"
     ai_qualification_config: dict = Field(default_factory=dict)
     modules: dict = Field(default_factory=lambda: {"real_estate": True, "agency": False})
     currency: str = "INR"

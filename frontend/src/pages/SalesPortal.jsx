@@ -96,7 +96,7 @@ function WorkspaceSwitcher({ current, workspaces, navigate }) {
   const [creating, setCreating] = useState(false);
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState("");
-  const [modelId, setModelId] = useState("openai.gpt-oss-120b");
+  const [modelId, setModelId] = useState("claude-sonnet-5-5");
   const create = async (event) => {
     event.preventDefault();
     setCreating(true);

@@ -50,7 +50,7 @@ def test_llm_provider_usage_is_persisted_without_prompt_content(monkeypatch):
     monkeypatch.setattr(llm_service.httpx, "AsyncClient", lambda **kwargs: original(transport=httpx.MockTransport(handler)))
     try:
         with ai_usage.usage_scope("workspace", "manager_chat"):
-            assert asyncio.run(llm_service.generate_text(llm_service.DEFAULT_MODEL, "private system", "private prompt")) == "ok"
+            assert asyncio.run(llm_service.generate_text("openai.gpt-oss-120b", "private system", "private prompt")) == "ok"
         event = database.ai_usage_events.docs[0]
         assert event["workspace_id"] == "workspace"
         assert event["process"] == "manager_chat"
