@@ -426,7 +426,7 @@ async def find_duplicate(db, form, clean):
 
 async def notify_new_lead(db, form, lead_id, name):
     ws_id = form["workspace_id"]
-    await db.notifications.insert_one({"workspace_id": ws_id, "kind": "success", "title": f"New lead from {form['name']}",
+    from notifications_store import add_notification; await add_notification(db, {"workspace_id": ws_id, "kind": "success", "title": f"New lead from {form['name']}",
                                        "body": f"{name or 'A visitor'} submitted your landing page form.", "read": False, "created_at": now_iso()})
     try:
         from push_notifications import configured, send_push
@@ -480,7 +480,7 @@ async def process_submission(db, form, payload, request, test=False):
         clean["lead_id"] = str(duplicate["_id"])
         await db.lead_forms.update_one({"_id": form["_id"]}, {"$inc": {"stats.submissions": 1, "stats.duplicates": 1}, "$set": {"stats.last_submission_at": now}})
         await log_submission(db, form, "duplicate", clean)
-        await db.notifications.insert_one({"workspace_id": ws_id, "kind": "info", "title": f"Repeat enquiry from {clean['full_name'] or clean['phone']}",
+        from notifications_store import add_notification; await add_notification(db, {"workspace_id": ws_id, "kind": "info", "title": f"Repeat enquiry from {clean['full_name'] or clean['phone']}",
                                            "body": f"Submitted “{form['name']}” again. The existing lead was updated.", "read": False, "created_at": now})
         return {"ok": True, "lead_id": clean["lead_id"], "duplicate": True}
 

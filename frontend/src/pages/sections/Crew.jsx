@@ -108,14 +108,17 @@ function journey(team) {
     : calling.call_mode === "automatic" ? [delay > 0 ? `Rova · ${delayText(delay)} after the lead arrives` : "Rova · as soon as the lead arrives", ["Automatic", tries, hours && `inside ${hours}`].filter(Boolean).join(" · ")]
     : calling.call_mode === "scheduled" ? [`Rova · at the start of calling hours${calling.window?.start ? ` (${calling.window.start})` : ""}`, ["Automatic", tries].filter(Boolean).join(" · ")]
     : ["Only when someone presses Call", "Waits for you", "wait"];
-  const plan = mode === "off" ? ["Lead plans are off", "No plan is written", "warn"] : ["Orbit · after an answered call, or when every try goes unanswered", "Automatic"];
+  const plan = mode === "off" ? ["Lead plans are off", "No plan is written", "warn"] : ["Orbit · after an answered call or a meeting", "Automatic"];
   const approval = mode === "off" ? ["Nothing to approve", "Lead plans are off"] : mode === "auto" ? ["Not needed", "Plans run on their own"] : ["You, on Home or from the approval email", "Waits for you", "wait"];
   const limits = `Up to ${manager.max_calls_per_day} calls and ${manager.max_emails_per_day} emails a day${hours ? `, calls inside ${hours}` : ""}`;
   const steps = mode === "off" ? ["No plan, so no planned steps", "Follow-ups you add yourself still show in Follow-ups"] : manager.calls === "off" ? ["Rova in that role · emails only", `AI calls are off in Autonomy · ${limits}`, "warn"]
     : ["Rova in that role", `${mode === "auto" ? "Automatic" : "Automatic once approved"} · ${limits}`];
-  // With the daily run off and no saved choice, a meeting is proposed to the owner and not booked.
-  const books = manager.meeting_mode === "auto" && (manager.enabled || manager.configured);
-  const meeting = books ? ["Booked in your meeting hours and emailed to the lead", "Automatic"] : ["Rova proposes a time", "You confirm", "wait"];
+  // Meetings never wait for the daily plan: Rova asks the lead's times on the call, then the meeting setting decides.
+  const meeting = manager.meeting_mode === "auto" ? ["Rova asks the lead’s times; the first free one is booked and emailed, with a reminder before", "Automatic"]
+    : manager.meeting_mode === "app" ? ["Rova asks the lead’s times", "You confirm in the app", "wait"]
+    : ["Rova asks the lead’s times, then phones you", "Your yes on the call books it", "wait"];
+  // No answer: the retries run by themselves (longer break, another time of day); the rule is shown on the first-call step.
+  if (first.length === 2) first[1] += " · no answer: tries again later, at another time of day";
   const care = agents.find((agent) => agent.role === "customer_care");
   const won = care?.enabled ? ["Customer care takes over", "Automatic"] : ["Customer care is off", "Nothing is sent after a deal is won", "warn"];
   const list = [["New lead", "From your lead sources", "Automatic"], ["First call", ...first], ["Plan and insight", ...plan], ["Approval", ...approval], ["Follow-up and proposal steps", ...steps], ["Meeting", ...meeting], ["Won", ...won]];

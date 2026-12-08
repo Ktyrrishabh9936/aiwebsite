@@ -62,6 +62,15 @@ def find_slot(preferred, busy, settings, now):
     return None, "No free slot was found in the next two weeks. Choose a time yourself."
 
 
+def first_free(options, busy, settings, now):
+    """The first of the lead's suggested times that is free; otherwise the nearest free slot to their first choice."""
+    for option in options[1:]:
+        start, note = find_slot(option, busy, settings, now)
+        if start == option:
+            return start, note
+    return find_slot(options[0] if options else None, busy, settings, now)
+
+
 async def busy_times(db, ws_id, calendar, start, end, exclude_id=None):
     """Calendar events plus meetings this system already holds. Returns (busy list, calendar was read)."""
     busy, read = [], False
@@ -117,6 +126,12 @@ async def book(db, ws, meeting, calendar, change):
         updates["lead_notified_at"] = utcnow().isoformat() if sent["sent"] else meeting.get("lead_notified_at")
     else:
         updates["lead_notified"] = False
+    if change in {"confirmed", "rescheduled"}:  # a short text as well, when the workspace has SMS switched on
+        texted = await text_lead(db, ws, meeting, f"{business}: your meeting is {'confirmed' if change == 'confirmed' else 'moved'} for "
+                                                  f"{when_text(start, settings['timezone'])}. Reply to our email to change it.")
+        updates["lead_texted"] = texted
+        if texted and not updates["lead_notified"]:
+            updates.update({"lead_notified": True, "lead_notified_at": utcnow().isoformat()})
     label = "Meeting moved to" if change == "rescheduled" else "New meeting time offered:" if change == "changed" else "Meeting confirmed for"
     await add_lead_note(db, ws_id, meeting["lead_id"], f"{label} {when_text(start, settings['timezone'])}."
                         + (" The lead was emailed." if updates["lead_notified"] else " The lead was not emailed (no email address or delivery failed)."),
@@ -179,9 +194,8 @@ async def time_call_plan(db, ws, lead):
     """(action fields, "") when the Follow-up Agent can phone the lead about a meeting time, else (None, why not)."""
     from ai_agents import ensure_agents, handles
     from crm import ensure_crm_settings
-    ws_id, settings, contact = str(ws["_id"]), settings_of(ws), lead_contact(lead)
-    if not settings["enabled"] or settings["calls"] == "off":
-        return None, "AI calls are switched off, so the lead was not called."
+    # Necessary work: this call does not depend on the daily run or its call setting, only on the calling set-up below.
+    ws_id, contact = str(ws["_id"]), lead_contact(lead)
     if lead.get("do_not_call") or not contact["phone"]:
         return None, "The lead is marked do-not-call or has no phone number, so they were not called."
     states = (await ensure_crm_settings(db, ws_id)).get("states") or []
@@ -213,7 +227,7 @@ async def queue_time_call(db, ws, meeting, fields, expected, now):
     doc = {**fields, "workspace_id": ws_id, "run_id": str(run["_id"]) if run else None, "day": (run or {}).get("day"), "lead_id": meeting["lead_id"],
            "lead_name": meeting["lead_name"], "allowed": ["call"], "reason": reason, "priority": 100, "status": "scheduled",
            "scheduled_for": now.isoformat(), "payload": {"meeting_id": meeting_id}, "decided_by": "owner", "attempts": 0, "proposal": False,
-           "result": None, "created_at": now.isoformat(), "updated_at": now.isoformat()}
+           "result": None, "source": "necessary", "necessary": True, "created_at": now.isoformat(), "updated_at": now.isoformat()}
     await db.ai_ops_actions.update_one({"_id": action_id}, {"$set": doc}, upsert=True)
     return action_id
 
@@ -272,27 +286,36 @@ async def lead_reply(db, ws, lead, meeting, found, now):
 
 
 async def request_meeting(db, ws, lead, found, now):
-    """A lead asked for a meeting on a call: find a time, then book or propose it and email the owner."""
+    """A lead asked for a meeting on a call. Runs at once after the call, never through the daily plan.
+
+    The lead's suggested times are checked against the calendar. Then, by the owner's meeting setting:
+    - owner_call (recommended): the owner is phoned for a yes (and emailed, and told in the app); their answer books it.
+    - auto: a free time is booked straight away and the lead is told; the owner is told afterwards.
+    - app: the owner is asked in the app and by email, without a phone call.
+    With only Calendly connected the lead gets the booking link instead and picks a time themselves.
+    """
     from ai_ops_emails import meeting_admin_email
     ws_id, lead_id, settings = str(ws["_id"]), str(lead["_id"]), settings_of(ws)
     if await open_meeting(db, ws_id, lead_id, now):
         return None  # one open meeting per lead; the owner can change its time
     contact = lead_contact(lead)
-    link = await booking_link(db, ws_id)
-    if link and contact["email"] and not (ws.get("ai_ops") or {}).get("owner_first_only"):  # never email a lead where the owner has not switched the AI run on
-        return await send_booking_link(db, ws, lead, contact, found, link, now)
     calendar = await calendar_for(db, ws_id)
+    link = await booking_link(db, ws_id)
+    if link and contact["email"] and not calendar:
+        return await send_booking_link(db, ws, lead, contact, found, link, now)
+    options = [moment for moment in (found.get("time_options") or ([found["preferred_time"]] if found.get("preferred_time") else [])) if moment]
     # Read the calendar only around the dates that can be offered (keeps the request small).
-    window_start = max(now, found["preferred_time"] - timedelta(hours=2)) if found.get("preferred_time") else now
-    busy, calendar_read = await busy_times(db, ws_id, calendar, window_start, window_start + timedelta(days=SEARCH_DAYS + 2))
-    start, note = find_slot(found.get("preferred_time"), busy, settings, now)
-    automatic = settings["meeting_mode"] == "auto" and start is not None
+    window_start = max(now, min(options) - timedelta(hours=2)) if options else now
+    busy, calendar_read = await busy_times(db, ws_id, calendar, window_start, max([window_start, *options]) + timedelta(days=SEARCH_DAYS + 2))
+    start, note = first_free(options, busy, settings, now)
+    mode = settings["meeting_mode"]
+    automatic = mode == "auto" and start is not None
     meeting = {"_id": stable_id("meeting", ws_id, lead_id, lead.get("last_call_at")), "workspace_id": ws_id, "lead_id": lead_id,
                "lead_name": contact["name"], "lead_email": contact["email"], "lead_phone": contact["phone"],
                "requested_text": clean(found.get("preferred_time_text"), 200), "topic": clean(found.get("meeting_topic"), 200),
-               "requested_start": found["preferred_time"].isoformat() if found.get("preferred_time") else None,
+               "requested_start": options[0].isoformat() if options else None, "options": [moment.isoformat() for moment in options],
                "start": start.isoformat() if start else None, "duration_minutes": settings["meeting_duration_minutes"],
-               "status": "confirmed" if automatic else "proposed" if start else "needs_time", "slot_note": note,
+               "status": "confirmed" if automatic else "proposed" if start else "needs_time", "slot_note": note, "mode": mode,
                "calendar_checked": calendar_read, "lead_notified": False, "source": "call", **await lead_details(db, ws_id, lead),
                "history": [{"at": now.isoformat(), "by": "AI Manager", "event": "requested on a call", "start": start.isoformat() if start else None}],
                "created_at": now.isoformat(), "updated_at": now.isoformat()}
@@ -302,11 +325,12 @@ async def request_meeting(db, ws, lead, found, now):
     if automatic:
         updates = await book(db, ws, meeting, calendar, "confirmed")
         meeting.update(updates)
-        await db.ai_ops_meetings.update_one({"_id": meeting["_id"]}, {"$set": updates})
+        await db.ai_ops_meetings.update_one({"_id": meeting["_id"]}, {"$set": {**updates, "confirmed_at": now.isoformat()}})
     else:
-        await add_lead_note(db, ws_id, lead_id, "The lead asked for a meeting. Waiting for the owner to confirm a time.", "Meeting requested")
+        await add_lead_note(db, ws_id, lead_id, "The lead asked for a meeting. " + ("The owner is being phoned to confirm the time." if mode == "owner_call"
+                                                                                    else "Waiting for the owner to confirm a time."), "Meeting requested")
     approve_link = ""
-    try:  # tell the owner at once: app + push, a one-tap confirm link, and a phone call when they switched that on
+    try:  # tell the owner at once: app + push, a one-tap confirm link, and the approval call in owner_call mode
         from lead_plans import meeting_alert
         approve_link = await meeting_alert(db, ws, lead, meeting, now)
     except Exception as exc:
@@ -316,6 +340,129 @@ async def request_meeting(db, ws, lead, found, now):
         subject = f"Meeting {'booked' if automatic else 'requested'}: {contact['name']}"
         await send_workspace_email(db, ws, recipient, subject, meeting_admin_email(ws, meeting, settings["timezone"], bool(calendar), approve_link))
     return meeting
+
+
+async def decline(db, ws, meeting, by, now):
+    """The owner said no to the proposed time and gave no other: the lead hears politely that the team will be in touch,
+    and the owner gets a task to arrange it themselves."""
+    from ai_ops_emails import lead_email, meeting_lead_text
+    ws_id, settings, business = str(ws["_id"]), settings_of(ws), ws.get("name") or "our team"
+    told = False
+    if meeting.get("lead_email"):
+        sent = await send_workspace_email(db, ws, meeting["lead_email"], f"About your meeting request · {business}",
+                                          lead_email(business, meeting_lead_text(business, meeting["lead_name"], meeting, settings["timezone"], "declined")),
+                                          reply_to=await owner_email(db, ws, settings))
+        told = bool(sent["sent"])
+    await db.ai_ops_meetings.update_one({"_id": meeting["_id"]}, {
+        "$set": {"status": "needs_time", "start": None, "slot_note": "You said no to the proposed time. Choose a time, or contact the lead yourself.",
+                 "lead_told_declined": told, "link_jti": None, "updated_at": now.isoformat()},
+        "$push": {"history": {"at": now.isoformat(), "by": by, "event": "the owner said no to the proposed time", "lead_told": told}}})
+    task = {"workspace_id": ws_id, "run_id": None, "lead_id": meeting["lead_id"], "lead_name": meeting["lead_name"], "kind": "task", "purpose": "task",
+            "purpose_label": PURPOSES["task"], "allowed": ["task"], "segment": "pipeline", "priority": 95, "status": "suggested", "scheduled_for": now.isoformat(),
+            "reason": f"{meeting['lead_name']} asked for a meeting and you said no to the proposed time. " + ("They were emailed that the team will be in touch. " if told else "")
+                      + "Call them to agree a time, or set one in the app.",
+            "source": "necessary", "necessary": True, "decided_by": "necessary", "payload": {"meeting_id": str(meeting["_id"])}, "attempts": 0, "result": None,
+            "created_at": now.isoformat(), "updated_at": now.isoformat()}
+    await db.ai_ops_actions.update_one({"_id": stable_id("meeting_declined", meeting["_id"], now.date().isoformat())}, {"$setOnInsert": task}, upsert=True)
+    await add_lead_note(db, ws_id, meeting["lead_id"], "The owner said no to the proposed meeting time." + (" The lead was emailed that the team will be in touch." if told else ""),
+                        "Meeting time declined")
+    return told
+
+
+# ---------------------------------------------------------------- before and after a booked meeting (necessary, no daily plan)
+REMINDER_LONG_HOURS, REMINDER_SHORT_HOURS = 24, 2   # remind a day before, or two hours before for a meeting booked at short notice
+AFTER_MINUTES = 30                                  # ask the owner how it went this long after the meeting ends
+
+
+async def follow_ups_tick(db, now, deadline, scope=None):
+    """Remind the lead before each booked meeting and, after it, ask the owner how it went and let Orbit plan the next step.
+
+    Only meetings arranged after this version first saw the workspace (``meetings_since``) are touched, so nothing
+    old is emailed on deploy. Returns how many reminders and follow-ups were done.
+    """
+    import time as clock
+    done = 0
+    base = {"status": "confirmed", "start": {"$gte": (now - timedelta(days=1)).isoformat(), "$lte": (now + timedelta(hours=REMINDER_LONG_HOURS + 1)).isoformat()}}
+    if scope:
+        base["workspace_id"] = {"$in": scope}
+    for meeting in await db.ai_ops_meetings.find({**base, "$or": [{"reminder_sent_at": None}, {"reminder_sent_at": {"$exists": False}},
+                                                                    {"after_done_at": None}, {"after_done_at": {"$exists": False}}]}).to_list(50):
+        if deadline - clock.monotonic() < 6:
+            break
+        ws = await db.workspaces.find_one({"_id": ObjectId(meeting["workspace_id"])}) if ObjectId.is_valid(meeting["workspace_id"]) else None
+        since = parse(((ws or {}).get("ai_ops") or {}).get("meetings_since"))
+        if not ws or not since or (parse(meeting.get("created_at")) or now) < since:
+            continue
+        start = parse(meeting.get("start"))
+        if not start:
+            continue
+        booked = parse(meeting.get("confirmed_at") or meeting.get("updated_at") or meeting.get("created_at")) or now
+        lead_hours = REMINDER_LONG_HOURS if (start - booked) > timedelta(hours=REMINDER_LONG_HOURS + 6) else REMINDER_SHORT_HOURS
+        try:
+            if not meeting.get("reminder_sent_at") and start - timedelta(hours=lead_hours) <= now < start - timedelta(minutes=20) \
+                    and (start - booked) > timedelta(hours=REMINDER_SHORT_HOURS + 1):
+                claimed = await db.ai_ops_meetings.update_one({"_id": meeting["_id"], "reminder_sent_at": meeting.get("reminder_sent_at")},
+                                                              {"$set": {"reminder_sent_at": now.isoformat()}})
+                if claimed.modified_count:
+                    await remind(db, ws, meeting, now)
+                    done += 1
+            ended = start + timedelta(minutes=int(meeting.get("duration_minutes") or 30) + AFTER_MINUTES)
+            if not meeting.get("after_done_at") and now >= ended:
+                claimed = await db.ai_ops_meetings.update_one({"_id": meeting["_id"], "after_done_at": meeting.get("after_done_at")},
+                                                              {"$set": {"after_done_at": now.isoformat()}})
+                if claimed.modified_count:
+                    await after_meeting(db, ws, meeting, now)
+                    done += 1
+        except Exception:
+            logger.exception("meeting_follow_up_failed workspace=%s meeting=%s", meeting["workspace_id"], meeting["_id"])
+    return done
+
+
+async def remind(db, ws, meeting, now):
+    """The lead's reminder: email, and SMS when the workspace has Twilio SMS switched on."""
+    from ai_ops_emails import lead_email, meeting_lead_text, when_text
+    settings, business = settings_of(ws), ws.get("name") or "our team"
+    sent_by = []
+    if meeting.get("lead_email"):
+        result = await send_workspace_email(db, ws, meeting["lead_email"], f"Reminder: our meeting · {business}",
+                                            lead_email(business, meeting_lead_text(business, meeting["lead_name"], meeting, settings["timezone"], "reminder")),
+                                            reply_to=await owner_email(db, ws, settings))
+        if result["sent"]:
+            sent_by.append("email")
+    if await text_lead(db, ws, meeting, f"Reminder: your meeting with {business} is on {when_text(meeting['start'], settings['timezone'])}."):
+        sent_by.append("SMS")
+    await db.ai_ops_meetings.update_one({"_id": meeting["_id"]}, {"$set": {"reminder_via": sent_by}})
+    await add_lead_note(db, str(ws["_id"]), meeting["lead_id"], "Meeting reminder sent to the lead" + (f" by {' and '.join(sent_by)}." if sent_by else ": nothing could be sent (no email or SMS)."),
+                        "Meeting reminder sent" if sent_by else "Meeting reminder not sent")
+
+
+async def after_meeting(db, ws, meeting, now):
+    """After the meeting: the owner is asked how it went, and Orbit writes the next step (reviewed as the owner chose)."""
+    from lead_plans import tell_owner
+    ws_id = str(ws["_id"])
+    await tell_owner(db, ws, f"How did the meeting with {meeting['lead_name']} go?", "Record the outcome on the lead so the next step fits.",
+                     f"/app/w/{ws_id}/leads/{meeting['lead_id']}", kind="info")
+    if ((ws.get("ai_ops") or {}).get("lead_plans") or "review") != "off" and ObjectId.is_valid(str(meeting["lead_id"])):
+        await db.crm_leads.update_one({"_id": ObjectId(meeting["lead_id"]), "workspace_id": ws_id, "deleted_at": None},
+                                      {"$set": {"ai_ops.plan_due": f"meeting:{meeting['_id']}"}})
+    await add_lead_note(db, ws_id, meeting["lead_id"], "The meeting time has passed. The owner was asked to record how it went.", "Meeting follow-up")
+
+
+async def text_lead(db, ws, meeting, text):
+    """One SMS to the lead when Twilio SMS is set up and switched on. Never raises; False when nothing was sent."""
+    try:
+        doc = await db.workspace_sms_configs.find_one({"workspace_id": str(ws["_id"]), "enabled": True})
+        if not doc or not meeting.get("lead_phone"):
+            return False
+        lead = await db.crm_leads.find_one({"_id": ObjectId(meeting["lead_id"]), "workspace_id": str(ws["_id"])}) if ObjectId.is_valid(str(meeting["lead_id"])) else None
+        if not lead or lead.get("do_not_call"):
+            return False
+        from sms import deliver
+        await deliver(db, str(ws["_id"]), lead, text)
+        return True
+    except Exception as exc:
+        logger.warning("meeting_sms_failed workspace=%s error_type=%s", ws.get("_id"), type(exc).__name__)
+        return False
 
 
 # ---------------------------------------------------------------- API
@@ -395,6 +542,7 @@ async def confirm(db, ws, meeting, start, note, by, now, call_lead=True):
         event["lead_call"] = "queued"
     await db.ai_ops_meetings.update_one({"_id": meeting["_id"]}, {
         "$set": {**updates, "start": start.isoformat(), "status": "confirmed", "admin_note": note.strip(), "slot_note": "", "updated_at": now.isoformat(),
+                 "confirmed_at": now.isoformat(), "reminder_sent_at": None,
                  "link_jti": None, "will_call": bool(call_fields), "awaiting_lead_reply": bool(call_fields), "lead_confirmed": not differs,
                  "call_note": call_note if differs else ""},
         "$push": {"history": event}})
@@ -421,6 +569,13 @@ async def cancel_meeting(ws_id: str, meeting_id: str, request: Request, body: Ca
         business = ws.get("name") or "our team"
         sent = await send_workspace_email(db, ws, meeting["lead_email"], f"Your meeting has been cancelled · {business}",
                                           lead_email(business, meeting_lead_text(business, meeting["lead_name"], meeting, settings["timezone"], "cancelled")),
+                                          reply_to=await owner_email(db, ws, settings))
+        told = bool(sent["sent"])
+    elif body.notify_lead and meeting.get("lead_email") and meeting.get("status") in {"proposed", "needs_time"}:
+        # The lead asked for a meeting and was never given a time: tell them politely that the team will be in touch.
+        business = ws.get("name") or "our team"
+        sent = await send_workspace_email(db, ws, meeting["lead_email"], f"About your meeting request · {business}",
+                                          lead_email(business, meeting_lead_text(business, meeting["lead_name"], meeting, settings["timezone"], "declined")),
                                           reply_to=await owner_email(db, ws, settings))
         told = bool(sent["sent"])
     await db.ai_ops_meetings.update_one({"_id": meeting["_id"]}, {

@@ -10,7 +10,12 @@ import "./Crew.css";
 
 const APPROVAL = [["review", "I approve the plan first"], ["auto", "Run the plan automatically"]];
 const MODES = [["auto", "Do it automatically"], ["approval", "Ask me first"], ["off", "Don’t"]];
-const MEETING = [["auto", "Book a free time, tell me"], ["admin_first", "Propose a time to me first"]];
+const MEETING = [["owner_call", "Ask me by phone first (recommended)"], ["auto", "Book automatically"], ["app", "Ask me in the app only"]];
+const MEETING_TEXT = {
+  owner_call: "The AI phones you right after the call with the lead’s times and books the one you say yes to. No answer: one more call 15 minutes later, then it waits for you in the app and the email.",
+  auto: "The first free time the lead suggested is booked at once and the lead is emailed. You are told and can change it.",
+  app: "You get an email and an in-app request. Nothing is booked until you confirm.",
+};
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const zones = (current) => [...new Set(["UTC", systemTimezone(), current, ...(Intl.supportedValuesOf?.("timeZone") || ["Asia/Kolkata", "Asia/Dubai", "Europe/London", "America/New_York"])].filter(Boolean))].sort();
 
@@ -87,7 +92,8 @@ export default function Autonomy() {
           <Choice label="Approving the daily plan" options={APPROVAL} value={form.plan_approval} onChange={(value) => set("plan_approval", value)} />
           <Choice label="AI calls to leads" options={MODES} value={form.calls} onChange={(value) => set("calls", value)} />
           <Choice label="Emails to leads and customers" options={MODES} value={form.lead_emails} onChange={(value) => set("lead_emails", value)} />
-          <Choice label="When a lead asks for a meeting" options={MEETING} value={form.meeting_mode} onChange={(value) => set("meeting_mode", value)} />
+          <Choice label="When a lead asks for a meeting" options={MEETING} value={form.meeting_mode === "admin_first" ? "app" : form.meeting_mode} onChange={(value) => set("meeting_mode", value)} />
+          <p className="cw-small" style={{ marginTop: 6 }} data-testid="meeting-mode-text">{MEETING_TEXT[form.meeting_mode] || MEETING_TEXT.owner_call}{form.meeting_mode === "owner_call" ? " Add your phone number under “Lead plans and approvals” below." : ""}</p>
           {review && <p className="cw-small" style={{ marginTop: 12 }}>You approve the whole plan with one click. That one approval covers calls and emails set to “Do it automatically” or “Ask me first”; “Don’t” keeps them out of the plan.</p>}
         </section>
         <section className="cw-card" data-testid="lead-plan-auto"><div className="cw-card-head"><h2>Lead journey</h2></div>
@@ -110,13 +116,18 @@ export default function Autonomy() {
       <div className="cw-col">
         <section className="cw-card"><div className="cw-card-head"><h2>Daily run</h2></div>
           <label className="cw-toggle-row">Run the AI every day<input className="cw-check" type="checkbox" checked={form.enabled} onChange={(event) => set("enabled", event.target.checked)} /></label>
-          <p className="cw-small" style={{ margin: "6px 0 14px" }}>Switch off to stop the daily plan and all automatic calls and emails.</p>
+          <p className="cw-small" style={{ margin: "6px 0 14px" }}>Switch off to stop the daily plan: the follow-up steps and strategy it writes each morning. Necessary work (below) keeps running.</p>
           <div className="cw-form"><div className="cw-g2" data-tight><label className="cw-label">Run at<input className="cw-input" type="time" required value={form.run_time} onChange={(event) => set("run_time", event.target.value)} /></label>
             <label className="cw-label">Timezone<select className="cw-input" value={form.timezone} onChange={(event) => set("timezone", event.target.value)}>{zones(form.timezone).map((zone) => <option key={zone} value={zone}>{zone.replaceAll("_", " ")}</option>)}</select></label></div>
             <label className="cw-label">Send the daily plan to<input className="cw-input" type="email" value={form.report_email} placeholder={meta.report_email_default || "you@company.com"} onChange={(event) => set("report_email", event.target.value)} /></label>
             <p className="cw-small">Leave blank to use {meta.report_email_default || "the workspace owner’s email"}. Replies from leads also come here.{form.enabled && meta.next_run_at && !dirty ? ` Next run: ${new Date(meta.next_run_at).toLocaleString(undefined, { timeZone: form.timezone, dateStyle: "medium", timeStyle: "short" })}.` : ""}</p></div>
           <p style={{ margin: "14px 0 0" }}><Link className="cw-link-strong" to={`/app/w/${ws.id}/daily-plan`}>Open today’s plan →</Link></p>
         </section>
+        {meta.necessary?.length > 0 && <section className="cw-card" data-testid="necessary-work"><div className="cw-card-head"><h2>Always on</h2></div>
+          <p className="cw-small" style={{ margin: "0 0 10px" }}>Necessary work runs by itself, with or without the daily run and plan approvals.</p>
+          <ul className="cw-small" style={{ margin: 0, paddingLeft: 18 }}>{meta.necessary.map((item) => <li key={item}>{item}</li>)}</ul>
+          <p className="cw-small" style={{ margin: "10px 0 0" }}>Limits that still apply: your calling hours, the most tries set in the calling workflow (up to 10 when the lead asked for a callback), do-not-call and do-not-email, your plan’s call allowance and the daily email limit. A step held by a limit waits for the next window; it is never dropped.</p>
+        </section>}
         <section className="cw-card"><div className="cw-card-head"><h2>Meetings</h2></div>
           <p className="cw-voice-name" style={{ marginBottom: 12 }}>{dayRange(form.meeting_days)} · {form.meeting_hours.start} to {form.meeting_hours.end}</p>
           <div className="cw-form"><div className="cw-label">Meeting days<div className="cw-days">{DAYS.map((label, day) => <button key={label} type="button" aria-pressed={form.meeting_days.includes(day)}

@@ -1,22 +1,72 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { CheckCircle2, Circle, Clock, RefreshCw, X } from "lucide-react";
+import { ArrowRight, BadgeIndianRupee, Brain, CheckCircle2, Circle, Clock, RefreshCw, Rocket, Users, WalletCards, X } from "lucide-react";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { cachedGet } from "../../../lib/cache";
 import { formatDateTime } from "../../../lib/timezone";
+import InstallAppButton from "../../../components/InstallAppButton";
 
 const number = (value) => Number(String(value ?? "0").replace(/,/g, "")) || 0;
-const pad = (value) => String(value).padStart(2, "0");
-const dayKey = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 // Written out so every browser shows "Sep", not "Sept".
 export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-/* ------------------------------------------------------------------ set-up checklist */
+/* ------------------------------------------------------------------ alerts: what is not connected or set up */
+const ALERT_TAG = { blocking: "AI calls are off", warning: "Needs attention", setup: "Not set up", optional: "Optional" };
+const hiddenKey = (wsId) => `salesmars_setup_hidden_${wsId}`;
+const readHidden = (wsId) => { try { return JSON.parse(sessionStorage.getItem(hiddenKey(wsId)) || "[]"); } catch { return []; } };
+
+/**
+ * The open items from the set-up status, one alert row each (the Home board's alert format).
+ * Items that stop AI calls stay until fixed; the others can be hidden until the browser tab closes.
+ * `skip` lists keys another card on the page already shows.
+ */
+export function HomeAlerts({ wsId, skip = [] }) {
+  const [items, setItems] = useState([]);
+  const [hidden, setHidden] = useState(() => readHidden(wsId));
+  const [all, setAll] = useState(false);
+  const load = useCallback(() => { cachedGet(`/workspaces/${wsId}/setup-status`, undefined, (data) => setItems(data.items || [])).catch(() => {}); }, [wsId]);
+  useEffect(() => {
+    setItems([]); setHidden(readHidden(wsId)); load();
+    const timer = setInterval(() => { if (!document.hidden) load(); }, 120000);
+    window.addEventListener("arevei:manager-changed", load);
+    return () => { clearInterval(timer); window.removeEventListener("arevei:manager-changed", load); };
+  }, [wsId, load]);
+  const hide = (key) => {
+    const next = [...new Set([...hidden, key])];
+    setHidden(next);
+    try { sessionStorage.setItem(hiddenKey(wsId), JSON.stringify(next)); } catch { /* Hidden for this page view only. */ }
+  };
+  const shown = items.filter((item) => !skip.includes(item.key) && (!item.dismissible || !hidden.includes(item.key)));
+  if (shown.length === 0) return null;
+  const visible = all ? shown : shown.slice(0, 3);
+  return <section className="hm-alerts" aria-label="What is not set up" data-testid="home-alerts">
+    {visible.map((item) => <div key={item.key} className="hm-alert" role="status" data-level={item.level}>
+      <span className="hm-alert-dot" aria-hidden="true" />
+      <p><span className="hm-alert-tag">{ALERT_TAG[item.level] || "Set up"}</span><b>{item.title}</b> {item.how}</p>
+      <div className="hm-alert-actions">
+        <Link className="hm-btn" to={item.href}>{item.action}</Link>
+        {item.dismissible && <button type="button" className="hm-btn" data-kind="ghost" onClick={() => hide(item.key)} aria-label={`Hide: ${item.title}`}>Hide</button>}
+      </div>
+    </div>)}
+    {shown.length > 3 && <button type="button" className="hm-linkbtn hm-alert-more" onClick={() => setAll(!all)}>{all ? "Show fewer" : `${shown.length - 3} more to set up`}</button>}
+  </section>;
+}
+
+/* ------------------------------------------------------------------ hero (old Overview) */
+export function HomeHero({ onOpenAi }) {
+  return <section className="hm-hero" aria-label="Sales workspace overview">
+    <div><p className="hm-eyebrow">YOUR AI NATIVE SALES WORKSPACE</p><h1>Your pipeline. A clearer next move.</h1>
+      <p>Keep your leads, conversations, and sales activity connected. Focus on the relationships that move your business forward.</p></div>
+    {onOpenAi && <button type="button" className="hm-btn hm-hero-btn" data-kind="primary" onClick={onOpenAi}>Open AI Manager <ArrowRight size={15} aria-hidden="true" /></button>}
+  </section>;
+}
+
+/* ------------------------------------------------------------------ set-up checklist (old Overview) */
 // Where each step is done in the new design, whatever address the server sends.
 const STEP_PAGE = { brain: "brain", strategy: "brain/strategy", daily_run: "agents/autonomy", voice: "agents/voice", lead_source: "settings", sms: "settings/voice", first_lead: "leads" };
 
 /** "5 of 7 done · Next: …": the workspace's set-up steps, each read from what is stored. Hidden when all are done. */
-export function HomeSetup({ wsId }) {
+export function HomeSetup({ wsId, onOpenSteps }) {
   const storageKey = `salesmars_checklist_hidden_${wsId}`;
   const [data, setData] = useState(null);
   const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(storageKey) === "1"; } catch { return false; } });
@@ -26,17 +76,21 @@ export function HomeSetup({ wsId }) {
     cachedGet(`/workspaces/${wsId}/onboarding/checklist`, undefined, (value) => { if (live) setData(value); }).catch(() => {});
     return () => { live = false; };
   }, [wsId]);
-  if (!data?.items?.length || hidden || data.done === data.total) return null;
+  const visible = Boolean(data?.items?.length) && !hidden && data.done !== data.total;
+  const openKeys = visible ? data.items.filter((item) => !item.done).map((item) => item.key).join(",") : "";
+  useEffect(() => { onOpenSteps?.(openKeys ? openKeys.split(",") : []); }, [openKeys, onOpenSteps]);
+  if (!visible) return null;
   const hide = () => { try { localStorage.setItem(storageKey, "1"); } catch { /* Hidden for this visit only. */ } setHidden(true); };
   const to = (item) => (STEP_PAGE[item.key] !== undefined ? `/app/w/${wsId}/${STEP_PAGE[item.key]}` : item.href);
   return <section className="hm-card hm-setup" aria-labelledby="hm-setup-title">
-    <div className="hm-card-head"><div><h2 id="hm-setup-title">Get the most out of SalesMars</h2>
-      <p className="hm-sub">{data.done} of {data.total} done{data.next ? ` · Next: ${data.next.title.toLowerCase()}` : ""}</p></div>
+    <div className="hm-card-head"><div className="hm-setup-title"><span className="hm-setup-icon" aria-hidden="true"><Rocket size={20} /></span>
+      <div><h2 id="hm-setup-title">Get the most out of SalesMars</h2>
+        <p className="hm-sub">{data.done} of {data.total} done{data.next ? ` · Next: ${data.next.title.toLowerCase()}` : ""}</p></div></div>
       <button type="button" className="hm-icon-btn" aria-label="Hide the set-up list" onClick={hide}><X size={16} /></button></div>
     <div className="hm-progress" role="progressbar" aria-valuemin={0} aria-valuemax={data.total} aria-valuenow={data.done} aria-label="Set-up progress"><span style={{ width: `${Math.round((data.done / data.total) * 100)}%` }} /></div>
     <ul className="hm-steps">{data.items.map((item) => <li key={item.key}>
       <Link to={to(item)} data-done={item.done || undefined} data-next={data.next?.key === item.key || undefined}>
-        {item.done ? <CheckCircle2 size={18} aria-hidden="true" /> : <Circle size={18} aria-hidden="true" />}
+        {item.done ? <CheckCircle2 size={20} aria-hidden="true" /> : <Circle size={20} aria-hidden="true" />}
         <span><b>{item.title}</b>{!item.done && item.description && <span>{item.description}</span>}</span>
         {!item.done && item.minutes > 0 && <span className="hm-step-time"><Clock size={12} aria-hidden="true" />{item.minutes}m</span>}
         {item.done && <span className="hm-hidden">Done</span>}
@@ -44,8 +98,8 @@ export function HomeSetup({ wsId }) {
   </section>;
 }
 
-/* ------------------------------------------------------------------ AI Manager insights */
-/** Sales priorities worked out from recorded CRM activity (the briefing the old Overview showed). */
+/* ------------------------------------------------------------------ AI Manager insights (old Overview) */
+/** Sales priorities worked out from recorded CRM activity. */
 export function HomeInsights({ wsId, stageLabel, money }) {
   const [report, setReport] = useState(null);
   const [error, setError] = useState("");
@@ -54,71 +108,95 @@ export function HomeInsights({ wsId, stageLabel, money }) {
   const load = useCallback(() => {
     setBusy(true);
     return cachedGet(`/workspaces/${wsId}/sales/briefing`, undefined, (data) => { if (Array.isArray(data?.priorities)) { setReport(data); setError(""); } })
-      .catch(() => setError("Sales insights could not be loaded. Try again."))
+      .catch(() => setError("Sales insights could not refresh. Try again."))
       .finally(() => setBusy(false));
   }, [wsId]);
   useEffect(() => { setReport(null); load(); }, [load]);
   const tiles = report ? [["Active opportunities", report.active_opportunities], ["Overdue tasks", report.overdue_tasks], ["Stale leads", report.stale_leads],
-    ["Known pipeline value", report.known_pipeline_value === null ? "No deal value field" : money(number(report.known_pipeline_value))]] : [];
+    ["Known pipeline value", report.known_pipeline_value === null ? "Not configured" : money(number(report.known_pipeline_value))]] : [];
   return <section className="hm-card hm-insights" aria-labelledby="hm-insights-title">
-    <div className="hm-card-head"><div><h2 id="hm-insights-title">AI Manager insights</h2><p className="hm-sub">Sales priorities worked out from your recorded leads, tasks and follow-ups.</p></div>
+    <div className="hm-card-head"><div><h2 id="hm-insights-title"><Brain size={18} className="hm-accent" aria-hidden="true" />AI Manager Insights</h2><p className="hm-sub">Live sales priorities based on recorded CRM activity.</p></div>
       <button type="button" className="hm-icon-btn" aria-label="Refresh sales insights" disabled={busy} onClick={load}><RefreshCw size={15} className={busy ? "sm-spin" : undefined} /></button></div>
     {error && <p role="alert" className="sm-alert">{error}</p>}
     {!report && !error && <p className="hm-empty">Reviewing your pipeline…</p>}
     {report && <>
-      {!report.profile_ready && <p className="hm-note">Your sales profile is not filled in, so the advice below is general. <Link to={`${base}/brain/strategy`}>Complete sales setup</Link></p>}
+      {!report.profile_ready && <p className="hm-text-row">Give your manager the business context first. <Link to={`${base}/brain/strategy`}>Complete sales setup</Link></p>}
       <ul className="hm-figures" data-cols="4">{tiles.map(([label, value]) => <li key={label}><p>{label}</p><p>{value}</p></li>)}</ul>
-      <p className="hm-sub">As of {formatDateTime(report.generated_at, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
-        {report.unpriced_opportunities > 0 && ` · ${report.unpriced_opportunities} ${report.unpriced_opportunities === 1 ? "opportunity has" : "opportunities have"} no recorded deal value`}
-        {report.capped && " · only the analysed part of a large workspace is counted"}</p>
-      {report.priorities.length === 0 ? <p className="hm-empty">No lead at risk in the recorded data.</p>
+      <p className="hm-sub">As of {formatDateTime(report.generated_at, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+        {report.unpriced_opportunities > 0 && ` · ${report.unpriced_opportunities} ${report.unpriced_opportunities === 1 ? "opportunity has" : "opportunities have"} no recorded deal value.`}
+        {report.capped && " Only the analysed part of a large workspace is counted."}</p>
+      {report.priorities.length === 0 ? <p className="hm-empty">No lead risks detected in the recorded data.</p>
         : <ul className="hm-priorities">{report.priorities.slice(0, 3).map((lead) => <li key={lead.lead_id}>
-          <div><Link to={`${base}/leads/${lead.lead_id}`}>{lead.name}</Link><span>{stageLabel(lead.stage)} · {lead.owner === "Unassigned" ? "No salesperson" : lead.owner}</span></div>
+          <div><Link to={`${base}/leads/${lead.lead_id}`}>{lead.name}</Link><span>{stageLabel(lead.stage)} · {lead.owner === "Unassigned" ? "Unassigned" : lead.owner}</span></div>
           <p>{lead.next_action}</p>
           {lead.signals?.length > 0 && <p className="hm-sub">{lead.signals.map((signal) => signal.reason).join(" ")}</p>}</li>)}</ul>}
-      <p className="hm-foot"><Link to={`${base}/brain/strategy`}>Sales strategy and setup</Link>{report.priorities.length > 3 && <span> · {report.priorities.length - 3} more in <Link to={`${base}/leads`}>Leads</Link></span>}</p>
+      <p className="hm-foot"><Link to={`${base}/brain/strategy`}>Sales strategy &amp; setup</Link></p>
     </>}
   </section>;
 }
 
-/* ------------------------------------------------------------------ activity charts */
-/** The last `count` days or months ending at `today` ("YYYY-MM-DD"), with empty ones filled in so the chart has no holes. */
-export function activityBars(buckets = [], mode = "day", today = dayKey(new Date()), count = mode === "day" ? 14 : 6) {
-  const key = mode === "day" ? "date" : "month";
-  const found = Object.fromEntries(buckets.map((row) => [row[key], row]));
-  const [year, month, day] = today.split("-").map(Number);
-  return Array.from({ length: count }, (_, index) => {
-    const back = count - 1 - index;
-    const date = mode === "day" ? new Date(year, month - 1, day - back) : new Date(year, month - 1 - back, 1);
-    const id = mode === "day" ? dayKey(date) : dayKey(date).slice(0, 7);
-    const row = found[id] || {};
-    return { id, label: mode === "day" ? `${date.getDate()} ${MONTHS[date.getMonth()]}` : `${MONTHS[date.getMonth()]} ${date.getFullYear()}`,
-      leads: Number(row.leads || 0), collected: number(row.payments_collected) };
+/* ------------------------------------------------------------------ business overview: four tiles (old Overview) */
+function Stat({ icon: Icon, label, value, detail, tone }) {
+  return <li data-tone={tone}><div className="hm-stat-head"><span>{label}</span><span className="hm-stat-icon" aria-hidden="true"><Icon size={16} /></span></div>
+    <p className="hm-stat-value">{value}</p>{detail && <p className="hm-stat-detail">{detail}</p>}</li>;
+}
+
+export function HomeBusiness({ base, analytics, money }) {
+  const totals = analytics?.totals || {};
+  const ready = Boolean(analytics);
+  const value = (text) => (ready ? text : "—");
+  return <>
+    <div className="hm-business-head">
+      <div><h2 className="hm-business-title">Business overview</h2><p className="hm-sub">Track your leads, collections, and next steps.</p></div>
+      <div className="hm-head-actions"><InstallAppButton className="hm-install" /><Link className="hm-btn" data-kind="primary" to={`${base}/leads`}>Open CRM <ArrowRight size={15} aria-hidden="true" /></Link></div>
+    </div>
+    <ul className="hm-stats" aria-label="Sales snapshot">
+      <Stat icon={Users} label="Total leads" value={value(totals.leads || 0)} detail={ready ? `${analytics.today_totals?.leads || 0} today · ${analytics.this_month_totals?.leads || 0} this month` : "All time"} />
+      <Stat icon={BadgeIndianRupee} label="Total collected" value={value(money(number(totals.payments_collected)))} detail={ready ? `${money(number(analytics.this_month_totals?.payments_collected))} this month` : "All time"} />
+      <Stat icon={WalletCards} label="Outstanding amount" value={value(money(number(totals.due_amount)))} detail="Payments still to be collected" tone={number(totals.due_amount) > 0 ? "warn" : undefined} />
+      <Stat icon={Users} label="Customers" value={value(totals.customers || 0)} detail={ready ? `${totals.new_leads || 0} new leads · ${totals.active_leads || 0} active` : "Converted leads"} />
+    </ul>
+  </>;
+}
+
+/* ------------------------------------------------------------------ activity charts (old Overview) */
+/** "9 Sep" for a day, "Sep 2026" for a month: the buckets the server returns, in order. */
+export function chartRows(buckets = [], mode = "day") {
+  return buckets.map((row) => {
+    const id = mode === "day" ? row.date : row.month;
+    const [year, month, day] = String(id || "").split("-").map(Number);
+    const label = !year || !month ? String(id || "") : mode === "day" ? `${day} ${MONTHS[month - 1]}` : `${MONTHS[month - 1]} ${year}`;
+    return { id, label, leads: Number(row.leads || 0), collected: number(row.payments_collected) };
   });
 }
 
-function Chart({ title, mode, analytics, money }) {
+function Chart({ title, mode, analytics, money, empty }) {
   const [show, setShow] = useState("leads");
-  const bars = useMemo(() => activityBars(mode === "day" ? analytics.day_buckets : analytics.month_buckets, mode, analytics.today), [analytics, mode]);
-  const top = Math.max(1, ...bars.map((bar) => bar[show]));
-  const span = mode === "day" ? "last 14 days" : "last 6 months";
-  const text = (bar) => (show === "leads" ? plural(bar.leads, "lead") : `${money(bar.collected)} collected`);
-  const quiet = bars.every((bar) => !bar[show]);
-  return <section className="hm-card hm-chart-card">
-    <div className="hm-card-head"><div><h2>{title}</h2><p className="hm-sub">{show === "leads" ? "New leads" : "Money collected"}, {span}</p></div>
-      <div role="tablist" aria-label={`${title}: what to show`} className="hm-switch">{[["leads", "Leads"], ["collected", "Collected"]].map(([key, label]) =>
-        <button key={key} role="tab" type="button" aria-selected={show === key} onClick={() => setShow(key)}>{label}</button>)}</div></div>
-    {quiet ? <p className="hm-empty hm-chart-empty">{show === "leads" ? "No new leads" : "No payments"} in the {span}.</p>
-      : <div className="hm-chart" data-mode={mode} role="img" aria-label={`${title}, ${span}: ${bars.map((bar) => `${bar.label} ${text(bar)}`).join(", ")}`}>
-        {bars.map((bar, index) => <div key={bar.id} title={`${bar.label}: ${text(bar)}`}>
-          <span className="hm-chart-value">{bar[show] ? (show === "leads" ? bar.leads : money(bar.collected)) : ""}</span>
-          <i style={{ height: `${Math.max(bar[show] ? 4 : 0, Math.round((bar[show] / top) * 150))}px` }} />
-          <span className="hm-chart-x" data-thin={mode === "day" && index % 2 === 1 ? "" : undefined}>{bar.label}</span></div>)}
+  const rows = chartRows(mode === "day" ? analytics.day_buckets : analytics.month_buckets, mode);
+  return <section className="hm-card hm-chart-card" aria-label={title}>
+    <div className="hm-card-head"><h2>{title}</h2>
+      <div role="group" aria-label={`${title} measure`} className="hm-switch">{[["leads", "Leads"], ["collected", "Collected"]].map(([key, label]) =>
+        <button key={key} type="button" aria-pressed={show === key} onClick={() => setShow(key)}>{label}</button>)}</div></div>
+    {rows.length === 0 ? <p className="hm-empty hm-chart-empty">{empty}</p>
+      : <div className="hm-chart">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={rows} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#3A2A23" />
+            <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#B9A99C" }} tickLine={false} axisLine={false} />
+            <YAxis width={show === "collected" ? 64 : 40} allowDecimals={show === "collected"} tickFormatter={show === "collected" ? (value) => money(value) : undefined} tick={{ fontSize: 11, fill: "#B9A99C" }} tickLine={false} axisLine={false} />
+            <Tooltip cursor={{ fill: "rgba(255,255,255,0.04)" }} contentStyle={{ background: "#1D1411", border: "1px solid #3A2A23", borderRadius: 10, color: "#F5F0E8" }} labelStyle={{ color: "#F5F0E8" }}
+              formatter={(value) => [show === "collected" ? money(value) : value, show === "collected" ? "Collected" : "Leads"]} />
+            <Bar dataKey={show} fill="#FF5A1F" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+          </BarChart>
+        </ResponsiveContainer>
       </div>}
   </section>;
 }
 
 /** Daily and monthly activity, each with a Leads / Collected switch. */
 export function HomeCharts({ analytics, money }) {
-  return <div className="hm-two"><Chart title="Daily activity" mode="day" analytics={analytics} money={money} /><Chart title="Monthly activity" mode="month" analytics={analytics} money={money} /></div>;
+  return <div className="hm-two">
+    <Chart title="Daily activity" mode="day" analytics={analytics} money={money} empty="Add a lead or record a payment to see daily activity." />
+    <Chart title="Monthly activity" mode="month" analytics={analytics} money={money} empty="Your monthly trends will appear as you add leads and payments." />
+  </div>;
 }

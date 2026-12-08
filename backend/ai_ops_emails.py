@@ -199,7 +199,16 @@ def meeting_reply_email(ws, meeting, zone_name, outcome, said=""):
 
 def meeting_lead_text(business_name, lead_name, meeting, zone_name, change):
     first = (lead_name or "").split(" ")[0] or "there"
+    if change == "declined":  # the owner could not take the proposed time; no time has been given to the lead yet
+        return (f"Hi {first},\n\nThank you for your interest in meeting us. We could not confirm the time we discussed, so someone from our team will "
+                f"contact you shortly to agree a time that works for both of us.\n\nYou can also reply to this email with the days and times that suit you."
+                f"\n\n{business_name}")
     when = when_text(meeting["start"], zone_name)
+    if change == "reminder":
+        body = f"Hi {first},\n\nA quick reminder of our meeting on {when} ({meeting['duration_minutes']} minutes). We look forward to speaking with you."
+        if meeting.get("meeting_link"):
+            body += f"\n\nJoin the meeting here: {meeting['meeting_link']}"
+        return body + f"\n\nIf you need to change the time, reply to this email.\n\n{business_name}"
     if change == "cancelled":
         body = f"Hi {first},\n\nOur meeting planned for {when} has been cancelled. We will be in touch to arrange a new time.\n\nReply to this email if you have any questions."
     elif change == "rescheduled":

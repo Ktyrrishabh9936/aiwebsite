@@ -236,7 +236,7 @@ async def switch_tick(db, now=None, scope=None, limit=2):
             if not idea or not idea["trial_over"]: continue
             best = next(row for row in rows if str(row["_id"]) == idea["best_id"])
             number = await restore(db, ws, best, keep_objections=True)
-            await db.notifications.insert_one({"workspace_id": str(ws["_id"]), "kind": "info", "title": f"Business brain went back to v{best['number']}",
+            from notifications_store import add_notification; await add_notification(db, {"workspace_id": str(ws["_id"]), "kind": "info", "title": f"Business brain went back to v{best['number']}",
                 "body": f"v{idea['current_number']} did worse than v{best['number']} after {idea['days']} days, so the best version is live again with the newer objections kept"
                         f"{f' (saved as v{number})' if number else ''}. You can undo this in version history.", "read": False, "created_at": now.isoformat()})
             switched += 1

@@ -168,6 +168,12 @@ class Collection:
     async def count_documents(self, query=None):
         return len(self._find(query))
 
+    async def delete_many(self, query):
+        found = self._find(query)
+        for doc in found:
+            self.docs.remove(doc)
+        return SimpleNamespace(deleted_count=len(found))
+
     async def delete_one(self, query):
         found = self._find(query)
         if found:

@@ -134,8 +134,8 @@ async def owned_workspace(ws_id, user):
 
 
 async def notify(ws_id, kind, title, body=""):
-    n = Notification(workspace_id=str(ws_id), kind=kind, title=title, body=body)
-    await db.notifications.insert_one(n.to_mongo())
+    from notifications_store import add_notification
+    await add_notification(db, Notification(workspace_id=str(ws_id), kind=kind, title=title, body=body))
 
 
 async def unique_slug(base):
@@ -321,6 +321,7 @@ async def workspace_bootstrap(ws_id: str, request: Request):
     """Load the workspace shell with one authentication lookup and parallel reads."""
     async with timed(request, "db_authorize"):
         from workspace_access import member_context, workspace_shell, accessible_workspaces
+        from notifications_store import latest_notifications
         user, ws, membership = await member_context(request, db, ws_id)
     if membership["role"] != "owner":
         return {"workspace": await workspace_shell(db, ws, membership), "workspaces": await accessible_workspaces(db, user), "notifications": []}
@@ -328,7 +329,7 @@ async def workspace_bootstrap(ws_id: str, request: Request):
         # The workspace list and the notifications are read together; the list was read twice before.
         workspaces, notification_docs = await asyncio.gather(
             accessible_workspaces(db, user),
-            db.notifications.find({"workspace_id": ws_id}).sort("created_at", -1).to_list(50),
+            latest_notifications(db, ws_id),
         )
     return {
         "workspace": {**workspace_out(ws), "access_role": "owner"},
@@ -618,7 +619,8 @@ async def delete_blog(blog_id: str, request: Request):
 async def list_notifications(ws_id: str, request: Request):
     user = await require_user(request)
     await owned_workspace(ws_id, user)
-    docs = await db.notifications.find({"workspace_id": ws_id}).sort("created_at", -1).to_list(50)
+    from notifications_store import latest_notifications
+    docs = await latest_notifications(db, ws_id)   # the bell keeps only the newest 10; older rows are deleted
     return [doc_out(d) for d in docs]
 
 

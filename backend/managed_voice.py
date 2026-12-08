@@ -101,6 +101,12 @@ def questions_text(questions):
     return "\n".join(f"{index}. {item}" for index, item in enumerate(questions or [], 1))
 
 
+# Every call: when the lead wants to meet, the times are collected on this call, so the owner can confirm at once.
+MEETING_RULE = ("IF THE CUSTOMER WANTS A MEETING, DEMO OR VISIT: ask which days and times suit them and get two or three options or a time window "
+                "(for example 'Thursday after 3 pm or Friday morning'). Repeat the options back to confirm them. Say the team will confirm the time "
+                "shortly by phone or email. Do not promise a fixed time yourself.")
+
+
 def brief_text(call_brief):
     """The plain-text reason and instructions for one call, or "" for an ordinary first call."""
     if not call_brief:
@@ -129,7 +135,7 @@ def agent_brief(profile, call_brief=None, questions=None):
         behaviour = f"{behaviour}\n\nFOR THIS CALL\n{text}"
     if asked:
         behaviour = f"{behaviour}\n\nQUESTIONS THE BUSINESS WANTS ANSWERED ON THIS CALL (skip any that lead_context already answers)\n{asked}"
-    return f"BUSINESS DETAILS\n{details}\n\nCALLING BEHAVIOUR SET BY THE BUSINESS\n{behaviour}"
+    return f"BUSINESS DETAILS\n{details}\n\nCALLING BEHAVIOUR SET BY THE BUSINESS\n{behaviour}\n\n{MEETING_RULE}"
 
 
 def call_variables(profile, call_brief=None, questions=None):
@@ -147,8 +153,7 @@ def context_with_brief(context, call_brief=None, questions=None, limit=6000):
     asked = questions_text(questions) if is_first_call(call_brief) else ""
     if asked:
         parts.append(f"Questions the business wants answered on this call when not answered yet:\n{asked}")
-    if not parts:
-        return context
+    parts.append(MEETING_RULE)
     head = "\n\n".join(parts)
     return f"{head}\n\n{context}"[:max(limit, len(head) + 200)]
 

@@ -2301,7 +2301,10 @@ async def _start_qualification_call(db, ws_id, lead_id, request: Request, auto=F
         profile, _ = await resolve_profile(db, ws_id, lead, workspace)
         workflow = await ensure_calling_workflow_config(db, ws_id)
         attempts = max(int(lead.get("call_attempt_count") or 0), await count_lead_call_attempts(db, ws_id, lead_id))
-        if not workflow.get("enabled", True) or attempts >= profile.retry.max_attempts:
+        from call_retry import HARD_CAP
+        # A callback the lead asked for is kept even after the retry limit, up to a hard cap.
+        cap = HARD_CAP if (lead.get("qualification_call") or {}).get("trigger_mode") == "callback" else profile.retry.max_attempts
+        if not workflow.get("enabled", True) or attempts >= cap:
             await db.crm_leads.update_one({"_id": lead["_id"]}, {"$set": {"qualification_call.status": "retry_exhausted", "retry_eligible": False}})
             return {"status": "skipped", "reason": "Calling disabled or attempt limit reached"}
         if workflow.get("call_mode") == "scheduled" and not within_calling_window(workflow):

@@ -515,7 +515,7 @@ async def tell_owner(db, ws, title, body, url=""):
     ws_id = str(ws["_id"])
     try:
         from models import Notification
-        await db.notifications.insert_one(Notification(workspace_id=ws_id, kind="info", title=title[:200], body=body[:500]).to_mongo())
+        from notifications_store import add_notification; await add_notification(db, Notification(workspace_id=ws_id, kind="info", title=title[:200], body=body[:500]))
     except Exception:
         logger.exception("automation notification failed workspace=%s", ws_id)
     try:

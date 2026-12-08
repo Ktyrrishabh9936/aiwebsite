@@ -53,3 +53,24 @@ test("with lead plans switched off the switch is disabled and says where to turn
   expect(toggle().disabled).toBe(true);
   expect(card().textContent).toContain("Lead plans are switched off below");
 });
+
+test("the meeting choice defaults to a phone call to the owner and necessary work is shown as always on", async () => {
+  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-ops/settings")
+    ? { ...SETTINGS, meeting_mode: "owner_call", necessary: ["First call to every new lead", "One missed-call email after the second unanswered call"] } : { channels: {} } }));
+  await act(async () => root.render(<Autonomy />));
+  await flush();
+  const group = container.querySelector('[aria-label="When a lead asks for a meeting"]');
+  const pressed = () => [...group.querySelectorAll("button")].find((b) => b.getAttribute("aria-pressed") === "true").textContent;
+  expect([...group.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Ask me by phone first (recommended)", "Book automatically", "Ask me in the app only"]);
+  expect(pressed()).toBe("Ask me by phone first (recommended)");
+  expect(container.querySelector('[data-testid="meeting-mode-text"]').textContent).toContain("phones you right after the call");
+  const always = container.querySelector('[data-testid="necessary-work"]');
+  expect(always.textContent).toContain("One missed-call email after the second unanswered call");
+  expect(always.textContent).toContain("never dropped");
+  expect(container.textContent).toContain("Necessary work (below) keeps running.");
+
+  await act(async () => [...group.querySelectorAll("button")][2].click());
+  await act(async () => container.querySelector('button[type="submit"]').click());
+  await flush();
+  expect(api.put).toHaveBeenCalledWith("/workspaces/w1/ai-ops/settings", expect.objectContaining({ meeting_mode: "app" }));
+});

@@ -38,20 +38,20 @@ export default function OwnerCallSetting({ wsId, onChanged }) {
 
       <div className="ljp-row">
         <div><span className="ljp-strong">Plan after every call</span>
-          <p>After a call connects, or when a lead could not be reached and no retry is left, the strategist writes the next steps for that lead: who follows up, how and when.{state.follows_autonomy ? " This currently follows your daily plan setting." : ""}</p></div>
+          <p>After a call connects, and after a meeting, the strategist writes the next steps for that lead: who follows up, how and when. A lead nobody could reach becomes a task for you instead.{state.follows_autonomy ? " This currently follows your daily plan setting." : ""}</p></div>
         <select aria-label="How lead plans are approved" value={state.lead_plans} disabled={busy} onChange={(event) => save({ lead_plans: event.target.value }, "Saved")}>
           {MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
       </div>
 
       <div className="ljp-row">
         <div><span className="ljp-strong">Call me for approvals</span>
-          <p>When a plan or a meeting request needs your yes or no, the AI also phones you and acts on your answer. You always get the email and the in-app request as well. Calls come only during your calling hours, at most 6 a day.</p></div>
+          <p>When a lead plan needs your yes or no, the AI also phones you and acts on your answer. Meeting requests phone you whenever the meeting choice above is “Ask me by phone first”, with or without this switch. You always get the email and the in-app request as well. Calls come only during your calling hours, at most 6 a day.</p></div>
         <button type="button" role="switch" className="ljp-switch" aria-label="Call me for approvals" aria-checked={state.owner_calls} disabled={busy || (!state.owner_calls && !cleaned)}
           onClick={() => save({ owner_calls: !state.owner_calls, ...(state.owner_calls ? {} : { owner_phone: cleaned }) }, state.owner_calls ? "Approval calls switched off" : "Approval calls switched on")} />
       </div>
 
       <div className="ljp-row">
-        <div><label htmlFor="ljp-owner-phone" className="ljp-strong">Your phone number</label><p>With the country code, for example +919876543210.</p></div>
+        <div><label htmlFor="ljp-owner-phone" className="ljp-strong">Your phone number</label><p>With the country code, for example +919876543210. Needed for the meeting call.</p></div>
         <input id="ljp-owner-phone" type="tel" inputMode="tel" placeholder="+91…" value={phone} onChange={(event) => setPhone(event.target.value)} />
         <button type="button" className="ljp-btn" disabled={busy || cleaned === (state.owner_phone || "")} onClick={() => save({ owner_phone: cleaned }, "Number saved")}>Save number</button>
       </div>

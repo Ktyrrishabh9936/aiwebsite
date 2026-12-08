@@ -10,7 +10,6 @@ import { ModelPicker } from "../components/ModelPicker";
 import { ManagerChatWidget } from "../components/ManagerChatWidget";
 import { AgentWorkspace } from "../components/AgentWorkspace";
 import LimitPrompt from "../components/LimitPrompt";
-import SetupStatus from "../components/SetupStatus";
 import ProductUpdates from "../components/ProductUpdates";
 import { startCheckout } from "../lib/checkout";
 import useReminderNotifications from "../hooks/useReminderNotifications";
@@ -320,9 +319,9 @@ export default function WorkspaceLayout() {
   const tools = <>
     <ModelPicker compact value={ws.model_id} onChange={changeModel} />
     <div className="sh-pop" ref={notesBox}>
-      <button type="button" className="sh-icon" data-testid="notifications-btn" aria-label={notes.length ? `Notifications, ${notes.length} new` : "Notifications"} aria-expanded={panel === "notes"} onClick={() => { if (panel !== "notes") loadNotes(); setPanel(panel === "notes" ? "" : "notes"); }}>{ICONS.bell}{notes.length > 0 && <span className="sh-dot" />}</button>
-      {panel === "notes" && <div className="sh-panel" role="dialog" aria-label="Activity"><p className="sh-panel-title">Activity</p>
-        {notes.length === 0 ? <p className="sh-panel-empty">No activity yet.</p> : <ul>{notes.map((note) => <li key={note.id} data-testid="notification-item" data-kind={note.kind}><b>{note.title}</b>{note.body && <span>{note.body}</span>}</li>)}</ul>}</div>}
+      <button type="button" className="sh-icon" data-testid="notifications-btn" aria-label={notes.length ? `Notifications, ${Math.min(notes.length, 10)} recent` : "Notifications"} aria-expanded={panel === "notes"} onClick={() => { if (panel !== "notes") loadNotes(); setPanel(panel === "notes" ? "" : "notes"); }}>{ICONS.bell}{notes.length > 0 && <span className="sh-dot" />}</button>
+      {panel === "notes" && <div className="sh-panel" role="dialog" aria-label="Activity"><p className="sh-panel-title">Activity</p><p className="sh-panel-note">The latest 10 updates. Older ones are cleared.</p>
+        {notes.length === 0 ? <p className="sh-panel-empty">No activity yet.</p> : <ul>{notes.slice(0, 10).map((note) => <li key={note.id} data-testid="notification-item" data-kind={note.kind}><b>{note.title}</b>{note.body && <span>{note.body}</span>}</li>)}</ul>}</div>}
     </div>
     <div className="sh-pop" ref={accountBox}>
       <button type="button" className="sh-avatar" data-testid="account-menu-btn" aria-label={user?.name || "Account"} aria-expanded={panel === "account"} onClick={() => setPanel(panel === "account" ? "" : "account")}>{initial}</button>
@@ -374,7 +373,6 @@ export default function WorkspaceLayout() {
             {!agentMode && tools}
           </div>
         </header>
-        {isOwner && <SetupStatus wsId={wsId} path={location.pathname} />}
 
         <main id="workspace-content" tabIndex={-1} hidden={agentMode} className={`sh-main ${agentMode ? "hidden" : ""} ${isBlogEditor ? "sh-main-fixed" : ""}`}>
           {/* A page file that is still downloading shows a spinner here; the sidebar and top bar stay on screen. */}

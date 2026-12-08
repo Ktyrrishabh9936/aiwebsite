@@ -23,7 +23,7 @@ const APPROVAL = [
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export const DEFAULTS = {
   enabled: true, run_time: "09:00", timezone: "", plan_approval: "review", calls: "auto", lead_emails: "auto", max_calls_per_day: 20, max_emails_per_day: 30,
-  report_email: "", meeting_mode: "auto", meeting_duration_minutes: 30, meeting_hours: { start: "10:00", end: "18:00" }, meeting_days: [0, 1, 2, 3, 4, 5],
+  report_email: "", meeting_mode: "owner_call", meeting_duration_minutes: 30, meeting_hours: { start: "10:00", end: "18:00" }, meeting_days: [0, 1, 2, 3, 4, 5],
 };
 export const FIELDS = Object.keys(DEFAULTS);
 
@@ -133,9 +133,10 @@ export default function DailyAiSettings({ wsId, onboarding = false, onSaved, sub
             <span className="va-small va-block">Leave blank to use {meta.report_email_default || "the workspace owner's email"}. Replies from leads also come here.</span>
           </label>
           <label className="va-label va-span2">When a lead asks for a meeting
-            <select value={form.meeting_mode} onChange={(e) => set("meeting_mode", e.target.value)} className={input}>
-              <option value="auto">Book a free time, tell the lead and me (I can change it)</option>
-              <option value="admin_first">Propose a time to me first; tell the lead after I confirm</option>
+            <select value={form.meeting_mode === "admin_first" ? "app" : form.meeting_mode} onChange={(e) => set("meeting_mode", e.target.value)} className={input}>
+              <option value="owner_call">Ask me by phone first (recommended)</option>
+              <option value="auto">Book automatically</option>
+              <option value="app">Ask me in the app only</option>
             </select>
           </label>
           <label className="va-label">Meeting length (minutes)

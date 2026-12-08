@@ -200,7 +200,7 @@ async def suggest(ws, evidence, timeout=90):
 
 async def notify(db, ws_id, kind, title, body):
     try:
-        await db.notifications.insert_one({"workspace_id": str(ws_id), "kind": kind, "title": title, "body": body, "read": False, "created_at": utcnow().isoformat()})
+        from notifications_store import add_notification; await add_notification(db, {"workspace_id": str(ws_id), "kind": kind, "title": title, "body": body, "read": False, "created_at": utcnow().isoformat()})
     except Exception:
         logger.exception("brain learning notification was not saved workspace=%s", ws_id)
 

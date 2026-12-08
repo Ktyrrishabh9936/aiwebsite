@@ -94,7 +94,7 @@ test("AI crew shows two agents, Rova's roles and the real journey, and nothing i
   expect(steps[1]).toContain("Rova · 5 minutes after the lead arrivesAutomatic · Up to 3 tries · inside 09:00 to 20:00");
   expect(steps[3]).toContain("You, on Home or from the approval emailWaits for you");
   expect(steps[4]).toContain("Automatic once approved · Up to 40 calls and 60 emails a day");
-  expect(steps[5]).toContain("Booked in your meeting hours");
+  expect(steps[5]).toContain("the first free one is booked and emailed, with a reminder before");
   expect(steps[6]).toContain("Customer care is off");
   expect(container.querySelector('[data-testid="flow-mode"]').textContent).toContain("Lead plans wait for you. Step 4 waits for your decision.");
 
@@ -143,7 +143,7 @@ test("autonomy loads the daily run settings and saves them only when asked", asy
 });
 
 test("with the daily run off and nothing done, the page says so and shows no numbers", async () => {
-  const idle = { ...TEAM, manager: { ...TEAM.manager, enabled: false, configured: false, lead_plans: "auto", next_run_at: null, last_plan: null }, performance: { days: 7, roles: {}, strategist: { plans_written: 0, waiting: 0, insights: 0 }, calling: { calls_placed: 0 } },
+  const idle = { ...TEAM, manager: { ...TEAM.manager, enabled: false, configured: false, lead_plans: "auto", meeting_mode: "owner_call", next_run_at: null, last_plan: null }, performance: { days: 7, roles: {}, strategist: { plans_written: 0, waiting: 0, insights: 0 }, calling: { calls_placed: 0 } },
     channels: { ...TEAM.channels, voice: { connected: false, reason: "No voice agent is set up yet." } },
     agents: TEAM.agents.map((item) => ({ ...item, activity: { planned: 0, done: 0, failed: 0, last_at: null } })) };
   api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-agents") ? idle : {} }));
@@ -157,7 +157,7 @@ test("with the daily run off and nothing done, the page says so and shows no num
   expect([...container.querySelectorAll(".cw-table .cw-idle")]).toHaveLength(3);
   expect(container.querySelector('[data-testid="agent-voice"] .cw-chip').textContent).toBe("Not connected");
   expect(container.querySelector('[data-testid="step-2"]').textContent).toContain("Rova cannot call yetNo voice agent is set up yet.");
-  expect(container.querySelector('[data-testid="step-6"]').textContent).toContain("Rova proposes a timeYou confirm");
+  expect(container.querySelector('[data-testid="step-6"]').textContent).toContain("Rova asks the lead’s times, then phones youYour yes on the call books it");
   expect(container.querySelector('[data-testid="flow-mode"]').textContent).toContain("Lead plans run on their own.");
 });
 

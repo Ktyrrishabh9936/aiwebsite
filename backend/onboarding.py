@@ -467,7 +467,7 @@ async def run_strategy_background(db, ws_id):
         await db.workspaces.update_one({"_id": ws["_id"]}, {"$set": {"strategy_status": "building"}, "$unset": {"strategy_pending": ""}})
         await sales_strategy(db, ws)
         await db.workspaces.update_one({"_id": ws["_id"]}, {"$set": {"strategy_status": "ready"}})
-        await db.notifications.insert_one({"workspace_id": ws_id, "kind": "success", "title": "Sales strategy ready",
+        from notifications_store import add_notification; await add_notification(db, {"workspace_id": ws_id, "kind": "success", "title": "Sales strategy ready",
                                            "body": "Your AI Manager prepared your month-by-month sales plan.", "read": False, "created_at": now_iso()})
     except Exception as exc:
         logger.exception("Onboarding strategy build failed workspace=%s", ws_id)

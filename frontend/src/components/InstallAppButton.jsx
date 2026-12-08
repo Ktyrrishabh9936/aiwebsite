@@ -12,19 +12,19 @@ export default function InstallAppButton({ className = "", ...rest }) {
 
   const install = async () => {
     if (!canPrompt) {
-      toast.info("Add Arevei to your home screen", { description: instructions });
+      toast.info("Add SalesMars to your home screen", { description: instructions });
       return;
     }
     setBusy(true);
     const outcome = await promptInstall();
     setBusy(false);
-    if (outcome === "accepted") toast.success("Arevei is being added to your home screen.");
-    else if (outcome === "dismissed") toast.info("Install cancelled", { description: "You can add Arevei to your home screen any time from Overview or Settings." });
-    else toast.info("Add Arevei to your home screen", { description: instructions });
+    if (outcome === "accepted") toast.success("SalesMars is being added to your home screen.");
+    else if (outcome === "dismissed") toast.info("Install cancelled", { description: "You can add SalesMars to your home screen any time from Home or Settings." });
+    else toast.info("Add SalesMars to your home screen", { description: instructions });
   };
 
   return (
-    <button type="button" onClick={install} disabled={busy} title="Add Arevei to your home screen" data-testid="install-app-button" {...rest} className={`inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg border border-border bg-card hover:bg-accent text-sm font-semibold disabled:opacity-60 ${className}`}>
+    <button type="button" onClick={install} disabled={busy} title="Add SalesMars to your home screen" data-testid="install-app-button" {...rest} className={`inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg border border-border bg-card hover:bg-accent text-sm font-semibold disabled:opacity-60 ${className}`}>
       {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Smartphone className="w-4 h-4" />} Install app
     </button>
   );

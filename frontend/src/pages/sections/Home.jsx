@@ -8,7 +8,7 @@ import { useAuth } from "../../context/AuthContext";
 import Modal from "../../components/Modal";
 import { shortMoney } from "./Customers";
 import HomeChat from "./home/HomeChat";
-import { HomeCharts, HomeInsights, HomeSetup, MONTHS } from "./home/HomeParts";
+import { HomeAlerts, HomeBusiness, HomeCharts, HomeHero, HomeInsights, HomeSetup, MONTHS } from "./home/HomeParts";
 import "../../styles/salesmars.css";
 import "./Home.css";
 
@@ -64,6 +64,7 @@ export default function Home() {
   const [busy, setBusy] = useState("");
   const [dialog, setDialog] = useState(null);   // { kind: "time" | "decline" | "answer" | "add", item }
   const [form, setForm] = useState({});
+  const [openSteps, setOpenSteps] = useState([]);
   const zone = plan?.settings?.timezone || shell?.zone || "UTC";
   const analytics = shell?.analytics || null;
 
@@ -113,6 +114,8 @@ export default function Home() {
   const outstanding = number(totals.due_amount);
   const receipts = [...(analytics?.recent_receipts || [])].sort((a, b) => String(b.payment_date).localeCompare(String(a.payment_date))).slice(0, 3);
   const value = (text) => (analytics ? text : "…");
+  // The set-up list already shows these steps while it is open; the alerts keep connections and limits.
+  const alertSkip = openSteps.filter((key) => ["brain", "daily_run"].includes(key));
 
   const hour = Number(new Date().toLocaleString("en-GB", { timeZone: zone, hour: "2-digit", hour12: false }));
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
@@ -140,13 +143,18 @@ export default function Home() {
 
   return <div className="sm hm">
     <div className="hm-page">
-      <header className="hm-head">
-        <div><p className="hm-hello">{greeting}{firstName ? `, ${firstName}` : ""}.</p>{headline && <p className="hm-sub">{headline[0].toUpperCase() + headline.slice(1)}.</p>}</div>
+      {owner && <HomeAlerts wsId={ws.id} skip={alertSkip} />}
+      <HomeHero onOpenAi={shell?.openAi} />
+      {owner && <HomeSetup wsId={ws.id} onOpenSteps={setOpenSteps} />}
+      {owner && <HomeInsights wsId={ws.id} stageLabel={stageLabel} money={money} />}
+      <HomeBusiness base={base} analytics={analytics} money={money} />
+      {analytics && <HomeCharts analytics={analytics} money={money} />}
+
+      <header className="hm-head hm-today-head">
+        <div><h2 className="hm-hello">{greeting}{firstName ? `, ${firstName}` : ""}.</h2>{headline && <p className="hm-sub">{headline[0].toUpperCase() + headline.slice(1)}.</p>}</div>
         <div className="hm-head-actions"><Link className="hm-btn" to={`${base}/daily-plan`}>Today’s plan</Link>
           <button type="button" className="hm-btn" data-kind="primary" onClick={() => open("add")}>Add lead</button></div>
       </header>
-
-      {owner && <HomeSetup wsId={ws.id} />}
 
       <section className="hm-card hm-needs" aria-labelledby="hm-needs-title">
         <div className="hm-card-head"><h2 id="hm-needs-title">Needs you{needs > 0 && <span className="hm-count">{needs}</span>}</h2><Link to={`${base}/daily-plan`}>Open today’s plan</Link></div>
@@ -180,13 +188,6 @@ export default function Home() {
                 <Link className="hm-btn" to={`${base}/daily-plan`}>Open today’s plan</Link></Row>}
             </ul></>}
       </section>
-
-      <ul className="hm-stats" aria-label="Totals">
-        <li><p>TOTAL LEADS</p><p>{value(totals.leads || 0)}</p>{analytics && <p>{analytics.today_totals?.leads || 0} today · {analytics.this_month_totals?.leads || 0} this month</p>}</li>
-        <li><p>TOTAL COLLECTED</p><p title={analytics ? full(totals.payments_collected) : undefined}>{value(money(number(totals.payments_collected)))}</p>{analytics && <p>{money(number(analytics.this_month_totals?.payments_collected))} this month</p>}</li>
-        <li data-tone={outstanding > 0 ? "warn" : undefined}><p>OUTSTANDING</p><p title={analytics ? full(outstanding) : undefined}>{value(money(outstanding))}</p>{analytics && <p>{outstanding > 0 ? <>Still to be collected · <Link to={`${base}/customers`}>See who owes</Link></> : "Nothing is waiting to be paid"}</p>}</li>
-        <li><p>CUSTOMERS</p><p>{value(totals.customers || 0)}</p>{analytics && <p>{totals.new_leads || 0} in New · {totals.active_leads || 0} active leads</p>}</li>
-      </ul>
 
       <div className="hm-two">
         <section className="hm-card" aria-labelledby="hm-today-title">
@@ -223,10 +224,6 @@ export default function Home() {
             <ul>{summary.stopped.map((item) => <li key={item.id}><p>{item.lead_name ? `${item.lead_name}: ` : ""}{stoppedText(item)}</p>{item.lead_id && <Link to={`${base}/leads/${item.lead_id}`}>Open lead</Link>}</li>)}</ul></div>}
         </section>
       </div>
-
-      {owner && <HomeInsights wsId={ws.id} stageLabel={stageLabel} money={money} />}
-
-      {analytics && <HomeCharts analytics={analytics} money={money} />}
 
       <div className="hm-three">
         <section className="hm-card" aria-labelledby="hm-pipe-title">

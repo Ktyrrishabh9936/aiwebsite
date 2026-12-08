@@ -63,7 +63,7 @@ test("the shell shows the sidebar, counts, trial card and switches workspace", a
   expect(container.querySelector(".sh-top-title").textContent).toMatch(/· IST$/);
   expect(container.querySelector(".sh-free").textContent).toBe("3 free calls");
   expect(container.querySelector('[data-testid="chat-widget"]')).toBeNull();
-  expect(container.querySelector('[aria-label="Notifications, 1 new"]')).not.toBeNull();
+  expect(container.querySelector('[aria-label="Notifications, 1 recent"]')).not.toBeNull();
 
   await act(async () => side.querySelector('[aria-label="Switch workspace"]').click());
   await act(async () => [...side.querySelectorAll('[role="menuitemradio"]')].find((node) => node.textContent.includes("Second campaign")).click());

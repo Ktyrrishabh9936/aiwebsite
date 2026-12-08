@@ -116,6 +116,12 @@ async def send_message(ws_id: str, lead_id: str, request: Request, body: dict = 
         raise HTTPException(422, "SMS message must contain 1 to 1600 characters")
     db = db_from(request)
     lead = await lead_for(db, ws_id, lead_id, active=True)
+    return public_message(await deliver(db, ws_id, lead, message, lead_id=lead_id))
+
+
+async def deliver(db, ws_id, lead, message, lead_id=None):
+    """Send one SMS to a lead through the workspace's Twilio account and store it. Raises HTTPException on failure."""
+    lead_id = str(lead_id or lead["_id"])
     to = recipient_phone((lead.get("field_values") or {}).get("phone") or lead.get("phone"))
     config = await config_for(db, ws_id, enabled=True)
     form = {"To": to, "Body": message}
@@ -142,7 +148,7 @@ async def send_message(ws_id: str, lead_id: str, request: Request, body: dict = 
            "body": message, "status": data.get("status") or "queued", "error_code": None,
            "created_at": now_iso(), "updated_at": now_iso()}
     await db.crm_sms_messages.insert_one(doc)
-    return public_message(doc)
+    return doc
 
 
 @router.post("/leads/{lead_id}/{message_id}/refresh")

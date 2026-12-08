@@ -15,8 +15,8 @@ function AiMessage({ children }) {
 }
 
 /**
- * Ask AI Manager, docked beside Home. It is the same conversation as AI mode and the chat on other pages.
- * On a narrow screen it is a button that opens the chat over the page.
+ * Ask AI Manager on Home: the floating button (where other pages have theirs) opens the chat over the page,
+ * so Home keeps its full width. It is the same conversation as AI mode and the chat on other pages.
  */
 export default function HomeChat({ ws, suggestions, onChanged, onOpenAi }) {
   const aiStatus = useAiStatus(ws);
@@ -27,7 +27,7 @@ export default function HomeChat({ ws, suggestions, onChanged, onOpenAi }) {
   const [conversation] = useState(() => conversationId(ws.id));
   const feed = useRef(null);
 
-  useEffect(() => { if (messages.length) feed.current?.scrollTo?.(0, feed.current.scrollHeight); }, [messages]);
+  useEffect(() => { if (open && messages.length) feed.current?.scrollTo?.(0, feed.current.scrollHeight); }, [messages, open]);
   useEffect(() => {
     let live = true;
     Promise.resolve(loadManagerConversation(ws.id, conversation)).then((data) => {
@@ -67,8 +67,8 @@ export default function HomeChat({ ws, suggestions, onChanged, onOpenAi }) {
   });
 
   return <>
-    <button type="button" className="hm-ask" onClick={() => setOpen(true)}><MessageSquare size={18} aria-hidden="true" />Ask AI Manager</button>
-    <section className="hm-chat" aria-label="Ask AI Manager" data-open={open || undefined}>
+    <button type="button" className="hm-ask" aria-expanded={open} onClick={() => setOpen(!open)}><MessageSquare size={18} aria-hidden="true" />Ask AI Manager</button>
+    {open && <section className="hm-chat" role="dialog" aria-label="Ask AI Manager">
       <header className="hm-chat-head"><h2>Ask AI Manager</h2>
         <div>{onOpenAi && <button type="button" className="hm-linkbtn" onClick={onOpenAi}>Open AI mode</button>}
           <button type="button" className="hm-chat-close" aria-label="Close chat" onClick={() => setOpen(false)}><X size={18} /></button></div></header>
@@ -86,6 +86,6 @@ export default function HomeChat({ ws, suggestions, onChanged, onOpenAi }) {
           <input type="text" value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask, or tell it what to do…" /></label>
           <button type="submit" aria-label="Send" disabled={streaming || !input.trim()}>{streaming ? <Loader2 size={18} className="sm-spin" /> : <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#100806" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>}</button></div>
       </form>
-    </section>
+    </section>}
   </>;
 }

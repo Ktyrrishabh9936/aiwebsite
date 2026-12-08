@@ -200,6 +200,8 @@ async def morning_review(db, ws, now=None):
         "workspace_id": str(ws["_id"]), "kind": "info", "title": "Your morning sales briefing",
         "body": f"{report['overdue_tasks']} overdue tasks and {report['stale_leads']} stale leads. Open Sales Strategy for today's priorities.",
         "read": False, "created_at": now.isoformat()}}, upsert=True)
+    from notifications_store import prune_notifications
+    await prune_notifications(db, str(ws["_id"]))
     await db.workspaces.update_one({"_id": ws["_id"]}, {"$set": {"sales_review_day": day, "sales_last_brief": report}})
 
 

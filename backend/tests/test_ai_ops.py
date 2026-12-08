@@ -219,7 +219,8 @@ def world(monkeypatch):
     async def setup():
         await db.users.insert_one({"_id": user_id, "email": "owner@example.com", "name": "Owner"})
         await db.workspaces.insert_one({"_id": ws_id, "user_id": str(user_id), "name": "Studio", "model_id": "test",
-                                        "ai_ops": {**settings(run_time="10:30"), "next_run_at": iso(minutes=1), "lead_plans": "off"}})
+                                        "ai_ops": {**settings(run_time="10:30", meeting_mode="auto"), "meeting_mode_set": True,  # the owner chose automatic booking
+                                                   "next_run_at": iso(minutes=1), "lead_plans": "off", "meetings_since": iso(days=1)}})
         await db.crm_settings.insert_one({"workspace_id": str(ws_id), "fields": [], "states": STATES})
         await db.workspace_voice_provider_configs.insert_one({"workspace_id": str(ws_id), "provider": "plivo", "enabled": True, "status": "connected"})
         docs = {"new": lead("new"), "contacted": lead("contacted", last_call_at=iso(days=3), last_call_outcome="CONNECTED"),

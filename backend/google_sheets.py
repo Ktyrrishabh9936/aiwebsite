@@ -964,7 +964,7 @@ async def google_drive_webhook(request: Request):
                 title=f"{result['created']} new leads imported",
                 body=f"Imported {result['created']} new lead(s) from your connected Google Sheet webhook.",
             )
-            await db.notifications.insert_one(notification.to_mongo())
+            from notifications_store import add_notification; await add_notification(db, notification.to_mongo())
     except Exception:
         logging.getLogger(__name__).exception("Drive webhook import failed workspace=%s", ws_id)
         raise HTTPException(503, "Sheet import temporarily failed") from None

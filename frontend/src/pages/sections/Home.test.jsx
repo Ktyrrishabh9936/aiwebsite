@@ -1,7 +1,7 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import Home, { pipelineStages, planSteps } from "./Home";
-import { activityBars } from "./home/HomeParts";
+import { chartRows } from "./home/HomeParts";
 import api from "../../lib/api";
 
 const mockRun = jest.fn();
@@ -23,6 +23,12 @@ jest.mock("../../components/AiStatus", () => ({ useAiStatus: () => ({ state: "un
 jest.mock("../../components/ChatText", () => ({ ChatText: ({ text }) => <span>{text}</span> }));
 jest.mock("../../lib/managerAgent", () => ({ conversationId: () => "conversation", newManagerId: () => "request", loadManagerConversation: jest.fn(async () => ({ messages: [] })) }));
 jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), post: jest.fn() } }));
+jest.mock("recharts", () => {
+  const Box = ({ children }) => <div>{children}</div>;
+  return { ResponsiveContainer: Box, BarChart: ({ data, children }) => <div data-testid="bar-chart">{data.map((row) => <span key={row.id}>{row.label}</span>)}{children}</div>,
+    Bar: () => null, CartesianGrid: () => null, XAxis: () => null, YAxis: () => null, Tooltip: () => null };
+});
+jest.mock("../../components/InstallAppButton", () => () => <button type="button">Install app</button>);
 jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
 
 const todayPlan = () => ({
@@ -50,6 +56,12 @@ const briefing = () => ({ generated_at: iso(0), profile_ready: false, active_opp
 const checklist = () => ({ done: 1, total: 2, next: { key: "strategy", title: "Build your sales strategy" },
   items: [{ key: "brain", title: "Train your Business Brain", done: true, href: "/old" }, { key: "strategy", title: "Build your sales strategy", description: "A month-by-month plan.", done: false, minutes: 6, href: "/app/w/w1/setup" }] });
 
+const setupStatus = () => ({ items: [
+  { key: "voice", level: "blocking", title: "No voice agent is connected, so the AI cannot call your leads.", how: "Connect your own Sarvam agent.", action: "Set up voice agent", href: "/app/w/w1/agents/voice", dismissible: false },
+  { key: "lead_source", level: "setup", title: "No lead source is connected, so leads have to be added by hand.", how: "Connect a Google Sheet or a website form.", action: "Connect a source", href: "/app/w/w1/settings", dismissible: true },
+  { key: "daily_run", level: "setup", title: "The daily AI run is off.", how: "Choose a run time.", action: "Set daily run", href: "/app/w/w1/agents/autonomy", dismissible: true },
+] });
+
 let root, container;
 const flush = () => act(async () => { for (let turn = 0; turn < 6; turn += 1) await Promise.resolve(); });
 const button = (text, scope = document) => [...scope.querySelectorAll("button")].find((node) => node.textContent.includes(text));
@@ -60,7 +72,7 @@ beforeEach(() => {
   mockParams = new URLSearchParams();
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
   api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-ops/today") ? todayPlan() : url.endsWith("/home-summary") ? summary() : url.endsWith("/sales/briefing") ? briefing()
-    : url.endsWith("/onboarding/checklist") ? checklist()
+    : url.endsWith("/onboarding/checklist") ? checklist() : url.endsWith("/setup-status") ? setupStatus()
     : { fields: [], states: [{ key: "new", label: "New" }, { key: "ai_qualified", label: "AI Qualified" }, { key: "won", label: "Won" }, { key: "lost", label: "Lost" }] } }));
   api.post.mockResolvedValue({ data: {} });
 });
@@ -69,8 +81,15 @@ afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMo
 test("every section is filled from the workspace's stored data", async () => {
   await act(async () => root.render(<Home />));
   await flush();
-  expect(container.querySelector(".hm-head").textContent).toMatch(/Good (morning|afternoon|evening), Sarah\./);
-  expect(container.querySelector(".hm-head").textContent).toContain("4 things need you · the AI has placed 9 of today’s 14 calls.");
+  expect(container.querySelector(".hm-today-head").textContent).toMatch(/Good (morning|afternoon|evening), Sarah\./);
+  expect(container.querySelector(".hm-today-head").textContent).toContain("4 things need you · the AI has placed 9 of today’s 14 calls.");
+
+  // Order: alerts, the old Overview's parts, then the Home board.
+  const order = [".hm-alerts", ".hm-hero", ".hm-setup", ".hm-insights", ".hm-business-head", ".hm-stats", ".hm-chart-card", ".hm-today-head", ".hm-needs"].map((selector) => container.querySelector(selector));
+  expect(order.every(Boolean)).toBe(true);
+  order.slice(1).forEach((node, index) => expect(order[index].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
+  expect(container.querySelector(".hm-hero").textContent).toContain("Your pipeline. A clearer next move.");
+  expect(container.querySelector(".hm-business-head a").getAttribute("href")).toBe("/app/w/w1/leads");
 
   const setup = section("hm-setup-title");
   expect(setup.textContent).toContain("Get the most out of SalesMars");
@@ -86,7 +105,7 @@ test("every section is filled from the workspace's stored data", async () => {
   expect(needs.textContent).not.toContain("Old");
 
   expect([...container.querySelectorAll(".hm-stats li")].map((tile) => tile.textContent)).toEqual([
-    "TOTAL LEADS324 today · 11 this month", "TOTAL COLLECTED₹2.5L₹1.2L this month", "OUTSTANDING₹80KStill to be collected · See who owes", "CUSTOMERS614 in New · 23 active leads"]);
+    "Total leads324 today · 11 this month", "Total collected₹2.5L₹1.2L this month", "Outstanding amount₹80KPayments still to be collected", "Customers614 new leads · 23 active"]);
 
   const today = section("hm-today-title").textContent;
   expect(today).toContain("AI CALLS9 of 146 answered · 5 still to place");
@@ -106,12 +125,13 @@ test("every section is filled from the workspace's stored data", async () => {
 
   const insights = section("hm-insights-title").textContent;
   expect(insights).toContain("Active opportunities14");
-  expect(insights).toContain("Known pipeline valueNo deal value field");
-  expect(insights).toContain("AI Qualified · No salesperson");
+  expect(insights).toContain("Known pipeline valueNot configured");
+  expect(insights).toContain("AI Qualified · Unassigned");
   expect(insights).not.toContain("ai_qualified");
   expect(insights).toContain("Complete sales setup");
 
   expect(container.textContent).toContain("Daily activity");
+  expect(container.querySelectorAll('[data-testid="bar-chart"]')[0].textContent).toBe(`${Number(day.slice(8))} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(day.slice(5, 7)) - 1]}`);
   expect(container.textContent).toContain("Monthly activity");
   expect([...section("hm-pipe-title").querySelectorAll(".hm-pipe > div")].map((row) => row.textContent)).toEqual(["New14", "AI Qualified9", "Won6"]);
   expect(section("hm-money-title").textContent).toContain("Priya Sharma");
@@ -150,10 +170,14 @@ test("a lead's question is answered in a dialog", async () => {
   expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
 
-test("a message goes to the AI Manager and its reply streams into the docked chat", async () => {
+test("a message goes to the AI Manager from the floating chat, and the hero opens AI mode", async () => {
   mockRun.mockImplementation(async (message, history, onText) => { onText("3 leads went cold."); return "3 leads went cold."; });
   await act(async () => root.render(<Home />));
   await flush();
+  expect(container.querySelector(".hm-chat")).toBeNull();   // no docked column: the page keeps its full width
+  await act(async () => button("Open AI Manager", container).click());
+  expect(mockShell.openAi).toHaveBeenCalledTimes(1);
+  await act(async () => button("Ask AI Manager", container).click());
   expect(button("Who owes the ₹80K outstanding?", container)).toBeTruthy();
   await act(async () => button("How is this month going?", container).click());
   await flush();
@@ -162,7 +186,7 @@ test("a message goes to the AI Manager and its reply streams into the docked cha
   expect(container.textContent).toContain("3 leads went cold.");
   expect(mockShell.reloadCounts).toHaveBeenCalled();
   await act(async () => button("Open AI mode", container).click());
-  expect(mockShell.openAi).toHaveBeenCalled();
+  expect(mockShell.openAi).toHaveBeenCalledTimes(2);
 });
 
 test("a request handed over in the address is sent to the AI Manager once and then removed", async () => {
@@ -190,20 +214,35 @@ test("nothing waiting, a finished set-up and an empty day read as such", async (
   await flush();
   expect(container.querySelector('[aria-labelledby="hm-setup-title"]')).toBeNull();
   expect(section("hm-needs-title").textContent).toContain("Nothing needs you. The AI is working from its own plans.");
-  expect(container.querySelector(".hm-head").textContent).toContain("Nothing needs you right now.");
+  expect(container.querySelector(".hm-today-head").textContent).toContain("Nothing needs you right now.");
+  expect(container.querySelector(".hm-alerts")).toBeNull();
   expect(section("hm-ai-title").textContent).toContain("Daily run off");
   expect(section("hm-ai-title").textContent).toContain("Lead plans run on their own");
   expect(section("hm-ai-title").textContent).not.toContain("STOPPED TODAY");
   expect(section("hm-today-title").textContent).toContain("None placed or planned");
-  expect(section("hm-insights-title").textContent).toContain("No lead at risk in the recorded data.");
+  expect(section("hm-insights-title").textContent).toContain("No lead risks detected in the recorded data.");
   expect(section("hm-insights-title").textContent).not.toContain("Complete sales setup");
   expect(section("hm-new-title").textContent).toContain("No new leads in the last 7 days.");
 });
 
-test("helpers: pipeline stages, plan steps and chart bars", () => {
+test("alerts show what is not set up; the ones that stop calls cannot be hidden; steps the set-up list shows are not repeated", async () => {
+  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/setup-status") ? setupStatus()
+    : url.endsWith("/onboarding/checklist") ? { done: 1, total: 2, next: { key: "daily_run", title: "Choose your daily AI run time" }, items: [{ key: "brain", title: "Train", done: true }, { key: "daily_run", title: "Choose your daily AI run time", done: false }] }
+    : url.endsWith("/ai-ops/today") ? todayPlan() : url.endsWith("/home-summary") ? summary() : url.endsWith("/sales/briefing") ? briefing() : { states: [], fields: [] } }));
+  await act(async () => root.render(<Home />));
+  await flush();
+  const rows = [...container.querySelectorAll(".hm-alert")];
+  expect(rows.map((row) => row.getAttribute("data-level"))).toEqual(["blocking", "setup"]);   // the daily run is in the set-up list
+  expect(rows[0].textContent).toContain("AI calls are off");
+  expect(rows[0].querySelector("a").getAttribute("href")).toBe("/app/w/w1/agents/voice");
+  expect(button("Hide", rows[0])).toBeUndefined();
+  await act(async () => button("Hide", rows[1]).click());
+  expect([...container.querySelectorAll(".hm-alert")].length).toBe(1);
+});
+
+test("helpers: pipeline stages, plan steps and chart rows", () => {
   expect(pipelineStages([{ key: "new" }, { key: "ai_qualified" }, { key: "meeting_booked" }, { key: "won" }, { key: "lost" }]).map((state) => state.key)).toEqual(["new", "ai_qualified", "meeting_booked", "won"]);
   expect(planSteps({ steps: [{ channel: "task", after_hours: 0 }, { channel: "call", after_hours: 72 }] })).toBe("Task for you now → Call in 3 days");
-  const days = activityBars([{ date: "2026-09-09", leads: 2, payments_collected: "1,500" }], "day", "2026-09-10", 3);
-  expect(days.map((bar) => [bar.label, bar.leads, bar.collected])).toEqual([["8 Sep", 0, 0], ["9 Sep", 2, 1500], ["10 Sep", 0, 0]]);
-  expect(activityBars([{ month: "2026-09", leads: 13 }], "month", "2026-12-08", 4).map((bar) => bar.label)).toEqual(["Sep 2026", "Oct 2026", "Nov 2026", "Dec 2026"]);
+  expect(chartRows([{ date: "2026-09-09", leads: 2, payments_collected: "1,500" }, { date: "2026-12-07", leads: 1 }], "day").map((row) => [row.label, row.leads, row.collected])).toEqual([["9 Sep", 2, 1500], ["7 Dec", 1, 0]]);
+  expect(chartRows([{ month: "2026-09", leads: 13 }, { month: "2026-12", leads: 1 }], "month").map((row) => row.label)).toEqual(["Sep 2026", "Dec 2026"]);
 });
