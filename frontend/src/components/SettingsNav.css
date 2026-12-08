@@ -128,11 +128,6 @@
 .st-info span { display: block; font-size: 12px; color: var(--sm-text-secondary); }
 .st-info b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
 .st-steps { margin: 0; padding-left: 18px; font-size: 13px; line-height: 20px; color: var(--sm-text-secondary); }
-/* Older panels shown inside a Settings tab keep their own look: undo the SalesMars link style inside them. */
-.st-legacy { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.sm .st-legacy a { color: hsl(var(--primary)); text-decoration: none; }
-.sm .st-legacy a[class*="text-primary-foreground"] { color: hsl(var(--primary-foreground)); }
-.sm .st-legacy a[class*="border"]:not([class*="text-primary"]) { color: inherit; }
 @media (max-width: 760px) { .st-choice, .st-formgrid, .st-info { grid-template-columns: 1fr; } }
 
 /* Workspace cards */
@@ -164,28 +159,3 @@
 .st-kbd { width: 0; overflow: hidden; opacity: 0; }
 .st-kbd:focus-visible { width: auto; overflow: visible; opacity: 1; }
 
-/* Shared panels (alerts, timezone, AI usage, connectors, SMS) drawn in the SalesMars look when they sit inside a Settings tab.
-   They are also used on older screens, so their own classes stay and these rules only apply here. */
-.sm.st .sx-card { padding: 20px; border-radius: var(--sm-radius-panel); background: var(--sm-surface); border: 1px solid var(--sm-border); color: var(--sm-warm-ivory); font-family: var(--sm-font); box-shadow: none; }
-.sm.st li.sx-card { padding: 16px; border-radius: var(--sm-radius-card); background: var(--sm-bg-secondary); }
-.sm.st .sx-card :is(h2, h3) { margin: 0; font: 600 16px/22px var(--sm-font); letter-spacing: 0; }
-.sm.st .sx-card [class~="font-display"] { font-family: var(--sm-font); }
-.sm.st .sx-card [class~="text-muted-foreground"] { color: var(--sm-text-secondary); }
-.sm.st .sx-card [class~="text-primary"] { color: var(--sm-mars-orange); }
-.sm.st .sx-card [class~="text-destructive"] { color: var(--sm-error); }
-.sm.st .sx-card :is([class~="text-amber-600"], [class~="text-amber-500"]) { color: var(--sm-warning); }
-.sm.st .sx-card :is([class~="text-emerald-500"], [class~="text-emerald-600"]) { color: var(--sm-success); }
-.sm.st .sx-card :is([class~="border"], [class~="border-t"], [class~="border-b"], [class~="divide-y"] > *) { border-color: var(--sm-border); }
-.sm.st .sx-card :is([class~="bg-background"], [class~="bg-background/70"], [class~="bg-background/75"], [class~="bg-card"]) { background: var(--sm-bg-secondary); backdrop-filter: none; }
-.sm.st .sx-card [class~="bg-secondary"] { background: var(--sm-surface-hover); }
-.sm.st .sx-card [class~="bg-primary/10"] { background: rgba(255, 90, 31, 0.12); box-shadow: none; border-color: rgba(255, 90, 31, 0.3); }
-.sm.st .sx-card [class~="bg-primary"], .sm.st .sx-card [class~="bg-gradient-to-r"] { background: var(--sm-mars-orange); box-shadow: none; }
-.sm.st .sx-card [class~="bg-amber-500"] { background: var(--sm-warning); }
-.sm.st .sx-card [class~="pointer-events-none"][class~="absolute"] { display: none; }
-.sm.st .sx-card :is(button, a)[class~="bg-primary"] { height: 36px; min-height: 0; padding: 0 14px; border: 0; border-radius: var(--sm-radius-button); color: var(--sm-on-primary); font: 600 13px/18px var(--sm-font); text-decoration: none; }
-.sm.st .sx-card :is(button, a)[class~="bg-primary"]:hover:not(:disabled) { background: var(--sm-mars-orange-hover); }
-.sm.st .sx-card :is(button, a)[class~="border"] { height: 36px; padding: 0 14px; border: 1px solid var(--sm-text-muted); border-radius: var(--sm-radius-button); background: var(--sm-surface); color: var(--sm-warm-ivory); font: 500 13px/18px var(--sm-font); text-decoration: none; }
-.sm.st .sx-card :is(button, a)[class~="border"]:hover:not(:disabled) { background: var(--sm-surface-hover); }
-.sm.st .sx-card button[class~="w-9"] { padding: 0; }
-.sm.st .sx-card :is(input:not([type="checkbox"]), select) { height: 40px; border-radius: var(--sm-radius-button); border: 1px solid var(--sm-text-muted); background: var(--sm-bg-secondary); color: var(--sm-warm-ivory); color-scheme: dark; font: 14px var(--sm-font); }
-.sm.st .sx-card :is(input, select):focus-visible { outline: 2px solid var(--sm-mars-orange); outline-offset: 2px; }

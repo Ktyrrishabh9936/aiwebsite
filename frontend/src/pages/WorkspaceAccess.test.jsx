@@ -42,7 +42,7 @@ test("member portal clears lead details when workspace access is revoked", async
   let revoked = false;
   const lead = { id: "lead", full_name: "Assigned lead", phone: "+14155550123", assigned_salesperson: "Current agent", follow_up: { last_response: "Shared brochure", next_action: { title: "Confirm visit", due_at: "2026-09-27T10:00:00Z" } }, notes: [] };
   api.get.mockImplementation(async (url) => {
-    if (revoked) throw { response: { data: { detail: "Workspace access revoked" } } };
+    if (revoked) throw { response: { status: 403, data: { detail: "Workspace access revoked" } } };
     if (url.endsWith("/performance")) return { data: { currency: "INR", item: { assigned_leads: 1, sales: 0, sales_minor: 0, introduced_leads: 0 } } };
     if (url.endsWith("/settings")) return { data: { states: [{ key: "new", label: "New", color: "blue" }], fields: [{ key: "full_name", label: "Name", type: "text", editable: true }] } };
     if (url.endsWith("/follow-ups/snapshots")) return { data: { lead: lead.follow_up } };
@@ -56,8 +56,7 @@ test("member portal clears lead details when workspace access is revoked", async
   expect(container.textContent).toContain("Current agent");
   expect(container.textContent).toContain("Shared brochure");
   expect(container.textContent).toContain("Confirm visit");
-  const tabs = container.querySelector('[aria-label="Lead sections"]');
-  expect(tabs.textContent).toBe("AI InsightsDetailsQualificationFollow-upPaymentsReceiptsInvoiceNotes");
+  expect(api.get).not.toHaveBeenCalledWith(expect.stringContaining("/crm/"));
   revoked = true;
   await act(async () => window.dispatchEvent(new Event("focus")));
   expect(container.textContent).toContain("Workspace access revoked");

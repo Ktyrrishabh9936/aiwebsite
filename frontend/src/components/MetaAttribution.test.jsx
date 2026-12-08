@@ -11,7 +11,7 @@ test("leads without Meta data show fields and a mapping link", () => {
   expect(container.textContent).toContain("Meta Attribution");
   expect(container.textContent).toContain("Meta Form ID");
   expect(container.textContent).toContain("No Meta data has been imported");
-  expect(container.querySelector("a").getAttribute("href")).toBe("/app/w/ws/workflows/ads-to-crm");
+  expect(container.querySelector("a").getAttribute("href")).toBe("/app/w/ws/settings/sources/meta-sheet");
   expect(container.querySelector("details").open).toBe(true);
 });
 test("attribution is read-only, preserves false, and failed sync can be retried", async () => {

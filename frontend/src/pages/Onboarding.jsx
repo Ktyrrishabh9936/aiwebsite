@@ -29,8 +29,8 @@ const ROLES = [
 const HEARD = [["social_media", "Social media"], ["chatgpt_ai", "ChatGPT / AI tools"], ["whatsapp", "WhatsApp"], ["google_search", "Google search"], ["referral", "Friend / referral"], ["event", "Event / office visit"]];
 const srcIcon = (children) => <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FF9A30" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
 const SOURCES = [
-  { value: "ads_to_crm", label: "Ads to CRM", short: "Meta lead ads", sub: "Meta / Facebook lead ads, synced through our Google Sheet connector", tag: "Recommended", tone: "ai", path: "/workflows/ads-to-crm", icon: srcIcon(<path d="M2 15c2-8 5-9 7-4s3 7 5 4 4-8 8 0" />) },
-  { value: "landing_forms", label: "Landing page forms", short: "Landing page forms", sub: "Connect your landing page form, with country codes and UTM tracking", tag: "5 min", path: "/workflows/landing-forms", icon: srcIcon(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></>) },
+  { value: "ads_to_crm", label: "Ads to CRM", short: "Meta lead ads", sub: "Meta / Facebook lead ads, synced through our Google Sheet connector", tag: "Recommended", tone: "ai", path: "/settings/sources/meta-sheet", icon: srcIcon(<path d="M2 15c2-8 5-9 7-4s3 7 5 4 4-8 8 0" />) },
+  { value: "landing_forms", label: "Landing page forms", short: "Landing page forms", sub: "Connect your landing page form, with country codes and UTM tracking", tag: "5 min", path: "/settings/sources/forms", icon: srcIcon(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></>) },
   { value: "google_forms", label: "Google Forms", short: "Google Forms", sub: "New form responses become CRM leads", tag: "Coming soon", disabled: true, icon: srcIcon(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M4 9h16M4 15h16M10 3v18" /></>) },
   { value: "manual", label: "Add leads yourself", short: "Added by you", sub: "Create a lead in the CRM; the AI calls it automatically", tag: "Now", path: "/leads", icon: srcIcon(<path d="M12 5v14M5 12h14" />) },
 ];

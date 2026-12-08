@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import WorkspaceMembers from "./WorkspaceMembers";
 import "../styles/salesmars.css";
 import "./SettingsNav.css";
+import "./SettingsPanels.css";
 
 export function useSalesPeople(wsId) {
   const [people, setPeople] = useState([]);
@@ -30,13 +31,13 @@ export function SalesAssignment({ wsId, lead, onUpdated }) {
     catch (error) { toast.error(formatError(error.response?.data?.detail)); }
     finally { setSaving(false); }
   };
-  return <section className="rounded-lg border bg-muted/20 p-4 space-y-3">
-    <h4 className="text-sm font-semibold">Sales ownership & lead source</h4>
-    <div className="grid sm:grid-cols-2 gap-3">
-      {[["sales_agent_id", "Sales agent", "sales_agent"], ["channel_partner_id", "Channel partner", "channel_partner"], ["introduced_by_id", "Lead brought by", null]].map(([key, label, role]) => <label key={key} className="text-sm">{label}<select disabled={locked} value={draft[key] || ""} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} className="mt-1 h-10 w-full rounded-lg border bg-background px-2"><option value="">None</option>{people.filter((person) => (!role || person.role === role) && (person.active || person.id === draft[key])).map((person) => <option key={person.id} value={person.id}>{person.name}{!person.active ? " (inactive)" : ""}</option>)}</select></label>)}
-      <label className="text-sm">Acquisition channel<select disabled={locked} value={draft.acquisition_channel || "direct"} onChange={(event) => setDraft({ ...draft, acquisition_channel: event.target.value })} className="mt-1 h-10 w-full rounded-lg border bg-background px-2"><option value="direct">Direct enquiry</option><option value="marketing">Marketing</option><option value="referral">Referral</option></select></label>
+  return <section className="sp sp-box">
+    <h4 className="sp-sub">Sales ownership & lead source</h4>
+    <div className="sp-grid2">
+      {[["sales_agent_id", "Sales agent", "sales_agent"], ["channel_partner_id", "Channel partner", "channel_partner"], ["introduced_by_id", "Lead brought by", null]].map(([key, label, role]) => <label key={key} className="sp-field">{label}<select disabled={locked} value={draft[key] || ""} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} className="sp-input"><option value="">None</option>{people.filter((person) => (!role || person.role === role) && (person.active || person.id === draft[key])).map((person) => <option key={person.id} value={person.id}>{person.name}{!person.active ? " (inactive)" : ""}</option>)}</select></label>)}
+      <label className="sp-field">Acquisition channel<select disabled={locked} value={draft.acquisition_channel || "direct"} onChange={(event) => setDraft({ ...draft, acquisition_channel: event.target.value })} className="sp-input"><option value="direct">Direct enquiry</option><option value="marketing">Marketing</option><option value="referral">Referral</option></select></label>
     </div>
-    <div className="flex justify-between gap-3 items-center"><p className="text-xs text-muted-foreground">{locked ? "Sales credit is locked after conversion." : "Assignment and introduction credit are tracked separately for the linked property."}</p>{!locked && <button onClick={save} disabled={saving} className="shrink-0 px-3 py-2 rounded-lg border text-sm font-semibold disabled:opacity-50">{saving ? "Saving…" : "Save assignment"}</button>}</div>
+    <div className="sp-between"><p className="sp-small">{locked ? "Sales credit is locked after conversion." : "Assignment and introduction credit are tracked separately for the linked property."}</p>{!locked && <button onClick={save} disabled={saving} type="button" className="sp-btn">{saving ? "Saving…" : "Save assignment"}</button>}</div>
   </section>;
 }
 

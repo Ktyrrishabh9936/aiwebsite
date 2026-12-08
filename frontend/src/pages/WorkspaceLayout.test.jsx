@@ -14,7 +14,7 @@ jest.mock("@tanstack/react-query", () => {
   return { useQueryClient: () => client };
 });
 jest.mock("../context/AuthContext", () => ({ useAuth: () => ({ user: { id: "u1", name: "Sarah Mitchell", email: "sarah@example.com", onboarding: { timezone: "Asia/Kolkata" } }, logout: jest.fn() }) }));
-jest.mock("../components/ModelPicker", () => ({ ModelPicker: () => null }));
+jest.mock("../components/ModelPicker", () => ({ ModelPicker: ({ compact }) => <button type="button" data-testid="model-picker" data-compact={String(Boolean(compact))}>model</button> }));
 jest.mock("../components/ProductUpdates", () => () => null);
 jest.mock("../components/ManagerChatWidget", () => ({ ManagerChatWidget: () => <div data-testid="chat-widget" /> }));
 jest.mock("../components/AgentWorkspace", () => ({ AgentWorkspace: () => <div data-testid="ai-mode" /> }));
@@ -45,8 +45,8 @@ test("navigation has the seven destinations and names the catalogue for the work
   expect(activeKey("crm", "?tab=reminders")).toBe("followups");
   expect(activeKey("crm", "")).toBe("leads");
   expect(activeKey("", "")).toBe("manager");
-  expect(["daily-plan", "customers", "qualification", "ai", "properties", "overview", "workflows", "settings", "tasks"].map((section) => activeKey(section, "")))
-    .toEqual(["manager", "leads", "crew", "crew", "catalog", "reports", "settings", "settings", ""]);
+  expect(["daily-plan", "customers", "qualification", "ai", "properties", "reports", "settings", "tasks", "overview", "manager", "setup"].map((section) => activeKey(section, "")))
+    .toEqual(["manager", "leads", "crew", "crew", "catalog", "reports", "settings", "", "", "", ""]);
 });
 
 test("the shell shows the sidebar, counts, trial card and switches workspace", async () => {
@@ -88,4 +88,23 @@ test("other pages keep the floating chat and team members get their own portal",
   await flush();
   expect(container.querySelector('[data-testid="sales-portal"]')).not.toBeNull();
   expect(api.get).not.toHaveBeenCalledWith("/plans", expect.anything());
+});
+
+test("every page keeps the top bar: trail on the left, AI model, activity and account on the right", async () => {
+  serve();
+  for (const [pathname, trail] of [["/app/w/w1/leads", "Leads"], ["/app/w/w1/agents/automations/a1", "AI crew›Automations"], ["/app/w/w1/settings/usage", "Settings›Plan and usage"], ["/app/w/w1/leads/l1", "Leads›Lead"]]) {
+    mockLocation = { pathname, search: "" };
+    await act(async () => root.render(<WorkspaceLayout />));
+    await flush();
+    const bar = container.querySelector(".sh-top");
+    expect(bar.querySelector('[aria-label="Breadcrumb"]').textContent).toBe(trail);
+    expect(bar.querySelectorAll('[data-testid="model-picker"][data-compact="true"]')).toHaveLength(1);
+    expect(bar.querySelector('[data-testid="notifications-btn"]')).not.toBeNull();
+    expect(bar.querySelector('[aria-label="Mode"]')).not.toBeNull();
+    expect(container.querySelector("h1")).toBeNull();
+  }
+  await act(async () => container.querySelector('[data-testid="account-menu-btn"]').click());
+  const menu = container.querySelector('[aria-label="Account"]');
+  expect(menu.querySelector('[data-testid="model-picker"]')).toBeNull();
+  expect([...menu.querySelectorAll("a")].map((link) => link.textContent)).toEqual(["Plan and usage", "Plans and billing", "Workspaces", "Settings"]);
 });

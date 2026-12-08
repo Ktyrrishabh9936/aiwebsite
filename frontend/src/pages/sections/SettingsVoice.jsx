@@ -110,8 +110,8 @@ export default function SettingsVoice() {
     <div ref={panelBox} className="st-col">
       {panel === "voice" && <div id="voice"><VoiceAgentSetup key={preset} workspaceId={ws.id} onSaved={reloadAgent} initialChoice={preset} /></div>}
       {panel === "plivo" && owner && <div id="plivo"><VoiceProviders workspaceId={ws.id} initialProvider="plivo" /></div>}
-      {panel === "channels" && owner && <div className="st-legacy"><section id="connectors" className="border border-border rounded-md bg-card p-6 space-y-5">
-        <div><h2 className="font-display text-xl font-bold">Connectors</h2><p className="text-sm text-muted-foreground mt-1">Email already works. Connect your own email, a calendar or Calendly if you want to use your accounts.</p></div>
+      {panel === "channels" && owner && <div className="st-col"><section id="connectors" className="st-card">
+        <div className="st-head"><h2>Connectors</h2></div><p className="st-muted" style={{ marginBottom: 16 }}>Email already works. Connect your own email, a calendar or Calendly if you want to use your accounts.</p>
         <ConnectorsSettings wsId={ws.id} onOpenVoice={() => openVoice("")} /></section>
         <div id="sms"><TwilioSmsSettings wsId={ws.id} /></div></div>}
     </div>

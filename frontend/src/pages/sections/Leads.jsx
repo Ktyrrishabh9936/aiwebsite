@@ -377,7 +377,7 @@ export default function Leads() {
     const prompt = `Look at these ${names.length} leads together and tell me the best next step for each: ${names.join(", ")}.`;
     navigator.clipboard?.writeText(prompt).catch(() => {});
     toast.message("Your request is copied. Paste it in the AI Manager chat.");
-    navigate(`/app/w/${ws.id}/manager?ask=${encodeURIComponent(prompt)}`);
+    navigate(`/app/w/${ws.id}`);
   };
   const agents = people.filter((person) => person.role === "sales_agent" && person.active);
   const partners = people.filter((person) => person.role === "channel_partner");

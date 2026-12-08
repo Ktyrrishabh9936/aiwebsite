@@ -99,8 +99,6 @@ select.dp-input, input.dp-input { height: 42px; padding-top: 0; padding-bottom: 
 .dp-strategy ul[data-tone="warn"] { color: var(--sm-warning); }
 .dp-setup h2 { margin-bottom: 6px; }
 .dp-setup > p { margin: 0 0 16px; font-size: 14px; line-height: 21px; color: var(--sm-text-secondary); }
-/* The run-time form is shared with Settings and keeps its own controls until Part 7. */
-.sm .dp-legacy a { color: inherit; }
 
 @media (max-width: 1180px) { .dp-split { grid-template-columns: 1fr; } }
 @media (max-width: 760px) {

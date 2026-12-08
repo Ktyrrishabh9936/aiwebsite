@@ -18,3 +18,50 @@
 .rp-sources tbody th { color: var(--sm-warm-ivory); }
 .rp .rp-find { background: linear-gradient(135deg, #24120D, #1D1411); border-color: rgba(255, 90, 31, 0.4); }
 .rp .fu-bar { align-items: flex-start; }
+
+/* Overview (Overview board) and the Qualification and calls block. */
+.rp .ld-tabs { align-self: flex-start; }
+.rp .cu-stats .rp-due { background: linear-gradient(135deg, #24120D, #1D1411); border-color: rgba(255, 90, 31, 0.4); }
+.rp .cu-stats .rp-due > p:first-child { color: var(--sm-solar-amber); }
+.rp-split { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+.rp-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.rp-card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+.rp .rp-card-head h2 { margin: 0; }
+.rp-card-head > a { font-size: 13px; }
+.rp .rp-legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 0 0 14px; font-size: 12px; color: var(--sm-text-secondary); }
+.rp-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.rp-legend i, .rp-chart i { display: block; background: var(--sm-mars-orange); }
+.rp-legend i { width: 10px; height: 10px; border-radius: 3px; }
+.rp-legend i[data-kind="pay"], .rp-chart i[data-kind="pay"] { background: #FFD9A8; }
+.rp-chart-scroll { overflow-x: auto; }
+.rp-chart { display: flex; align-items: flex-end; gap: 10px; height: 240px; min-width: 520px; padding-bottom: 4px; border-bottom: 1px solid var(--sm-border); }
+.rp-chart > div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; height: 100%; }
+.rp-chart > div > span { font-size: 11px; color: var(--sm-text-secondary); font-variant-numeric: tabular-nums; }
+.rp-chart > div > div { display: flex; align-items: flex-end; justify-content: center; gap: 3px; width: 100%; }
+.rp-chart i { width: 45%; max-width: 22px; min-height: 2px; border-radius: 5px 5px 0 0; }
+.rp-chart-x { display: flex; gap: 10px; min-width: 520px; padding-top: 6px; }
+.rp-chart-x span { flex: 1; text-align: center; font-size: 11px; color: var(--sm-text-secondary); }
+.rp .rp-empty { padding: 24px 0 8px; }
+.rp-rows { list-style: none; margin: 0; padding: 0; }
+.rp-rows li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--sm-surface-hover); }
+.rp-rows li:last-child { border-bottom: 0; }
+.rp-rows li > div { flex: 1; min-width: 0; }
+.rp-rows li > div > a, .rp-rows b { display: block; font-size: 14px; font-weight: 600; color: var(--sm-warm-ivory); text-decoration: none; }
+.rp-rows li > div > a:hover { text-decoration: underline; }
+.rp .rp-rows p { font-size: 12px; line-height: 18px; color: var(--sm-text-secondary); }
+.rp-rows li > a { flex: none; display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; }
+.rp-rows .ld-btn { flex: none; min-height: 44px; }
+.rp-health i { flex: none; width: 10px; height: 10px; box-sizing: border-box; border-radius: 999px; border: 2px solid var(--sm-solar-amber); }
+.rp-health i[data-ok] { border: 0; background: var(--sm-success); }
+.rp-pay { min-width: 420px; }
+.rp-pay thead th { font-size: 12px; font-weight: 500; }
+.rp-pay thead th:last-child { text-align: right; }
+.rp-pay tbody th a { font-weight: 600; color: var(--sm-warm-ivory); }
+.rp-pay tbody th span { display: block; font-size: 12px; }
+.rp-pay td { text-align: left; font-weight: 400; color: var(--sm-text-secondary); text-transform: capitalize; }
+.rp-pay td:last-child { text-align: right; font-weight: 600; color: var(--sm-warm-ivory); }
+.rp-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 32px; }
+.rp-facts h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--sm-text-secondary); }
+@media (max-width: 1180px) { .rp-split, .rp-two { grid-template-columns: 1fr; } .rp-facts { grid-template-columns: 1fr; } }
+.rp .rp-sub { margin: 20px 0 6px; font-size: 13px; font-weight: 600; color: var(--sm-text-secondary); }
+.rp-profiles { min-width: 460px; }

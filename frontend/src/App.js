@@ -53,29 +53,24 @@ const Reports = lazy(() => import("./pages/sections/Reports"));
 const SettingsUsage = lazy(() => import("./pages/sections/SettingsUsage"));
 const Workspaces = lazy(() => import("./pages/sections/Workspaces"));
 const FollowUps = lazy(() => import("./pages/sections/FollowUps"));
-const Overview = lazy(() => import("./pages/sections/Overview"));
 const Brain = lazy(() => import("./pages/sections/Brain"));
-const Manager = lazy(() => import("./pages/sections/Manager"));
 const Qualification = lazy(() => import("./pages/sections/Qualification"));
 const Tasks = lazy(() => import("./pages/sections/Tasks"));
 const Blogs = lazy(() => import("./pages/sections/Blogs"));
 const BlogEditor = lazy(() => import("./pages/sections/BlogEditor"));
 const Embed = lazy(() => import("./pages/sections/Embed"));
 const PublicBlog = lazy(() => import("./pages/PublicBlog"));
-const Workflows = lazy(() => import("./pages/sections/Workflows"));
-const AdsToCrmWorkflow = lazy(() => import("./pages/sections/AdsToCrmWorkflow"));
-const LandingFormsWorkflow = lazy(() => import("./pages/sections/LandingFormsWorkflow"));
-const AiSetup = lazy(() => import("./pages/sections/AiSetup"));
-const CrmInbox = lazy(() => import("./pages/sections/CrmInbox"));
+const LeadSourceAdd = lazy(() => import("./pages/sections/LeadSourceAdd"));
+const LeadSourceSheet = lazy(() => import("./pages/sections/LeadSourceSheet"));
+const LeadSourceForms = lazy(() => import("./pages/sections/LeadSourceForms"));
 const Projects = lazy(() => import("./pages/sections/Projects"));
 const Properties = lazy(() => import("./pages/sections/Properties"));
 const ProductsServices = lazy(() => import("./pages/sections/ProductsServices"));
 const DailyPlan = lazy(() => import("./pages/sections/DailyPlan"));
-const AgentsDirectory = lazy(() => import("./pages/sections/Agents"));
 const PlanApproval = lazy(() => import("./pages/PlanApproval"));
 const OwnerApproval = lazy(() => import("./pages/OwnerApproval"));
 
-// Old lead links (crm?lead=…) open the new lead page; the old CRM screen stays for its remaining tabs.
+// Old CRM links open the new page that replaced each tab.
 function CrmRoute() {
   const { search } = useLocation();
   const params = new URLSearchParams(search);
@@ -83,8 +78,14 @@ function CrmRoute() {
   if (params.get("tab") === "reminders") return <Navigate to="../follow-ups" replace />;
   if (params.get("tab") === "sales-team") return <Navigate to="../settings" replace />;
   if (params.get("tab") === "settings") return <Navigate to="../settings/crm" replace />;
-  if (!params.get("tab")) return <Navigate to="../leads" replace />;
-  return <CrmInbox />;
+  if (params.get("tab") === "performance") return <Navigate to="../reports?view=performance" replace />;
+  return <Navigate to="../leads" replace />;
+}
+
+// Old lead-source addresses open the Settings page that replaced them, with the same query string.
+function Moved({ to }) {
+  const { search, hash } = useLocation();
+  return <Navigate to={`../${to}${search}${hash}`} replace />;
 }
 
 function Protected() {
@@ -133,7 +134,7 @@ function App() {
                 <Route path="/app/code/:pid" element={<CodeWorkspace />} />
                 <Route path="/app/w/:wsId" element={<WorkspaceLayout />}>
                   <Route index element={<Home />} />
-                  <Route path="overview" element={<Overview />} />
+                  <Route path="overview" element={<Navigate to="../reports" replace />} />
                   <Route path="leads" element={<Leads />} />
                   <Route path="leads/:leadId" element={<LeadDetail />} />
                   <Route path="follow-ups" element={<FollowUps />} />
@@ -146,19 +147,22 @@ function App() {
                   <Route path="properties" element={<Properties />} />
                   <Route path="products-services" element={<ProductsServices />} />
                   <Route path="brain" element={<Brain />} />
-                  <Route path="manager" element={<Manager />} />
+                  <Route path="manager" element={<Navigate to=".." replace />} />
                   <Route path="daily-plan" element={<DailyPlan />} />
                   <Route path="ai" element={<Navigate to="../agents" replace />} />
-                  <Route path="agents/directory" element={<AgentsDirectory />} />
+                  <Route path="agents/directory" element={<Navigate to="../agents" replace />} />
                   <Route path="qualification" element={<Qualification />} />
                   <Route path="tasks" element={<Tasks />} />
                   <Route path="blogs" element={<Blogs />} />
                   <Route path="blogs/:blogId" element={<BlogEditor />} />
                   <Route path="embed" element={<Embed />} />
-                  <Route path="workflows" element={<Workflows />} />
-                  <Route path="workflows/ads-to-crm" element={<AdsToCrmWorkflow />} />
-                  <Route path="workflows/landing-forms" element={<LandingFormsWorkflow />} />
-                  <Route path="setup" element={<AiSetup />} />
+                  <Route path="settings/sources/add" element={<LeadSourceAdd />} />
+                  <Route path="settings/sources/meta-sheet" element={<LeadSourceSheet />} />
+                  <Route path="settings/sources/forms" element={<LeadSourceForms />} />
+                  <Route path="workflows" element={<Moved to="settings/sources/add" />} />
+                  <Route path="workflows/ads-to-crm" element={<Moved to="settings/sources/meta-sheet" />} />
+                  <Route path="workflows/landing-forms" element={<Moved to="settings/sources/forms" />} />
+                  <Route path="setup" element={<Navigate to=".." replace />} />
                   <Route path="settings" element={<SettingsSources />} />
                   <Route path="settings/voice" element={<SettingsVoice />} />
                   <Route path="settings/crm" element={<SettingsCrm />} />

@@ -9,7 +9,8 @@ import "./VoiceAgent.css";
 const rank = (model) => (model.provider === "anthropic" ? 0 : String(model.provider || "").startsWith("bedrock") ? 2 : 1);
 const ordered = (models) => [...(models || [])].sort((a, b) => rank(a) - rank(b));
 
-export function ModelPicker({ value, onChange }) {
+/** `compact` is the one-line chip the app's top bar shows on every page. */
+export function ModelPicker({ value, onChange, compact = false }) {
   const [models, setModels] = useState([]);
   const loadModels = () => api.get("/models").then((r) => setModels(ordered(r.data.models))).catch(() => {});
   useEffect(() => { loadModels(); }, []);
@@ -18,11 +19,15 @@ export function ModelPicker({ value, onChange }) {
   return (
     <DropdownMenu onOpenChange={(open) => open && loadModels()}>
       <DropdownMenuTrigger asChild>
-        <button type="button" data-testid="model-picker" className="sm va-model-btn">
+        {compact ? <button type="button" data-testid="model-picker" className="sm va-model-chip" aria-label={`AI model: ${current?.label || "not chosen"}`} title={current ? `${current.label} · ${providerName(current.provider)}` : "Choose the AI model"}>
+          <span className="va-dot" data-state={current?.configured ? "connected" : "expired"} aria-hidden="true" />
+          <span>{current?.label || "AI model"}</span>
+          <span aria-hidden="true">▾</span>
+        </button> : <button type="button" data-testid="model-picker" className="sm va-model-btn">
           <span className="va-dot" data-state={current?.configured ? "connected" : "expired"} aria-hidden="true" />
           <span><span>{current?.label || "Select model"}</span><span>{current ? `${providerName(current.provider)} · ${current.configured ? "Key configured" : "Key needed"}` : "Choose workspace AI"}</span></span>
           <span aria-hidden="true">▾</span>
-        </button>
+        </button>}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="sm va-menu">
         <div className="va-sub" style={{ padding: "6px 8px 2px", margin: 0 }}>AI models</div>

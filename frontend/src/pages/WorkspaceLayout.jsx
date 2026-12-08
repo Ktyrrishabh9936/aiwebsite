@@ -55,15 +55,19 @@ export function mainNavigation(modules) {
 // Arevei tools sit outside the SalesMars navigation; they open from the account menu.
 const TOOLS = [["tasks", "Content tasks"], ["blogs", "Blogs"], ["projects", "Code projects"]];
 // Every page belongs to one sidebar destination, so the sidebar always shows where you are.
-const HOME_OF = { "": "manager", "daily-plan": "manager", manager: "manager", brain: "brain", leads: "leads", crm: "leads", customers: "leads", "follow-ups": "followups",
-  agents: "crew", ai: "crew", qualification: "crew", setup: "crew", properties: "catalog", "products-services": "catalog", reports: "reports", overview: "reports",
-  settings: "settings", workflows: "settings" };
+const HOME_OF = { "": "manager", "daily-plan": "manager", brain: "brain", leads: "leads", crm: "leads", customers: "leads", "follow-ups": "followups",
+  agents: "crew", ai: "crew", qualification: "crew", properties: "catalog", "products-services": "catalog", reports: "reports",
+  settings: "settings" };
 // Pages that still use the shell's title bar, with the page they are opened from.
-const TITLES = { crm: "Lead", manager: "AI Manager chat", setup: "AI setup", embed: "Blogs", overview: "Charts and payments", ai: "AI control", qualification: "Qualification questions",
-  workflows: "Lead sources", tasks: "Content tasks", blogs: "Blogs", projects: "Code projects" };
-const PARENTS = { crm: ["leads", "Leads"], manager: ["", "AI Manager"], setup: ["agents", "AI crew"], overview: ["reports", "Reports"], ai: ["agents", "AI crew"],
-  qualification: ["agents", "AI crew"], workflows: ["settings", "Settings"] };
-// Screens that bring their own page header in the new design.
+const TITLES = { crm: "Lead", embed: "Blogs", ai: "AI control", qualification: "Qualification questions",
+  tasks: "Content tasks", blogs: "Blogs", projects: "Code projects" };
+const PARENTS = { crm: ["leads", "Leads"], ai: ["agents", "AI crew"],
+  qualification: ["agents", "AI crew"] };
+// Screens that bring their own page header in the new design: the top bar shows where they sit, not a second title.
+const SUB_PAGES = { "daily-plan": "Today’s plan", customers: "Customers", "agents/autonomy": "Autonomy and daily run", "agents/voice": "Voice agent", "agents/automations": "Automations",
+  "agents/characters": "Meet the crew", "brain/history": "Version history", "brain/strategy": "Sales strategy", "settings/usage": "Plan and usage", "settings/workspace": "Workspaces",
+  "settings/voice": "Voice and channels", "settings/crm": "CRM setup", "settings/app": "App and alerts", "settings/developer": "Developer",
+  "settings/sources/add": "Add source", "settings/sources/meta-sheet": "Meta ads and Google Sheet", "settings/sources/forms": "Landing page forms" };
 const OWN_HEADER = ["daily-plan", "leads", "follow-ups", "customers", "reports", "settings", "agents", "brain", "properties", "products-services"];
 
 export function activeKey(section, search) {
@@ -284,9 +288,36 @@ export default function WorkspaceLayout() {
   const freeCalls = trial && ["active", "available"].includes(trial.status) ? `${trial.calls_left} free call${trial.calls_left === 1 ? "" : "s"}` : "";
   const switcher = (compact) => <WorkspaceSwitcher ws={ws} workspaces={workspaces} compact={compact} onOpen={loadWorkspaces} onPick={(id) => navigate(`/app/w/${id}`)} onNew={() => setPanel("new")} />;
   const initial = (user?.name || user?.email || "?").trim().charAt(0).toUpperCase();
+  const ownHeader = !agentMode && OWN_HEADER.includes(currentSection) && !isDirectory;
+  // Where an own-header page sits: its sidebar destination, then the page inside it.
+  const [, , , , , subSection, deepSection] = location.pathname.split("/");
+  const home = active === "settings" ? { label: "Settings", to: "settings" } : items.find((item) => item.key === active);
+  const subPage = (deepSection && SUB_PAGES[`${currentSection}/${subSection}/${deepSection}`]) || SUB_PAGES[subSection ? `${currentSection}/${subSection}` : currentSection] || (currentSection === "leads" && subSection ? "Lead" : "");
+  // The same controls, in the same order, on every page: AI model, activity, account.
+  const tools = <>
+    <ModelPicker compact value={ws.model_id} onChange={changeModel} />
+    <div className="sh-pop" ref={notesBox}>
+      <button type="button" className="sh-icon" data-testid="notifications-btn" aria-label={notes.length ? `Notifications, ${notes.length} new` : "Notifications"} aria-expanded={panel === "notes"} onClick={() => { if (panel !== "notes") loadNotes(); setPanel(panel === "notes" ? "" : "notes"); }}>{ICONS.bell}{notes.length > 0 && <span className="sh-dot" />}</button>
+      {panel === "notes" && <div className="sh-panel" role="dialog" aria-label="Activity"><p className="sh-panel-title">Activity</p>
+        {notes.length === 0 ? <p className="sh-panel-empty">No activity yet.</p> : <ul>{notes.map((note) => <li key={note.id} data-testid="notification-item" data-kind={note.kind}><b>{note.title}</b>{note.body && <span>{note.body}</span>}</li>)}</ul>}</div>}
+    </div>
+    <div className="sh-pop" ref={accountBox}>
+      <button type="button" className="sh-avatar" data-testid="account-menu-btn" aria-label={user?.name || "Account"} aria-expanded={panel === "account"} onClick={() => setPanel(panel === "account" ? "" : "account")}>{initial}</button>
+      {panel === "account" && <div className="sh-panel sh-account" role="dialog" aria-label="Account">
+        <div className="sh-who"><b>{user?.name || "Account"}</b><span>{user?.email}</span></div>
+        <div className="sh-links"><Link to={`${base}/settings/usage`}>Plan and usage</Link><Link to={`/app/plans?ws=${wsId}`}>Plans and billing</Link>
+          <Link to={`${base}/settings/workspace`}>Workspaces</Link><Link to={`${base}/settings`}>Settings</Link></div>
+        <div className="sh-model"><span>What’s new</span><ProductUpdates userId={user?.id} wsId={wsId} onExplore={(path) => { setPanel(""); navigate(path); }} /></div>
+        {user?.role === "admin" && <p className="sh-panel-label">AREVEI TOOLS</p>}
+        {user?.role === "admin" && <div className="sh-links">{TOOLS.map(([to, label]) => <Link key={to} to={`${base}/${to}`}>{label}</Link>)}</div>}
+        <div className="sh-links sh-links-end">{user?.role === "admin" && <Link to="/app/admin/metrics">Arevei admin</Link>}
+          <button type="button" data-testid="account-logout" onClick={signOut}>Log out</button></div>
+      </div>}
+    </div>
+  </>;
 
   return (
-    <div className="app-shell sh" data-home={isHome || undefined} data-own-header={(!agentMode && OWN_HEADER.includes(currentSection) && !isDirectory) || undefined} data-ai={agentMode || undefined}>
+    <div className="app-shell sh" data-home={isHome || undefined} data-own-header={ownHeader || undefined} data-ai={agentMode || undefined}>
       <a href="#workspace-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:bg-background focus:p-3 focus:rounded-lg">Skip to content</a>
       <aside aria-label="Sidebar" className="sm sh-side">
         <div className="sh-logo"><SalesMarsLogo to={base} /></div>
@@ -305,35 +336,19 @@ export default function WorkspaceLayout() {
             <button type="button" aria-pressed={false} onClick={() => setAgentMode(false)}>Human mode</button>
             <button type="button" aria-pressed>{ICONS.manager}AI mode</button>
           </div>
-          <div className="sh-aitop-end"><span>AI asks before changes that matter</span><span className="sh-avatar sh-avatar-sm" aria-label={user?.name || "Account"}>{initial}</span></div>
+          <div className="sh-aitop-end"><span>AI asks before changes that matter</span>{tools}</div>
         </header>}
         <header className="sm sh-top">
           <div className="sh-top-phone">{switcher(true)}{freeCalls && <Link className="sh-free" to={`/app/plans?ws=${wsId}`}>{freeCalls}</Link>}</div>
-          <div className="sh-top-title">{parent && <Link className="sh-crumb" to={`${base}${parent[0] ? `/${parent[0]}` : ""}`}>← {parent[1]}</Link>}{isHome && !agentMode ? <h1>{title}</h1> : <p className="sh-h1">{title}</p>}{isHome && <p>{today} · {zoneLabel}</p>}</div>
+          {ownHeader ? <nav aria-label="Breadcrumb" className="sh-top-title sh-trail">
+            {subPage ? <><Link to={`${base}${home?.to ? `/${home.to}` : ""}`}>{home?.label || "Workspace"}</Link><span aria-hidden="true">›</span><span aria-current="page">{subPage}</span></> : <span aria-current="page">{home?.label || title}</span>}
+          </nav> : <div className="sh-top-title">{parent && <Link className="sh-crumb" to={`${base}${parent[0] ? `/${parent[0]}` : ""}`}>← {parent[1]}</Link>}{isHome && !agentMode ? <h1>{title}</h1> : <p className="sh-h1">{title}</p>}{isHome && <p>{today} · {zoneLabel}</p>}</div>}
           <div className="sh-top-actions">
             <div role="group" aria-label="Mode" className="sh-mode">
               <button type="button" aria-pressed={!agentMode} onClick={() => setAgentMode(false)}>Human mode</button>
               <button type="button" aria-pressed={agentMode} onClick={() => { setAgentVisited(true); setAgentMode(true); }}>AI mode</button>
             </div>
-            <div className="sh-pop" ref={notesBox}>
-              <button type="button" className="sh-icon" data-testid="notifications-btn" aria-label={notes.length ? `Notifications, ${notes.length} new` : "Notifications"} aria-expanded={panel === "notes"} onClick={() => { if (panel !== "notes") loadNotes(); setPanel(panel === "notes" ? "" : "notes"); }}>{ICONS.bell}{notes.length > 0 && <span className="sh-dot" />}</button>
-              {panel === "notes" && <div className="sh-panel" role="dialog" aria-label="Activity"><p className="sh-panel-title">Activity</p>
-                {notes.length === 0 ? <p className="sh-panel-empty">No activity yet.</p> : <ul>{notes.map((note) => <li key={note.id} data-testid="notification-item" data-kind={note.kind}><b>{note.title}</b>{note.body && <span>{note.body}</span>}</li>)}</ul>}</div>}
-            </div>
-            <div className="sh-pop" ref={accountBox}>
-              <button type="button" className="sh-avatar" data-testid="account-menu-btn" aria-label={user?.name || "Account"} aria-expanded={panel === "account"} onClick={() => setPanel(panel === "account" ? "" : "account")}>{initial}</button>
-              {panel === "account" && <div className="sh-panel sh-account" role="dialog" aria-label="Account">
-                <div className="sh-who"><b>{user?.name || "Account"}</b><span>{user?.email}</span></div>
-                <div className="sh-model"><span>AI model</span><ModelPicker value={ws.model_id} onChange={changeModel} /></div>
-                <div className="sh-model"><span>What’s new</span><ProductUpdates userId={user?.id} wsId={wsId} onExplore={(path) => { setPanel(""); navigate(path); }} /></div>
-                <div className="sh-links"><Link to={`${base}/settings/usage`}>Plan and usage</Link><Link to={`/app/plans?ws=${wsId}`}>Plans and billing</Link>
-                  <Link to={`${base}/settings/workspace`}>Workspaces</Link><Link to={`${base}/settings`}>Settings</Link></div>
-                <p className="sh-panel-label">AREVEI TOOLS</p>
-                <div className="sh-links">{TOOLS.map(([to, label]) => <Link key={to} to={`${base}/${to}`}>{label}</Link>)}</div>
-                <div className="sh-links sh-links-end">{user?.role === "admin" && <Link to="/app/admin/metrics">Arevei admin</Link>}
-                  <button type="button" data-testid="account-logout" onClick={signOut}>Log out</button></div>
-              </div>}
-            </div>
+            {!agentMode && tools}
           </div>
         </header>
         {isOwner && <SetupStatus wsId={wsId} path={location.pathname} />}
@@ -354,8 +369,8 @@ export default function WorkspaceLayout() {
         <div className="sh-sheet" role="dialog" aria-modal="true" aria-label="More">
           <nav aria-label="More pages" className="sh-nav">{items.filter((item) => !["manager", "leads", "followups"].includes(item.key)).map((item) => navLink(item, { "data-testid": `more-${item.key}` }))}
             <Link to={`${base}/settings`} aria-current={active === "settings" ? "page" : undefined}>{ICONS.settings}<span>Settings</span></Link></nav>
-          <p className="sh-panel-label">AREVEI TOOLS</p>
-          <div className="sh-links">{TOOLS.map(([to, label]) => <Link key={to} to={`${base}/${to}`}>{label}</Link>)}</div>
+          {user?.role === "admin" && <p className="sh-panel-label">AREVEI TOOLS</p>}
+          {user?.role === "admin" && <div className="sh-links">{TOOLS.map(([to, label]) => <Link key={to} to={`${base}/${to}`}>{label}</Link>)}</div>}
           <div className="sh-links sh-links-end"><button type="button" onClick={() => { setPanel(""); setAgentVisited(true); setAgentMode(true); }}>AI mode</button>
             <Link to={`/app/plans?ws=${wsId}`}>Plans and billing</Link><button type="button" onClick={signOut}>Log out</button></div>
         </div>

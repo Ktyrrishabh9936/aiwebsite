@@ -77,20 +77,20 @@ export default function SettingsSources() {
   return <div className="sm st">
     <SettingsNav ws={ws} current="sources" />
     <div className="st-two">
-      <section className="st-card"><div className="st-head"><h2>Lead sources</h2><Link to={`${base}/workflows`}>+ Add source</Link></div>
+      <section className="st-card"><div className="st-head"><h2>Lead sources</h2><Link to={`${base}/settings/sources/add`}>+ Add source</Link></div>
         <ul className="st-list">
           <li><span><b>Meta lead ads</b><span>{metaText}</span></span>
             <span className="st-pill" data-tone={bound ? "ok" : undefined}>{bound ? "Connected" : "Not connected"}</span>
-            <Link className="st-btn" to={`${base}/workflows/ads-to-crm`}>{bound ? "Manage" : "Connect"}</Link></li>
+            <Link className="st-btn" to={`${base}/settings/sources/meta-sheet`}>{bound ? "Manage" : "Connect"}</Link></li>
           <li><span><b>Website form</b><span>{forms === null ? "Checking…" : liveForms ? `${liveForms} live form${liveForms === 1 ? "" : "s"}${ws.website_url ? ` · ${host(ws.website_url)}` : ""} · SalesMars form` : "A SalesMars form for your website or landing page"}</span></span>
             <span className="st-pill" data-tone={liveForms ? "ok" : undefined}>{liveForms ? "Connected" : "Not connected"}</span>
-            <Link className="st-btn" to={`${base}/workflows/landing-forms`}>{liveForms ? "Get code" : "Create form"}</Link></li>
+            <Link className="st-btn" to={`${base}/settings/sources/forms`}>{liveForms ? "Get code" : "Create form"}</Link></li>
           <li><span><b>Google Sheet</b><span>{sheetText}</span></span>
             <span className="st-pill" data-tone={bound ? "ok" : sheet?.connected ? "warn" : undefined}>{bound ? "Connected" : sheet?.connected ? "Sheet not chosen" : "Not connected"}</span>
-            <Link className="st-btn" to={`${base}/workflows/ads-to-crm`}>{bound ? "Change sheet" : sheet?.connected ? "Choose sheet" : "Connect"}</Link></li>
+            <Link className="st-btn" to={`${base}/settings/sources/meta-sheet`}>{bound ? "Change sheet" : sheet?.connected ? "Choose sheet" : "Connect"}</Link></li>
           <li><span><b>Lead source mapping</b><span>Match your form fields to lead fields</span></span>
             <span className="st-pill">{mapped} field{mapped === 1 ? "" : "s"} mapped</span>
-            <Link className="st-btn" to={`${base}/workflows/ads-to-crm`}>Edit</Link></li>
+            <Link className="st-btn" to={`${base}/settings/sources/meta-sheet`}>Edit</Link></li>
         </ul></section>
       <section className="st-card"><div className="st-head"><h2>Team & access</h2>{seats && <span>{seats}</span>}</div>
         {!owner ? <p className="st-muted">Only the workspace owner can invite people and change who sees which leads.</p> : <>

@@ -39,7 +39,7 @@ test("lists the real lead sources and the team with who sees what", async () => 
   expect(sources[2]).toBe("Google SheetSpring campaignConnectedChange sheet");
   expect(sources[3]).toContain("3 fields mapped");
   expect(container.querySelector(".sn-actions a").getAttribute("href")).toContain("mailto:");
-  expect(container.querySelector('a[href="/app/w/w1/workflows/landing-forms"]')).not.toBeNull();
+  expect(container.querySelector('a[href="/app/w/w1/settings/sources/forms"]')).not.toBeNull();
   expect(container.textContent).toContain("2 of 3 seats used");
   expect([...container.querySelectorAll(".st-people tbody tr")].map((row) => row.textContent)).toEqual([
     "Sarah MitchellOwnerAll leadsOwner", "Ravi MenonSales agentLeads assigned to themActive", "Kavya IyerChannel partnerLeads they introducedInvite sent", "Old HandSales agentLeads assigned to themInactive"]);

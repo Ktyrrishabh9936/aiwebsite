@@ -116,7 +116,7 @@ export default function DailyPlan() {
   if (!settings.enabled) {
     return <div className="sm dp">{header}
       <section className="dp-card dp-setup"><h2>Switch on your daily plan</h2><p>Choose a time. Every day your AI Manager reads the CRM, decides which leads need attention, gives each to the right agent and emails you the plan to approve.</p>
-        <div className="dp-legacy"><DailyAiSettings wsId={wsId} submitLabel="Switch on the daily AI run" onSaved={load} /></div></section>
+        <DailyAiSettings wsId={wsId} submitLabel="Switch on the daily AI run" onSaved={load} /></section>
     </div>;
   }
 

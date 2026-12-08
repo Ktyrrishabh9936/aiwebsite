@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
 import CrewCharacter from "../../components/CrewCharacters";
 import { ModelPicker } from "../../components/ModelPicker";
+import { useAiStatus } from "../../components/AiStatus";
 import "../../styles/salesmars.css";
 import "./Crew.css";
 
@@ -84,6 +85,7 @@ function Questions({ wsId }) {
 
 export default function Crew() {
   const { ws, setWs } = useOutletContext();
+  const ai = useAiStatus(ws);
   const base = `/app/w/${ws.id}`;
   const [team, setTeam] = useState(null);
   const [error, setError] = useState("");
@@ -259,9 +261,13 @@ export default function Crew() {
         <p style={{ margin: "16px 0 0" }}><Link className="cw-link-strong" to={`${base}/agents/autonomy`}>Daily run, approvals and limits →</Link></p></section>
     </div>
 
-    <section className="cw-card"><div className="cw-card-head"><h2>AI model for this workspace</h2><Link to={`${base}/agents/directory`} style={{ fontSize: 13 }}>All AI roles and connection test</Link></div>
+    <section className="cw-card"><div className="cw-card-head"><h2>AI model for this workspace</h2></div>
       <p className="cw-muted" style={{ marginBottom: 12 }}>The AI Manager, the brain, qualification and follow-up suggestions use this model. The voice agent has its own.</p>
-      <ModelPicker value={ws.model_id} onChange={changeModel} /></section>
+      <ModelPicker value={ws.model_id} onChange={changeModel} />
+      <div className="cw-actions" style={{ marginTop: 14, alignItems: "center" }}>
+        <button type="button" className="cw-btn" disabled={["checking", "loading"].includes(ai.state)} onClick={() => ai.run("Reply with exactly AI connection working.", []).catch(() => {})}>{ai.state === "checking" ? "Testing…" : "Test connection"}</button>
+        <p className="cw-small" role="status" aria-live="polite" style={{ margin: 0 }}>{{ loading: "Reading the saved model…", checking: "Sending a short request to the model (up to 60 seconds)…", working: `Working. ${ai.model?.label || "The model"} answered${ai.checkedAt ? ` at ${ai.checkedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}.`,
+          failed: ai.detail || "The model did not answer. Choose another model or try again.", missing: "This model has no provider key on the server, so it cannot answer. Choose another model.", untested: "Not tested yet. Press Test connection to send one short request." }[ai.state]}</p></div></section>
 
     {open && <AgentDialog agent={open} stages={team.stages} busy={busy === "save"} onClose={() => setEditing("")}
       onSave={async (changes) => { if (await send("save", () => api.patch(`/workspaces/${ws.id}/ai-agents/${open.id}`, changes), "Saved")) setEditing(""); }}

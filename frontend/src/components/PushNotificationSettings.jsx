@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Bell, Loader2 } from "lucide-react";
 import { currentDevice, enablePush, disablePush } from "../lib/pushNotifications";
 import { formatError } from "../lib/api";
+import "../styles/salesmars.css";
+import "./SettingsPanels.css";
 
 export default function PushNotificationSettings({ wsId }) {
   const [status, setStatus] = useState(null);
@@ -31,14 +33,14 @@ export default function PushNotificationSettings({ wsId }) {
     } finally { setBusy(false); }
   }
 
-  return <section aria-labelledby="follow-up-notifications" className="sx-card border border-border rounded-md bg-card p-6 space-y-4">
-    <div className="flex items-start gap-3"><Bell className="h-5 w-5 mt-1 text-primary shrink-0" /><div>
-      <h2 id="follow-up-notifications" className="font-display text-xl font-bold">Follow-up notifications</h2>
-      <p className="text-sm text-muted-foreground mt-1">Get alerts for follow-ups you create in this workspace, even when the app is closed. Tap an alert to open the lead.</p>
-    </div></div>
-    <p className="text-sm" role="status">{!status ? "Checking notification settings…" : !status.supported ? "Install the app on iPhone, or use a supported browser over HTTPS." : !status.configured ? "Server notification setup is pending." : status.enabled ? "Enabled on this device for this workspace." : "Off on this device for this workspace."}</p>
-    <button type="button" onClick={toggle} disabled={busy || status?.supported === false || status?.configured === false} className="inline-flex min-h-10 items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">{busy && <Loader2 className="h-4 w-4 animate-spin" />}{status?.enabled ? "Turn off notifications" : "Enable notifications"}</button>
-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    <p className="text-xs leading-5 text-muted-foreground">On iPhone, first add SalesMars to your home screen, launch it from there, and enable notifications here. Delivery requires an internet connection and may be delayed by your phone’s notification settings.</p>
+  return <section aria-labelledby="follow-up-notifications" className="sp sp-card">
+    <div className="sp-head"><div>
+      <h2 id="follow-up-notifications" className="sp-title"><Bell size={16} aria-hidden="true" style={{ color: "var(--sm-mars-orange)" }} /> Follow-up notifications</h2>
+      <p className="sp-muted">Get alerts for follow-ups you create in this workspace, even when the app is closed. Tap an alert to open the lead.</p>
+    </div>{status?.enabled && <span className="sp-pill" data-tone="ok">On</span>}</div>
+    <p className="sp-text" role="status">{!status ? "Checking notification settings…" : !status.supported ? "Install the app on iPhone, or use a supported browser over HTTPS." : !status.configured ? "Server notification setup is pending." : status.enabled ? "Enabled on this device for this workspace." : "Off on this device for this workspace."}</p>
+    <button type="button" onClick={toggle} disabled={busy || status?.supported === false || status?.configured === false} className="sp-btn" data-kind={status?.enabled ? undefined : "primary"} style={{ alignSelf: "flex-start" }}>{busy && <Loader2 size={16} className="sp-spin" aria-hidden="true" />}{status?.enabled ? "Turn off notifications" : "Enable notifications"}</button>
+    {error && <p role="alert" className="sp-error">{error}</p>}
+    <p className="sp-small">On iPhone, first add SalesMars to your home screen, launch it from there, and enable notifications here. Delivery requires an internet connection and may be delayed by your phone’s notification settings.</p>
   </section>;
 }
