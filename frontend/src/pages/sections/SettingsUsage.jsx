@@ -25,7 +25,6 @@ export default function SettingsUsage() {
   const [plan, setPlan] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
-  const [detail, setDetail] = useState(false);
   const { user } = useAuth();
   const load = useCallback(() => api.get("/plans", { params: { workspace_id: ws.id } }).then(({ data }) => setPlan(data)).catch((e) => setError(formatError(e.response?.data?.detail || e.message))), [ws.id]);
   useEffect(() => { load(); }, [load]);
@@ -86,8 +85,8 @@ export default function SettingsUsage() {
             <td>{invoice.payment_id ? <button type="button" className="sm-link" onClick={() => download(invoice)}>{invoice.currency === "INR" ? "GST invoice" : "Invoice"}</button> : "—"}</td></tr>)}</tbody></table>}</section>
       </div>
     </div>
-    <section className="st-card" id="ai-usage"><div className="st-head"><h2>AI usage detail</h2><button type="button" className="sm-link" aria-expanded={detail} aria-controls="ai-usage-detail" onClick={() => setDetail((open) => !open)}>{detail ? "Hide" : "Show"}</button></div>
+    <section className="st-card" id="ai-usage"><div className="st-head"><h2>AI usage detail</h2></div>
       <p className="st-muted">Tokens, calls and cost by AI process and model{canManage(ws, user) ? ", and this workspace’s AI billing" : ""}.</p>
-      {detail && <div id="ai-usage-detail" className="st-usage-detail">{canManage(ws, user) && <BillingDashboard wsId={ws.id} />}<AIUsageDashboard wsId={ws.id} /></div>}</section>
+      <div className="st-usage-detail">{canManage(ws, user) && <BillingDashboard wsId={ws.id} />}<AIUsageDashboard wsId={ws.id} /></div></section>
   </div>;
 }

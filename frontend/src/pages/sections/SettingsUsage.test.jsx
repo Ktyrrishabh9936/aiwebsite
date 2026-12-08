@@ -41,12 +41,8 @@ test("plan and usage shows the plan, this month's meters, add-ons for the plan a
   await act(async () => root.render(<SettingsUsage />));
   await flush();
   expect(document.querySelector('[aria-label="Settings sections"] [aria-current="page"]').textContent).toBe("Plan & usage");
-  expect(document.querySelector('[data-testid="ai-usage"]')).toBeNull();
-  await act(async () => button("Show").click());
   expect(document.querySelector('[data-testid="ai-usage"]')).not.toBeNull();
   expect(document.querySelector('[data-testid="credit"]')).not.toBeNull();
-  await act(async () => button("Hide").click());
-  expect(document.querySelector('[data-testid="ai-usage"]')).toBeNull();
   const text = container.textContent;
   expect(text).toContain("CURRENT PLANGrowth · ₹5,000/month + GSTRenews 1 January · India pricing");
   expect(text).toContain("Leads412 of 500");
