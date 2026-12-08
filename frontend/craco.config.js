@@ -91,6 +91,10 @@ let webpackConfig = {
       '@': path.resolve(__dirname, 'src'),
     },
     configure: (webpackConfig) => {
+      // Styles are namespaced per component (sp-, lt-, ljp- ...), so the order of separate
+      // stylesheets inside a chunk does not change the result; without this the build fails on order warnings.
+      const cssExtract = webpackConfig.plugins.find((plugin) => plugin?.constructor?.name === "MiniCssExtractPlugin");
+      if (cssExtract) cssExtract.options.ignoreOrder = true;
 
       // Add ignored patterns to reduce watched directories
         webpackConfig.watchOptions = {
