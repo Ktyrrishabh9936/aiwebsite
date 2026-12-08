@@ -173,7 +173,7 @@ export default function Brain() {
 
   return <>
     <div className="sm bn">
-      <header className="bn-head"><div><h1>Business brain</h1><p>The centre of SalesMars: every agent reads it, and it keeps learning from your pipeline.</p></div>
+      <header className="bn-head"><div><h1>Business brain</h1><p>{rules && rules.frequency !== "off" ? "What the AI knows about your business. It learns from your pipeline on the schedule you set." : "What the AI knows about your business. Learning from your pipeline is off until you set a schedule."}</p></div>
         <div className="bn-actions"><Link className="bn-btn" to={`${base}/agents`}>← AI crew</Link>
           {coach && <button type="button" className="bn-btn" onClick={() => setCoach(false)}>Back to the brain</button>}
           <Link className="bn-btn" data-kind={dirty ? undefined : "primary"} data-update="sales-strategy" to={`${base}/brain/strategy`}>Build sales strategy</Link>
@@ -192,9 +192,9 @@ export default function Brain() {
             <div className="bn-g2"><Joined label="Offers" values={profile.offers} onChange={(v) => set("business_profile", "offers", v)} /><Text label="Pricing summary" value={profile.pricing_summary} onChange={(v) => set("business_profile", "pricing_summary", v)} /></div>
             <div className="bn-g2"><Joined label="Locations" values={profile.locations} onChange={(v) => set("business_profile", "locations", v)} /><Joined label="Founders" values={profile.founders} onChange={(v) => set("business_profile", "founders", v)} /></div>
             <details className="bn-details bn-wide" data-testid="brain-domain-organization"><summary>Company details for receipts and invoices</summary>
-              <div className="bn-g2">{DOCUMENT_FIELDS.map(([key, label]) => <Text key={key} label={label} value={organization[key]} onChange={(v) => set("organization", key, v)} />)}
-                <div className="bn-span"><Text area label="Address" value={organization.address} onChange={(v) => set("organization", "address", v)} /></div>
-                <div className="bn-span"><Text area label="Bank details" value={organization.bank_details} onChange={(v) => set("organization", "bank_details", v)} /></div></div></details>
+              {/* Read-only here: these details have one home, Settings › CRM setup. */}
+              <dl className="bn-facts">{[...DOCUMENT_FIELDS, ["address", "Address"], ["bank_details", "Bank details"]].filter(([key]) => String(organization[key] || "").trim()).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{organization[key]}</dd></div>)}</dl>
+              <p className="bn-muted">Edit these in <Link to={`${base}/settings/crm`}>Settings › CRM setup</Link>, under Organisation details.</p></details>
           </section>
 
           <section id="bn-brand" className="bn-card" data-testid="brain-domain-brand_identity"><div className="bn-card-head"><h2>Brand identity</h2></div>
@@ -215,8 +215,7 @@ export default function Brain() {
 
           <section id="bn-goals" className="bn-card" data-testid="brain-domain-goals_constraints"><div className="bn-card-head"><h2>Goals &amp; constraints</h2></div>
             <div className="bn-g2"><Joined label="KPIs" values={goals.kpis} onChange={(v) => set("goals_constraints", "kpis", v)} /><Joined label="Priorities" values={goals.priorities} onChange={(v) => set("goals_constraints", "priorities", v)} /></div>
-            <div className="bn-wide"><Joined label="Restrictions" values={goals.restrictions} onChange={(v) => set("goals_constraints", "restrictions", v)} /></div>
-            <div className="bn-wide"><Text label="Publishing cadence" value={goals.publishing_cadence} onChange={(v) => set("goals_constraints", "publishing_cadence", v)} /></div></section>
+            <div className="bn-wide"><Joined label="Restrictions" values={goals.restrictions} onChange={(v) => set("goals_constraints", "restrictions", v)} /></div></section>
 
           <section id="bn-evi" className="bn-card" data-testid="brain-domain-evidence"><div className="bn-card-head"><h2>Evidence</h2></div>
             <Text area label="Summary" value={evidence.summary} onChange={(v) => set("evidence", "summary", v)} />
@@ -226,7 +225,7 @@ export default function Brain() {
 
         <div className="bn-col">
           <section className="bn-card" data-kind="feature" aria-label="Learn from your pipeline"><div><h2>Learn from your pipeline</h2>
-            <p className="bn-muted" style={{ marginTop: 4 }}>The brain updates itself from won and lost deals, call transcripts, objections and your approvals.</p></div>
+            <p className="bn-muted" style={{ marginTop: 4 }}>On the schedule you set, the brain reads call summaries and results, won and lost deals with their reasons, and what you approved or rejected, then suggests updates.</p></div>
             {learning?.pending && <div className="bn-suggest" data-testid="brain-proposal"><p className="bn-suggest-tag">CHANGES TO APPROVE</p>
               <p>Learned from {learning.pending.basis || "your pipeline"} · {shortDay(learning.pending.created_at)}</p>
               {learning.pending.groups.map((group) => <div key={group.label}><p className="bn-diff-group">{group.label}</p>
@@ -264,7 +263,7 @@ export default function Brain() {
             <details className="bn-details" style={{ marginTop: 12 }}><summary>Add something yourself</summary>
               <form className="bn-add" style={{ marginTop: 0 }} onSubmit={addMemory}><select aria-label="Kind" value={memo.kind} onChange={(event) => setMemo({ ...memo, kind: event.target.value })}>{MEMORY.map(([kind, label]) => <option key={kind} value={kind}>{`${label}`}</option>)}</select>
                 <input aria-label="Add to decision memory" placeholder="Add something to remember" value={memo.text} onChange={(event) => setMemo({ ...memo, text: event.target.value })} /><button type="submit" className="bn-btn" disabled={!memo.text.trim()}>Add</button></form></details></section>
-          <section className="bn-card"><div className="bn-card-head"><h2>Used by</h2></div><p className="bn-muted">Every agent reads the brain: Rova’s calls, Ping’s follow-ups, the AI Manager’s plans and the sales strategy.</p></section>
+          <section className="bn-card"><div className="bn-card-head"><h2>Used by</h2></div><p className="bn-muted">Orbit, the strategist, reads it to write each lead’s plan and the sales strategy. Rova, the calling agent, gets it as the business details in its call briefs. The AI Manager chat answers from it.</p></section>
         </div>
       </div>}
       {json != null && <div className="bn-veil" onMouseDown={(event) => { if (event.target === event.currentTarget) setJson(null); }}>

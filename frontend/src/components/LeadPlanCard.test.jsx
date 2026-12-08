@@ -94,3 +94,33 @@ test("the emailed link approves with a POST and shows a used link as already dec
   await flush();
   expect(container.textContent).toContain("already decided");
 });
+
+test("a template plan and a lead nobody reached are labelled, and every step that did not run says why", async () => {
+  const steps = [
+    { id: "s1", channel: "task", agent_name: null, purpose: "Suggested call (the AI cannot place it): Try again.", status: "suggested", changed_reason: "unanswered_limit", changed_text: "Left to you because the AI stops calling after 6 unanswered tries." },
+    { id: "s2", channel: "call", agent_name: "Follow-up Agent", purpose: "One more call.", status: "scheduled", scheduled_for: "2026-11-19T04:00:00Z", defer_reason: "call_limit", deferrals: 1, result: "Today's limit of 20 AI calls was reached. Moved to the next calling hours.", talking_points: [] },
+    { id: "s3", channel: "email", agent_name: "Follow-up Agent", purpose: "Write to them.", status: "skipped", skip_reason: "agent_off", result: "The Follow-up Agent was switched off after the plan was made.", subject: "Hello" },
+    { id: "s4", channel: "email", agent_name: "Follow-up Agent", purpose: "Recap.", status: "done", result: "Email sent to asha@example.com.", subject: "Recap" },
+  ];
+  api.get.mockResolvedValue({ data: { plan: { id: "p2", status: "approved", template: true, situation: "no_answer", call_attempts: 3, goal: "Reach the lead", steps }, insights: [], writing: false, mode: "auto" } });
+  await act(async () => root.render(<LeadPlanCard wsId="w1" leadId="l1" />));
+  await flush();
+  expect(byTest("lead-plan-template").textContent).toContain("Template plan, AI was unavailable.");
+  expect(byTest("lead-plan-no-answer").textContent).toContain("Not reached after 3 calls.");
+  const reasons = [...container.querySelectorAll('[data-testid="lead-plan-step-reason"]')].map((node) => node.textContent);
+  expect(reasons).toEqual([
+    "Left to you because the AI stops calling after 6 unanswered tries.",
+    "Moved: Today's limit of 20 AI calls was reached. Moved to the next calling hours.",
+    "Not done: The Follow-up Agent was switched off after the plan was made.",
+  ]);
+  expect(container.textContent).toContain("Email sent to asha@example.com.");
+});
+
+test("a plan the AI wrote after a conversation carries neither label", async () => {
+  api.get.mockResolvedValue({ data: { plan: { ...PLAN, template: false, situation: "conversation" }, insights: [], writing: false, mode: "review" } });
+  await act(async () => root.render(<LeadPlanCard wsId="w1" leadId="l1" />));
+  await flush();
+  expect(byTest("lead-plan-template")).toBeNull();
+  expect(byTest("lead-plan-no-answer")).toBeNull();
+  expect(container.querySelector('[data-testid="lead-plan-step-reason"]')).toBeNull();
+});

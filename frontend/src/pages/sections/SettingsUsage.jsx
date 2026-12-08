@@ -3,7 +3,10 @@ import { Link, useNavigate, useOutletContext } from "react-router-dom";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
 import { money, openBillingPortal, startCheckout } from "../../lib/checkout";
-import SettingsNav from "../../components/SettingsNav";
+import { useAuth } from "../../context/AuthContext";
+import SettingsNav, { canManage } from "../../components/SettingsNav";
+import AIUsageDashboard from "../../components/AIUsageDashboard";
+import BillingDashboard from "../../components/BillingDashboard";
 
 const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const longDay = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
@@ -22,6 +25,8 @@ export default function SettingsUsage() {
   const [plan, setPlan] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
+  const [detail, setDetail] = useState(false);
+  const { user } = useAuth();
   const load = useCallback(() => api.get("/plans", { params: { workspace_id: ws.id } }).then(({ data }) => setPlan(data)).catch((e) => setError(formatError(e.response?.data?.detail || e.message))), [ws.id]);
   useEffect(() => { load(); }, [load]);
 
@@ -81,5 +86,8 @@ export default function SettingsUsage() {
             <td>{invoice.payment_id ? <button type="button" className="sm-link" onClick={() => download(invoice)}>{invoice.currency === "INR" ? "GST invoice" : "Invoice"}</button> : "—"}</td></tr>)}</tbody></table>}</section>
       </div>
     </div>
+    <section className="st-card"><div className="st-head"><h2>AI usage detail</h2><button type="button" className="sm-link" aria-expanded={detail} onClick={() => setDetail(!detail)}>{detail ? "Hide" : "Show"}</button></div>
+      <p className="st-muted">Tokens, calls and cost by AI process and model{canManage(ws, user) ? ", and this workspace’s AI billing" : ""}.</p></section>
+    {detail && <div className="st-col">{canManage(ws, user) && <BillingDashboard wsId={ws.id} />}<AIUsageDashboard wsId={ws.id} /></div>}
   </div>;
 }

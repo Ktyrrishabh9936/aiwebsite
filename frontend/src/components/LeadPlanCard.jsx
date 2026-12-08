@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, ClipboardList, Lightbulb, ListTodo, Loader2, Mail, Phone, RefreshCw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ClipboardList, Clock, Lightbulb, ListTodo, Loader2, Mail, Phone, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatError } from "../lib/api";
 import "../styles/salesmars.css";
@@ -22,6 +22,21 @@ export const whenText = (step) => {
   return hours < 24 ? `In about ${Math.round(hours)} h` : `In about ${Math.round(hours / 24)} day${Math.round(hours / 24) === 1 ? "" : "s"}`;
 };
 
+// Why a step did not run, or was moved: the code comes from the server, the sentence next to it is the server's own `result`.
+const NOT_RUN = { skipped: "Not done", cancelled: "Not done", failed: "Could not be done" };
+
+/** The reason line under a step: left to the owner, moved to a later time, or not carried out. Nothing is shown when the step simply ran. */
+export function StepReason({ step }) {
+  if (NOT_RUN[step.status] && step.result) {
+    return <span className="ljp-reason" data-tone="bad" data-testid="lead-plan-step-reason"><AlertTriangle size={13} aria-hidden="true" /><span><b>{NOT_RUN[step.status]}:</b> {step.result}</span></span>;
+  }
+  if (step.status === "scheduled" && step.defer_reason && step.result) {
+    return <span className="ljp-reason" data-tone="wait" data-testid="lead-plan-step-reason"><Clock size={13} aria-hidden="true" /><span><b>Moved:</b> {step.result}</span></span>;
+  }
+  if (step.changed_text) return <span className="ljp-reason" data-tone="wait" data-testid="lead-plan-step-reason"><ListTodo size={13} aria-hidden="true" /><span>{step.changed_text}</span></span>;
+  return step.result ? <span className="ljp-result">{step.result}</span> : null;
+}
+
 export function PlanSteps({ steps, skip, onToggle, selectable }) {
   return <ol className="ljp-steps">{steps.map((step, index) => {
     const { label, Icon } = CHANNEL[step.channel] || CHANNEL.task;
@@ -34,7 +49,7 @@ export function PlanSteps({ steps, skip, onToggle, selectable }) {
         <span className="ljp-strong">{step.purpose}</span>
         {step.channel === "call" && step.talking_points?.length > 0 && <ul>{step.talking_points.map((point) => <li key={point}>{point}</li>)}</ul>}
         {step.channel === "email" && step.subject && <span className="ljp-result">Subject: {step.subject}</span>}
-        {step.result && <span className="ljp-result">{step.result}</span>}
+        <StepReason step={step} />
       </div>
     </li>;
   })}</ol>;
@@ -86,14 +101,19 @@ export default function LeadPlanCard({ wsId, leadId, onChanged }) {
         {plan ? <span className="ljp-tag" data-tone={tone}>{stateLabel}</span> : data.writing ? <span className="ljp-tag" data-tone="info"><Loader2 size={12} className="sm-spin" />Writing the plan…</span> : null}
       </div>
 
-      {latest && <div className="ljp-insight"><small><Lightbulb size={11} aria-hidden="true" /> Insight from the last call</small><span className="ljp-strong">{latest.text}</span>
+      {plan?.template && <p className="ljp-reason" data-tone="wait" data-testid="lead-plan-template"><AlertTriangle size={13} aria-hidden="true" />
+        <span><b>Template plan, AI was unavailable.</b> These are standard steps for this stage, not written for this lead.{pending ? " The AI rewrites it as soon as the model answers again; you can also write a new plan now." : ""}</span></p>}
+      {plan?.situation === "no_answer" && <p className="ljp-reason" data-tone="wait" data-testid="lead-plan-no-answer"><Phone size={13} aria-hidden="true" />
+        <span>{plan.call_attempts ? `Not reached after ${plan.call_attempts} call${plan.call_attempts === 1 ? "" : "s"}.` : "Not reached."} No conversation has happened yet; this plan is another way to reach them.</span></p>}
+
+      {latest && <div className="ljp-insight"><small><Lightbulb size={11} aria-hidden="true" /> {latest.source === "rules" ? "Note from the last call (template, AI was unavailable)" : "Insight from the last call"}</small><span className="ljp-strong">{latest.text}</span>
         {(latest.signals?.length > 0 || latest.risks?.length > 0) && <div className="ljp-chips">
           {(latest.signals || []).map((item) => <span key={`s-${item}`} className="ljp-tag" data-tone="ok">{item}</span>)}
           {(latest.risks || []).map((item) => <span key={`r-${item}`} className="ljp-tag" data-tone="wait">{item}</span>)}</div>}</div>}
 
       {!plan && <p>{mode === "off" ? "Lead plans are switched off. Turn them on in AI crew › Autonomy."
         : data.writing ? "The call just finished. The strategist is writing the next steps; this takes about a minute."
-          : "After each call that connects, the strategist writes the next steps for this lead here. You can also ask for a plan now."}</p>}
+          : "After each call that connects, and when a lead cannot be reached, the strategist writes the next steps for this lead here. You can also ask for a plan now."}</p>}
 
       {plan && !editing && <>
         {plan.goal && <p><span className="ljp-label">Goal</span><b>{plan.goal}</b></p>}

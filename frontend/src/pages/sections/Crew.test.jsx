@@ -3,14 +3,13 @@ import { createRoot } from "react-dom/client";
 import Crew from "./Crew";
 import Autonomy from "./Autonomy";
 import VoiceAgent from "./VoiceAgent";
-import Characters from "./Characters";
 import api from "../../lib/api";
 
 const WS = { id: "w1", name: "Website leads", model_id: "m" };
 jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: WS, setWs: jest.fn() }), Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
 jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), post: jest.fn(), put: jest.fn(), patch: jest.fn(), delete: jest.fn() } }));
 jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
-jest.mock("../../components/ModelPicker", () => ({ ModelPicker: ({ value }) => <span data-testid="model">{value}</span> }));
+jest.mock("../../components/AiStatus", () => ({ useAiStatus: () => ({ state: "untested", model: { label: "Claude Sonnet 5.5" }, run: jest.fn(() => Promise.resolve()) }) }));
 jest.mock("../../components/VoiceAgentSetup", () => ({ __esModule: true, default: ({ accountTarget }) => <div data-testid="voice-setup" data-slot={accountTarget ? "yes" : "no"} />, canCall: (state) => Boolean(state?.active_type && state.calling_enabled) }));
 jest.mock("../../components/DailyAiSettings", () => {
   const DEFAULTS = { enabled: true, run_time: "09:00", timezone: "", plan_approval: "review", calls: "auto", lead_emails: "auto", max_calls_per_day: 20, max_emails_per_day: 30,
@@ -51,32 +50,30 @@ test("AI crew shows default and own agents with real status, and nothing is sent
   await flush();
   expect([api.post, api.put, api.patch, api.delete].every((call) => call.mock.calls.length === 0)).toBe(true);
   expect(container.querySelector("h1").textContent).toBe("AI crew");
-  expect([...container.querySelectorAll(".cw-head a")].map((link) => link.getAttribute("href"))).toEqual(["/app/w/w1/brain", "/app/w/w1/brain/strategy", "/app/w/w1/agents/autonomy", "/app/w/w1/agents/characters"]);
+  expect([...container.querySelectorAll(".cw-head a")].map((link) => link.getAttribute("href"))).toEqual(["/app/w/w1/brain", "/app/w/w1/brain/strategy", "/app/w/w1/agents/autonomy", "/app/w/w1/agents/automations"]);
   const titles = [...container.querySelectorAll(".cw-agent h3")].map((node) => node.textContent);
-  expect(titles).toEqual(["Orbit · AI Manager", "Lead Context Agent", "Rova · Qualification", "Pulse · Insight Planner", "Ping · Stage agents", "Automations", "Proposal Chaser", "Create an agent"]);
-  expect([...container.querySelectorAll(".cw-agent-top p")].slice(0, 5).map((node) => node.textContent)).toEqual(["Head of all agents", "Prepares every lead", "Calls new leads", "After every call", "Follow-ups by stage"]);
-  expect([...container.querySelectorAll(".cw-agent-top .cw-chip")].slice(0, 5).map((node) => node.textContent)).toEqual(["Ready", "Ready", "Ready", "Ready", "Not connected"]);
-  expect(container.querySelector('[data-testid="agent-pulse"]').textContent).toContain("Writes an insight after every call");
-  expect(container.querySelector('[data-testid="agent-pulse"] a').getAttribute("href")).toBe("/app/w/w1/reports");
-  expect(container.querySelector('[data-testid="agent-automations"] a').getAttribute("href")).toBe("/app/w/w1/agents/automations");
+  expect(titles).toEqual(["Orbit · AI Manager", "Rova · Qualification", "Follow-up Agent", "Proposal Chaser", "Create an agent"]);
+  expect([...container.querySelectorAll(".cw-agent-top p")].slice(0, 3).map((node) => node.textContent)).toEqual(["Head of all agents", "Calls new leads", "Works on Meeting"]);
+  expect([...container.querySelectorAll(".cw-agent-top .cw-chip")].slice(0, 3).map((node) => node.textContent)).toEqual(["Daily run on", "Ready", "Not connected"]);
+  for (const gone of ["Pulse", "Lead Context Agent", "Always on", "Meet the crew", "A lead is qualified when", "How Rova sounds"]) expect(container.textContent).not.toContain(gone);
+  expect(container.querySelector('[data-testid="agent-automations"]')).toBeNull();
+  expect(container.querySelector('[data-testid="work-follow_up"]').textContent).toBe("Last 7 days: 2 planned · 5 done");
   expect(container.textContent).not.toContain("Coming soon");
   expect(container.textContent).not.toContain("Hear a sample call");
   expect(container.textContent).not.toContain("saved at quick start");
-  expect(container.querySelector('[aria-label="Calling hours"] input').value).toBe("09:00");
-  expect(container.querySelector(".cw-form select")).toBeNull(); // no language field until the server keeps one
+  expect(container.querySelector('[aria-label="Calling hours"]')).toBeNull();
+  expect(container.querySelector('[data-testid="model"]')).toBeNull();
+  expect(container.textContent).toContain("This workspace uses Claude Sonnet 5.5. Change the model in the top bar.");
+  expect(button("Test connection")).toBeTruthy();
   const text = container.textContent;
-  expect(text).toContain("Daily run at 08:45");
+  expect(text).toContain("Prepares the daily plan at 08:45.");
   expect(text).toContain("No agent works on Won leads");
   expect(text).toContain("Custom · Proposal");
   expect(text).toContain("Arevei trial agentCalls as Northlight Studio · 3 of 5 free calls left");
-  expect(text).toContain("How Rova sounds");
   expect(text).toContain("Website redesignSarvam · 3 attempts · qualified at 70+Workspace default");
   expect([...container.querySelectorAll(".cw-questions li")].map((item) => item.textContent)).toEqual(["1What is your budget?Edit", "2When do you want to start?Edit"]);
   expect(button("Call instantly").getAttribute("aria-pressed")).toBe("true");
 
-  expect(container.querySelector('[aria-label="Follow-up Agent is on"]')).toBeNull();
-  await act(async () => button("Open stages").click());
-  expect(container.querySelector('[aria-label="Stage agents"]').textContent).toContain("Follow-up AgentWorks on Meeting");
   await act(async () => container.querySelector('[aria-label="Follow-up Agent is on"]').click());
   await flush();
   expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/ai-agents/a2", { enabled: false });
@@ -116,26 +113,14 @@ test("autonomy loads the daily run settings and saves them only when asked", asy
   expect(button("Save changes").disabled).toBe(true);
 });
 
-test("the language field appears once the voice profile keeps a language, and is saved with the profile", async () => {
-  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-agents") ? TEAM : url.endsWith("/profiles") ? CATALOG : url.endsWith("/voice-agent") ? { ...VOICE, profile: { ...VOICE.profile, language: "Hindi" } } : url.endsWith("/quick-start") ? { questions: [] } : {} }));
-  api.put.mockImplementation((url, body) => Promise.resolve({ data: { ...VOICE, profile: body } }));
+test("Orbit follows the daily run setting, and an agent with no work shows no numbers", async () => {
+  const idle = { ...TEAM, manager: { enabled: false, run_time: "08:45" }, agents: TEAM.agents.map((item) => ({ ...item, activity: { planned: 0, done: 0, failed: 0, last_at: null } })) };
+  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-agents") ? idle : url.endsWith("/profiles") ? CATALOG : url.endsWith("/voice-agent") ? VOICE : url.endsWith("/quick-start") ? { questions: [] } : {} }));
   await act(async () => root.render(<Crew />));
   await flush();
-  const select = container.querySelector(".cw-form select");
-  expect(select.value).toBe("Hindi");
-  await act(async () => { select.value = "Tamil"; select.dispatchEvent(new Event("change", { bubbles: true })); });
-  await act(async () => button("Save").click());
-  await flush();
-  expect(api.put).toHaveBeenCalledWith("/workspaces/w1/voice-agent", expect.objectContaining({ agent_name: "Rova", language: "Tamil", behaviour: "Warm, brief" }));
-});
-
-test("the characters screen shows the four agents with personality and a sample line", async () => {
-  await act(async () => root.render(<Characters />));
-  expect(container.querySelector(".cw-eyebrow").textContent).toBe("THE SALESMARS CREW");
-  expect(container.querySelector("h1").textContent).toBe("Four AI agents, one sales team.");
-  expect([...container.querySelectorAll(".cw-char h2")].map((node) => node.textContent)).toEqual(["Rova", "Orbit", "Ping", "Pulse"]);
-  expect(container.querySelector(".cw-char").textContent).toContain("Personality: quick, warm, curious“Rova called Priya 2 minutes after she enquired. She’s qualified.”");
-  expect(container.querySelectorAll('.cw-char svg[role="img"]')).toHaveLength(4);
+  expect(container.querySelector('[data-testid="agent-manager"] .cw-chip').textContent).toBe("Daily run off");
+  expect(container.querySelector('[data-testid="agent-manager"]').textContent).toContain("The daily plan is not prepared while the daily run is off.");
+  expect(container.querySelector('[data-testid^="work-"]')).toBeNull();
 });
 
 test("voice agent shows the account, versions and a test call beside the settings", async () => {

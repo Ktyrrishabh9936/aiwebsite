@@ -28,14 +28,12 @@ const SettingsSources = lazy(() => import("./pages/sections/SettingsSources"));
 const SettingsVoice = lazy(() => import("./pages/sections/SettingsVoice"));
 const SettingsCrm = lazy(() => import("./pages/sections/SettingsCrm"));
 const SettingsApp = lazy(() => import("./pages/sections/SettingsApp"));
-const SettingsDeveloper = lazy(() => import("./pages/sections/SettingsDeveloper"));
 const Crew = lazy(() => import("./pages/sections/Crew"));
 const Autonomy = lazy(() => import("./pages/sections/Autonomy"));
 const VoiceAgent = lazy(() => import("./pages/sections/VoiceAgent"));
 const Automations = lazy(() => import("./pages/sections/Automations"));
 const AutomationEdit = lazy(() => import("./pages/sections/AutomationEdit"));
 const AutomationChat = lazy(() => import("./pages/sections/AutomationChat"));
-const Characters = lazy(() => import("./pages/sections/Characters"));
 const BrainHistory = lazy(() => import("./pages/sections/BrainHistory"));
 const Strategy = lazy(() => import("./pages/sections/Strategy"));
 const AdminMetrics = lazy(() => import("./pages/AdminMetrics"));
@@ -167,14 +165,14 @@ function App() {
                   <Route path="settings/voice" element={<SettingsVoice />} />
                   <Route path="settings/crm" element={<SettingsCrm />} />
                   <Route path="settings/app" element={<SettingsApp />} />
-                  <Route path="settings/developer" element={<SettingsDeveloper />} />
+                  <Route path="settings/developer" element={<Navigate to="../settings/usage" replace />} />
                   <Route path="agents" element={<Crew />} />
                   <Route path="agents/autonomy" element={<Autonomy />} />
                   <Route path="agents/voice" element={<VoiceAgent />} />
                   <Route path="agents/automations" element={<Automations />} />
                   <Route path="agents/automations/setup" element={<AutomationChat />} />
                   <Route path="agents/automations/:automationId" element={<AutomationEdit />} />
-                  <Route path="agents/characters" element={<Characters />} />
+                  <Route path="agents/characters" element={<Navigate to="../agents" replace />} />
                   <Route path="brain/history" element={<BrainHistory />} />
                   <Route path="brain/strategy" element={<Strategy />} />
                   <Route path="crm" element={<CrmRoute />} />

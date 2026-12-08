@@ -65,8 +65,8 @@ const PARENTS = { crm: ["leads", "Leads"], ai: ["agents", "AI crew"],
   qualification: ["agents", "AI crew"] };
 // Screens that bring their own page header in the new design: the top bar shows where they sit, not a second title.
 const SUB_PAGES = { "daily-plan": "Today’s plan", customers: "Customers", "agents/autonomy": "Autonomy and daily run", "agents/voice": "Voice agent", "agents/automations": "Automations",
-  "agents/characters": "Meet the crew", "brain/history": "Version history", "brain/strategy": "Sales strategy", "settings/usage": "Plan and usage", "settings/workspace": "Workspaces",
-  "settings/voice": "Voice and channels", "settings/crm": "CRM setup", "settings/app": "App and alerts", "settings/developer": "Developer",
+  "brain/history": "Version history", "brain/strategy": "Sales strategy", "settings/usage": "Plan and usage", "settings/workspace": "Workspaces",
+  "settings/voice": "Voice and channels", "settings/crm": "CRM setup", "settings/app": "App and alerts",
   "settings/sources/add": "Add source", "settings/sources/meta-sheet": "Meta ads and Google Sheet", "settings/sources/forms": "Landing page forms" };
 const OWN_HEADER = ["daily-plan", "leads", "follow-ups", "customers", "reports", "settings", "agents", "brain", "properties", "products-services"];
 
@@ -273,9 +273,8 @@ export default function WorkspaceLayout() {
   const base = `/app/w/${wsId}`;
   const items = mainNavigation(ws.modules);
   const active = agentMode ? "" : activeKey(currentSection, location.search);
-  const title = agentMode ? "AI Manager" : /\/agents\/directory$/.test(location.pathname) ? "All AI roles" : TITLES[currentSection] || items.find((item) => item.key === active)?.label || "Workspace";
-  const isDirectory = /\/agents\/directory$/.test(location.pathname);
-  const parent = agentMode ? null : isDirectory ? ["agents", "AI crew"] : PARENTS[currentSection];
+  const title = agentMode ? "AI Manager" : TITLES[currentSection] || items.find((item) => item.key === active)?.label || "Workspace";
+  const parent = agentMode ? null : PARENTS[currentSection];
   const zone = user?.onboarding?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
   const zoneLabel = /^Asia\/(Kolkata|Calcutta)$/.test(zone) ? "IST" : new Intl.DateTimeFormat("en-GB", { timeZone: zone, timeZoneName: "short" }).formatToParts(new Date()).find((part) => part.type === "timeZoneName")?.value || zone;
   const today = new Date().toLocaleDateString("en-GB", { timeZone: zone, weekday: "long", day: "numeric", month: "long" }).replace(/^(\w+) /, "$1, ");
@@ -288,7 +287,7 @@ export default function WorkspaceLayout() {
   const freeCalls = trial && ["active", "available"].includes(trial.status) ? `${trial.calls_left} free call${trial.calls_left === 1 ? "" : "s"}` : "";
   const switcher = (compact) => <WorkspaceSwitcher ws={ws} workspaces={workspaces} compact={compact} onOpen={loadWorkspaces} onPick={(id) => navigate(`/app/w/${id}`)} onNew={() => setPanel("new")} />;
   const initial = (user?.name || user?.email || "?").trim().charAt(0).toUpperCase();
-  const ownHeader = !agentMode && OWN_HEADER.includes(currentSection) && !isDirectory;
+  const ownHeader = !agentMode && OWN_HEADER.includes(currentSection);
   // Where an own-header page sits: its sidebar destination, then the page inside it.
   const [, , , , , subSection, deepSection] = location.pathname.split("/");
   const home = active === "settings" ? { label: "Settings", to: "settings" } : items.find((item) => item.key === active);

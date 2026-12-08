@@ -211,3 +211,18 @@ test("the owner tabs never call a team-member endpoint", async () => {
   expect(urls.length).toBeGreaterThan(5);
   expect(urls.every((url) => !url.includes("/sales-portal"))).toBe(true);
 });
+
+test("a Lost lead can be given an optional reason, saved on the lead for the business brain to read", async () => {
+  await render(LEAD);
+  await openTab("Details");
+  expect(container.querySelector(".lt-lost")).toBeNull();   // asked only for Lost leads
+  api.patch.mockResolvedValue({ data: { ...LEAD, status: "lost", lost_reason: "Chose a competitor" } });
+  await render({ ...LEAD, status: "lost" });
+  const input = container.querySelector(".lt-lost input");
+  expect(button("Save reason").disabled).toBe(true);
+  await type(input, " Chose a competitor ");
+  await act(async () => button("Save reason").click());
+  await flush();
+  expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/crm/leads/l1", { lost_reason: "Chose a competitor" });
+  expect(onLead).toHaveBeenCalledWith(expect.objectContaining({ lost_reason: "Chose a competitor" }));
+});

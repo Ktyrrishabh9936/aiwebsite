@@ -8,17 +8,17 @@ import "../styles/salesmars.css";
 import "./AgentWorkspace.css";
 
 // "name" matches the section of the backend manager tools, so a planet glows while the manager works there.
-// "label" is what the galaxy shows.
+// "label" is what the galaxy shows: the name of the page in the sidebar where that work lives.
 const allSections = [
-  { name: "Overview", label: "The big picture", prompt: "Give me an overview of this workspace and its priorities." },
-  { name: "CRM", label: "Leads & follow-ups", prompt: "Review my leads and suggest who needs attention." },
-  { name: "Customers", label: "Payments & receipts", prompt: "Which customers have outstanding dues, and what was collected this month?" },
+  { name: "Overview", label: "Home", prompt: "Give me an overview of this workspace and its priorities." },
+  { name: "CRM", label: "Leads", prompt: "Review my leads and suggest who needs attention." },
+  { name: "Customers", label: "Customers", prompt: "Which customers have outstanding dues, and what was collected this month?" },
   { name: "Properties", label: "Catalog", prompt: "Summarize my property inventory and what is still available.", module: "real_estate" },
   { name: "Products", label: "Catalog", prompt: "List my products and services and flag anything inactive or sold out.", module: "agency" },
   { name: "Brain", label: "Business brain", prompt: "Summarize what you know about my business and any knowledge gaps." },
-  { name: "AI Agents", label: "Sales team", prompt: "Who is on my sales team and how are leads assigned?" },
-  { name: "Qualification", label: "AI calling", prompt: "Show my qualification questions and AI calling settings." },
-  { name: "Daily Plan", label: "Today’s plan", prompt: "What is in today’s plan and what is waiting for my approval?" },
+  { name: "AI Agents", label: "Settings", prompt: "Who is on my sales team and how are leads assigned?" },
+  { name: "Qualification", label: "AI crew", prompt: "Show my qualification questions and AI calling settings." },
+  { name: "Daily Plan", label: "Follow-ups", prompt: "Which follow-ups are due today and which are overdue?" },
   { name: "Workflows", label: "Lead sources", prompt: "How are my lead sources and forms performing?" },
   { name: "Reports", label: "Reports", prompt: "How did this week go, and where are leads getting stuck?" },
 ];
@@ -197,7 +197,7 @@ export function AgentWorkspace({ ws, active }) {
 
   return (
     <div className={`sm agent-space am ${showWorkspace ? "show-workspace" : ""}`}>
-      <div className="am-title"><p>AI MODE</p><h1>Set the direction. Your AI Manager runs the workspace.</h1></div>
+      <div className="am-title"><p>AI MODE</p><h1>Ask in plain words. The AI Manager reads your records and makes the changes you ask for.</h1></div>
       <div className="am-grid">
         <section id="agent-visual-workspace" ref={workspaceRef} className="am-card am-galaxy" aria-label="Workspace galaxy">
           <button type="button" className="am-mobile" onClick={returnToChat}>Back to chat</button>

@@ -50,6 +50,9 @@ function AddFollowUp({ base, onClose, onSaved }) {
   </div>;
 }
 
+// How the owner set each kind of AI work on Autonomy and daily run.
+const HOW = { auto: "go out on their own", approval: "wait for your approval", off: "are off" };
+
 export default function FollowUps() {
   const { ws, shell } = useOutletContext();
   const base = `/workspaces/${ws.id}/crm`;
@@ -59,6 +62,7 @@ export default function FollowUps() {
   const [ai, setAi] = useState([]);
   const [meetings, setMeetings] = useState([]);
   const [agent, setAgent] = useState("");
+  const [daily, setDaily] = useState(null);
   const [calling, setCalling] = useState("");
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
@@ -74,6 +78,7 @@ export default function FollowUps() {
       .then(([week, overdue, done]) => { setMine({ week, overdue, done }); setError(""); })
       .catch((e) => setError(formatError(e.response?.data?.detail || e.message)));
     api.get(`/workspaces/${ws.id}/ai-ops/today`).then(({ data }) => {
+      setDaily(data.settings || null);
       setAi((data.actions || []).filter((action) => ["call", "email"].includes(action.kind) && ["scheduled", "awaiting_approval", "running", "in_progress"].includes(action.status) && action.scheduled_for));
       setMeetings((Array.isArray(data.meetings) ? data.meetings : []).filter((meeting) => meeting.start && ["proposed", "confirmed", "link_sent"].includes(meeting.status)));
       const callers = (Array.isArray(data.agents) ? data.agents : []).filter((item) => item.enabled !== false);
@@ -145,7 +150,7 @@ export default function FollowUps() {
               {row.by === "you" && !row.meeting && tab !== "done" && <button type="button" className="ld-mini" onClick={() => { setClosing(row); setOutcome(""); }}>Done</button>}</span>
           </li>)}
         </ol>}
-        {tab === "week" && mine && <p className="fu-note">AI calls and emails are shown for today only. The AI plans each day in the morning, so the rest of the week fills in day by day.</p>}
+        {tab === "week" && mine && <p className="fu-note">AI calls and emails are shown for today only. The AI plans one day at a time, so the rest of the week fills in day by day.</p>}
       </section>
       <div className="fu-side">
         <section className="fu-card"><h2>Overdue</h2>
@@ -153,7 +158,9 @@ export default function FollowUps() {
             <div className="fu-card-actions">{firstOverdue.open && <button type="button" className="ld-btn" data-kind="primary" disabled={calling === firstOverdue.key} onClick={() => letAiCall(firstOverdue)}>{calling === firstOverdue.key ? "Starting the call…" : `Let ${agent || "the AI"} call them`}</button>}
               <button type="button" className="ld-btn" data-kind={firstOverdue.open ? undefined : "primary"} onClick={() => { setClosing(firstOverdue); setOutcome(""); }}>Record outcome</button>{firstOverdue.open && <Link className="ld-btn" to={leadLink(firstOverdue.leadId)}>Open lead</Link>}</div></>
             : <p className="ld-muted">Nothing is overdue.</p>}</section>
-        <section className="fu-card"><h2>How follow-ups work</h2><p className="ld-muted">The AI plans follow-ups every morning in the daily plan. Calls and messages marked AI happen on their own; anything important waits for your approval. <Link to={`/app/w/${ws.id}/daily-plan`}>Open today’s plan</Link></p></section>
+        {daily && <section className="fu-card" data-testid="fu-how"><h2>How follow-ups work</h2>
+          {daily.enabled ? <p className="ld-muted">The AI prepares a plan every day{daily.run_time ? ` at ${daily.run_time}` : ""}. {daily.plan_approval === "auto" ? "The plan starts without waiting for you." : "Nothing in it starts until you approve the plan."} AI calls {HOW[daily.calls] || HOW.auto}; AI emails {HOW[daily.lead_emails] || HOW.auto}. Follow-ups you add here stay yours to do. <Link to={`/app/w/${ws.id}/daily-plan`}>Open today’s plan</Link></p>
+            : <p className="ld-muted">The daily run is off, so the AI is not planning calls or emails. Follow-ups you add here are reminders for you. <Link to={`/app/w/${ws.id}/agents/autonomy`}>Turn on the daily run</Link></p>}</section>}
       </div>
     </div>
     {adding && <AddFollowUp base={base} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); setRevision((value) => value + 1); shell?.reloadCounts?.(); }} />}

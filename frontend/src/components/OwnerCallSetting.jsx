@@ -8,7 +8,7 @@ import "./LeadPlan.css";
 const MODES = [["review", "Ask me before each lead's plan runs"], ["auto", "Run each lead's plan automatically"], ["off", "Do not write lead plans"]];
 
 /** Autonomy: how per-lead plans are approved, and whether the AI may phone the owner for a yes or no. */
-export default function OwnerCallSetting({ wsId }) {
+export default function OwnerCallSetting({ wsId, onChanged }) {
   const [state, setState] = useState(null);
   const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
@@ -24,7 +24,7 @@ export default function OwnerCallSetting({ wsId }) {
 
   const save = async (changes, done) => {
     setBusy(true); setError("");
-    try { const { data } = await api.put(url, changes); setState(data); setPhone(data.owner_phone || ""); toast.success(done); }
+    try { const { data } = await api.put(url, changes); setState(data); setPhone(data.owner_phone || ""); toast.success(done); onChanged?.(data); }
     catch (err) { setError(formatError(err.response?.data?.detail) || "That could not be saved."); }
     finally { setBusy(false); }
   };
@@ -38,7 +38,7 @@ export default function OwnerCallSetting({ wsId }) {
 
       <div className="ljp-row">
         <div><span className="ljp-strong">Plan after every call</span>
-          <p>After a call connects, the strategist writes the next steps for that lead: who follows up, how and when.{state.follows_autonomy ? " This currently follows your daily plan setting." : ""}</p></div>
+          <p>After a call connects, or when a lead could not be reached and no retry is left, the strategist writes the next steps for that lead: who follows up, how and when.{state.follows_autonomy ? " This currently follows your daily plan setting." : ""}</p></div>
         <select aria-label="How lead plans are approved" value={state.lead_plans} disabled={busy} onChange={(event) => save({ lead_plans: event.target.value }, "Saved")}>
           {MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
       </div>

@@ -8,11 +8,10 @@ import LimitPrompt from "../components/LimitPrompt";
 import "../styles/salesmars.css";
 import "./Plans.css";
 
-const soon = <span className="pl-soon">· coming soon</span>;
 const FEATURES = {
-  free: [["AI Manager chat and daily plan"], ["CRM pipeline and lead records"], ["1 workspace (1 campaign)"], ["Phone app (PWA)"], ["No AI calls, SMS, WhatsApp or email sending", "off"]],
-  growth: [["Everything in Free"], ["Lead qualification within 5 minutes"], ["AI Chat with your AI Manager"], ["Connect your own voice agent"], ["3 team members · 500 leads a month"], ["AI and SMS credits included"], ["Email and WhatsApp follow-ups"], ["Offers on partner products from Arevei and others"]],
-  growth_pro: [["Everything in Growth"], ["Sales Superintelligence Pipelines"], ["AI Manager runs your pipeline (AI-assisted sales)"], ["Conversion assistance"], ["7 team members · 900 leads a month"], ["Multiple workspaces within your team"], ["More AI and SMS credits every month"], ["Duplicate a workspace", "soon"], ["AI Insights", "soon"], ["AI Manager phone line", "soon"], ["Better partner offers"]],
+  free: [["AI Manager chat and daily plan"], ["CRM pipeline and lead records"], ["1 workspace (1 campaign)"], ["Phone app (PWA)"], ["No AI calls after the trial", "off"]],
+  growth: [["Everything in Free"], ["New leads called within minutes, by your calling settings"], ["AI Chat with your AI Manager"], ["Connect your own voice agent"], ["3 team members · 500 leads a month"], ["AI credits included"], ["Email follow-ups"], ["WhatsApp messages prepared for you to send"]],
+  growth_pro: [["Everything in Growth"], ["AI Manager runs your pipeline (AI-assisted sales)"], ["7 team members · 900 leads a month"], ["Multiple workspaces within your team"], ["More AI credits every month"], ["Duplicate a workspace"], ["AI Insights"]],
   custom: [["Everything in Growth Pro"], ["As many workspaces as you need"], ["Custom integrations"], ["Dedicated support"]],
 };
 const CARDS = [
@@ -30,7 +29,7 @@ const COUNTRIES = [["IN", "India"], ["US", "United States"], ["GB", "United King
 const shortDate = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
 
 function Features({ plan }) {
-  return <ul className="pl-list">{FEATURES[plan].map(([text, flag]) => <li key={text} data-off={flag === "off" || undefined}>{flag === "off" ? "—" : "✓"} {text} {flag === "soon" && soon}</li>)}</ul>;
+  return <ul className="pl-list">{FEATURES[plan].map(([text, flag]) => <li key={text} data-off={flag === "off" || undefined}>{flag === "off" ? "—" : "✓"} {text}</li>)}</ul>;
 }
 
 function WorkspaceSwitch({ workspaces, current, onPick }) {
@@ -182,7 +181,7 @@ export default function Plans() {
   const credits = (id) => (row(id).ai_credits ?? 0).toLocaleString();
   const automations = (id) => <>{row(id).automations == null ? "Unlimited" : `${row(id).automations} automation${row(id).automations === 1 ? "" : "s"}`}<br /><span className="pl-cell-note">{row(id).automation_note}</span></>;
   const addon = (id) => { const row = addons.find((a) => a.id === id); return `${row.label.replace(/^(\+\d+) team /, "$1 ")} ${money(region, row.price)}/month`; };
-  const leads = (id) => (row(id).leads == null ? "No monthly limit" : `${row(id).leads.toLocaleString()} a month`);
+  const leads = (id) => (row(id).leads == null ? "Not capped" : `${row(id).leads.toLocaleString()} a month`);
   const onPlan = data.current.plan;
   const inTrial = onPlan === "free" && data.trial && data.trial.status !== "expired";
   const action = (id) => {
@@ -220,14 +219,14 @@ export default function Plans() {
     </article>)}</div>
 
     <section className="pl-panel" aria-labelledby="addons">
-      <div className="pl-panel-head"><h2 id="addons">Team and lead limits</h2><p>Go over your lead limit and you get a {data.grace_days}-day grace period to add more or upgrade. AI credits cover the AI Manager, business brain, daily plan and qualification; they reset every month and all plans stop automations when a lead replies.{region.tax_rate ? ` All prices + ${region.tax_rate}% ${region.tax_name}.` : ""}</p></div>
+      <div className="pl-panel-head"><h2 id="addons">Team members and leads included</h2><p>When a month’s leads go past what your plan includes, you are asked to add leads or upgrade within {data.grace_days} days. AI credits cover the AI Manager, business brain, daily plan and qualification; they reset every month and all plans stop automations when a lead answers a call.{region.tax_rate ? ` All prices + ${region.tax_rate}% ${region.tax_name}.` : ""}</p></div>
       <div className="pl-scroll"><table className="pl-table">
         <thead><tr><th scope="col" /><th scope="col">GROWTH</th><th scope="col" data-pro>GROWTH PRO</th></tr></thead>
         <tbody>
           <tr><th scope="row">Team members included</th><td>{row("growth").team}</td><td>{row("growth_pro").team}</td></tr>
           <tr><th scope="row">Extra team members</th><td>{addon("member_1")}<br />{addon("member_3")}</td><td>{addon("member_2")}<br />{addon("member_5")}</td></tr>
           <tr><th scope="row">Leads included</th><td>{leads("growth")}</td><td>{leads("growth_pro")}</td></tr>
-          <tr><th scope="row">Extra leads</th><td>{addon("leads_100")}<br />{addon("leads_200")}</td><td>Add any amount, up to 5,000 leads a month<br />{money(region, data.extra_lead_price)} per lead</td></tr>
+          <tr><th scope="row">Extra leads</th><td>{addon("leads_100")}<br />{addon("leads_200")}</td><td>Ask for a Custom quote</td></tr>
           <tr><th scope="row">AI credits a month<span className="pl-cell-note">Free plan: {credits("free")}</span></th><td>{credits("growth")}</td><td>{credits("growth_pro")}</td></tr>
           <tr><th scope="row">Automations<span className="pl-cell-note">Free plan: {row("free").automations} automation. {row("free").automation_note}</span></th><td>{automations("growth")}</td><td>{automations("growth_pro")}</td></tr>
           <tr><th scope="row">Need more?</th><td><button type="button" className="sm-link pl-strong" onClick={() => buy({ plan: "growth_pro" })}>Upgrade to Growth Pro</button></td><td><button type="button" className="sm-link pl-strong" onClick={() => sendRequest("custom")}>Get a Custom quote</button></td></tr>

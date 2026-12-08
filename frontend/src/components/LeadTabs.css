@@ -99,3 +99,6 @@
   .lt-note-add { flex-direction: column; align-items: stretch; }
   .sm .lt-note-add .lt-icon-btn { width: 100%; }
 }
+
+.lt-lost { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin: 4px 0 12px; }
+.lt-lost .sm-field { flex: 1 1 260px; margin: 0; }

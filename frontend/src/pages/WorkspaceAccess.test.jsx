@@ -7,7 +7,6 @@ import { useAuth } from "../context/AuthContext";
 
 const mockNavigate = jest.fn();
 jest.mock("react-router-dom", () => ({ useNavigate: () => mockNavigate, useParams: () => ({ token: "token" }), useLocation: () => ({ search: "?lead=lead" }), Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
-jest.mock("../components/LeadQualificationPanel", () => () => null);
 jest.mock("../components/ThemeToggle", () => ({ ThemeToggle: () => null }));
 jest.mock("../context/AuthContext", () => ({ useAuth: jest.fn() }));
 jest.mock("../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), post: jest.fn() } }));

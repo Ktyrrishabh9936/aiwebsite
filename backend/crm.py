@@ -691,6 +691,7 @@ def zero_crm_analytics(now=None):
         "month_buckets": [],
         "recent_receipts": [],
         "scheduled_calls": [],
+        "scheduled_calls_total": 0,
     }
 
 
@@ -719,6 +720,8 @@ def build_crm_analytics(leads, now=None, day_limit=30, month_limit=12, zone_name
     receipt_count = 0
     month_receipts = 0
     today_receipts = 0
+    # Customers counted by the month their lead was created, so a period shows its own leads only.
+    month_customers = {}
 
     for lead in leads or []:
         if lead.get("is_test_lead") is True:
@@ -758,6 +761,8 @@ def build_crm_analytics(leads, now=None, day_limit=30, month_limit=12, zone_name
         if created_month:
             month_buckets.setdefault(created_month, {"month": created_month, "leads": 0, "payments_collected": 0.0, "receipts": 0})
             month_buckets[created_month]["leads"] += 1
+            if customer_status == "customer":
+                month_customers[created_month] = month_customers.get(created_month, 0) + 1
 
         due_total += lead_due_amount(lead)
         lead_values = lead.get("field_values") or {}
@@ -800,7 +805,7 @@ def build_crm_analytics(leads, now=None, day_limit=30, month_limit=12, zone_name
     analytics["totals"]["receipts"] = receipt_count
     analytics["this_month_totals"]["payments_collected"] = money_text(month_collected)
     analytics["this_month_totals"]["receipts"] = month_receipts
-    analytics["this_month_totals"]["customers"] = analytics["customer_status_counts"].get("customer", 0)
+    analytics["this_month_totals"]["customers"] = month_customers.get(this_month, 0)
     analytics["today_totals"]["payments_collected"] = money_text(today_collected)
     analytics["today_totals"]["receipts"] = today_receipts
     analytics["day_buckets"] = [
@@ -808,7 +813,7 @@ def build_crm_analytics(leads, now=None, day_limit=30, month_limit=12, zone_name
         for bucket in sorted(day_buckets.values(), key=lambda b: b["date"])[-day_limit:]
     ]
     analytics["month_buckets"] = [
-        {**bucket, "payments_collected": money_text(bucket["payments_collected"])}
+        {**bucket, "customers": month_customers.get(bucket["month"], 0), "payments_collected": money_text(bucket["payments_collected"])}
         for bucket in sorted(month_buckets.values(), key=lambda b: b["month"])[-month_limit:]
     ]
     analytics["recent_receipts"] = sorted(
@@ -816,6 +821,8 @@ def build_crm_analytics(leads, now=None, day_limit=30, month_limit=12, zone_name
         key=lambda r: str(r.get("payment_date") or ""),
         reverse=True,
     )[:10]
+    # The list is the next ten; the total is every scheduled call, so "and N more" is true.
+    analytics["scheduled_calls_total"] = len(analytics["scheduled_calls"])
     analytics["scheduled_calls"] = sorted(
         analytics["scheduled_calls"],
         key=lambda r: str(r.get("scheduled_for") or ""),
@@ -1469,7 +1476,8 @@ async def update_organization(ws_id: str, request: Request, body: dict = Body(..
 async def crm_analytics_overview(ws_id: str, request: Request):
     db = db_from(request)
     settings = await ensure_crm_settings(db, ws_id)
-    docs = await db.crm_leads.find(lead_query(ws_id, exclude_test=True)).sort("created_at", -1).to_list(5000)
+    # Every lead is counted: a capped read made the totals wrong for a workspace with more leads than the cap.
+    docs = await db.crm_leads.find(lead_query(ws_id, exclude_test=True)).to_list(None)
     leads = [decorate_lead(doc, settings) for doc in docs]
     return build_crm_analytics(leads, zone_name=request.headers.get("X-App-Timezone", "UTC"))
 
@@ -1909,6 +1917,15 @@ def stage_change(doc, status, by="", source="manual"):
     return {"from": previous, "to": status, "by": by, "source": source, "at": now_iso()}
 
 
+def lost_reason_update(doc, body, status):
+    """Why a lead was lost, as the owner wrote it. Kept only while the lead is in Lost; the business brain reads it."""
+    if status != "lost":
+        return {"lost_reason": ""} if doc.get("lost_reason") else {}
+    if "lost_reason" not in body:
+        return {}
+    return {"lost_reason": " ".join(str(body.get("lost_reason") or "").split())[:300]}
+
+
 def push_stage_change(entry):
     """Mongo update that appends one stage move and keeps the last 100."""
     return {"$push": {"stage_history": {"$each": [entry], "$slice": -100}}} if entry else {}
@@ -1947,6 +1964,7 @@ async def update_lead(ws_id: str, lead_id: str, request: Request, body: dict = B
         "updated_at": now_iso(),
     }
     updates.update(status_side_effects(doc, status))
+    updates.update(lost_reason_update(doc, body, status))
     if "is_test_lead" in body:
         updates["is_test_lead"] = body["is_test_lead"]
     if status == "won":

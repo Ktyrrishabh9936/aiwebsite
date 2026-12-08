@@ -1,6 +1,6 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import Onboarding from "./Onboarding";
+import Onboarding, { callTiming } from "./Onboarding";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 
@@ -58,4 +58,13 @@ test("skipping completes onboarding and opens the app", async () => {
   await flush();
   expect(api.post).toHaveBeenCalledWith("/onboarding/complete", { skipped: true });
   expect(mockNavigate).toHaveBeenCalledWith("/app", { replace: true });
+});
+
+test("the done screen words the call timing from the workspace's own calling settings", () => {
+  expect(callTiming({ call_mode: "automatic", initial_delay_seconds: 0 })).toBe("get an AI call straight away");
+  expect(callTiming({ call_mode: "automatic", initial_delay_seconds: 300 })).toBe("get an AI call about 5 minutes after they arrive");
+  expect(callTiming({ call_mode: "automatic", initial_delay_seconds: 3600 })).toBe("get an AI call about 1 hour after they arrive");
+  expect(callTiming({ call_mode: "scheduled" })).toBe("get an AI call at the time you set for each day");
+  expect(callTiming({ call_mode: "manual" })).toBe("");   // no automatic call: the screen says so instead of promising one
+  expect(callTiming(null)).toBe("");
 });

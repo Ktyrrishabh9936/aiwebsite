@@ -54,7 +54,7 @@ test("the list shows each automation, the rules, the plan limit and the WhatsApp
   expect(container.querySelector('[data-testid="am-active"]').textContent).toBe("0 of 1");
   const card = container.querySelector('[data-testid="automation-a1"]');
   expect([...card.querySelectorAll(".am-chip")].map((node) => node.textContent)).toEqual(["AI call · 0 min", "WhatsApp · +5 min", "Email · day 1, 7 pm"]);
-  expect(card.textContent).toContain("3 leads in it · 33% reply");
+  expect(card.textContent).toContain("3 leads in it · 33% answered a call");
   expect(container.textContent).toContain("10 am – 7 pm");
   expect(container.textContent).toContain("Growth · your plan");
   const open = [...container.querySelectorAll("a")].find((node) => node.textContent === "Open WhatsApp");

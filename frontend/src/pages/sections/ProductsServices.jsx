@@ -93,7 +93,7 @@ export default function ProductsServices() {
   return <div className="sm ct">
     <header className="ct-head"><div><h1>{title}</h1><p>{agency ? "Your services, linked to the leads who want them." : "Your products and services, linked to the leads who want them."}</p></div>
       <div className="ct-head-actions"><button type="button" className="ct-btn" data-kind="primary" data-size="lg" onClick={() => setOpen(true)}>+ Add {noun}</button></div></header>
-    <p className="ct-intro">What you sell. The AI uses these to answer pricing questions and match leads to the right offer. Real estate workspaces see <b>Properties</b> here; other businesses see <b>Products & services</b>.</p>
+    <p className="ct-intro">What you sell. You link these to leads, the AI Manager chat can read and update them, and the sales strategy is built from them. The calling agent does not read this list: it speaks from your business brain and qualification profile. Real estate workspaces see <b>Properties</b> here; other businesses see <b>Products & services</b>.</p>
     {loading ? <p className="ct-muted">Loading…</p> : !items.length ? <div className="ct-empty"><h2>Nothing listed yet</h2><p>Add the first product or service your team can attach to a lead.</p>
       <button type="button" className="ct-btn" data-kind="primary" data-size="lg" onClick={() => setOpen(true)}>+ Add {noun}</button></div>
       : <div className="ct-grid">{items.map((item) => { const count = linked[item.id] || 0; return <article key={item.id} className="ct-card">

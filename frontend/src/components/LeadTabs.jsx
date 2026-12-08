@@ -127,6 +127,15 @@ function Fields({ base, lead, fields, disabled, onLead }) {
  * The lead's eight tabs, shared by the Leads side panel and the lead's full view.
  * `onLead` receives the changed lead (or the changed part of it); `onChanged` tells the page its lists are out of date.
  */
+/** Optional: why a Lost lead was lost. The business brain reads it when it learns from lost deals. */
+function LostReason({ saved, disabled, onSave }) {
+  const [text, setText] = useState(saved);
+  return <form className="lt-lost" onSubmit={(event) => { event.preventDefault(); onSave(text.trim()); }}>
+    <label className="sm-field">Why was it lost? (optional)<input className="sm-input" maxLength={300} value={text} disabled={disabled} placeholder="For example: price too high, chose a competitor" onChange={(event) => setText(event.target.value)} /></label>
+    <button type="submit" className="ld-btn" disabled={disabled || text.trim() === saved}>Save reason</button>
+  </form>;
+}
+
 export default function LeadTabs({ wsId, base, lead, settings = {}, currency = "INR", revision = 0, onLead, onSettings = () => {}, onChanged = () => {}, onCopyLink }) {
   const [tab, setTab] = useState(rememberedTab);
   const [busy, setBusy] = useState("");
@@ -163,6 +172,7 @@ export default function LeadTabs({ wsId, base, lead, settings = {}, currency = "
     finally { setBusy(""); }
   };
   const setStage = async (status) => { const result = await act("stage", () => api.patch(url, { status }), "Stage updated"); if (result) { onLead(unwrap(result.data)); onChanged(); } };
+  const saveLostReason = async (reason) => { const result = await act("lost", () => api.patch(url, { lost_reason: reason }), "Reason saved"); if (result) onLead(unwrap(result.data)); };
   const setTest = async (checked) => {
     const result = await act("test", () => api.patch(`${url}/test-lead`, { is_test_lead: checked }), checked ? "Test lead saved. Excluded from performance metrics." : "Lead included in performance metrics.");
     if (result) { onLead(unwrap(result.data)); window.dispatchEvent(new Event("arevei:lead-metrics-changed")); }
@@ -208,6 +218,7 @@ export default function LeadTabs({ wsId, base, lead, settings = {}, currency = "
             <label className="sm-field">Stage<select className="sm-input" aria-label="Stage" value={lead.status || "new"} disabled={trashed || busy === "stage"} onChange={(event) => setStage(event.target.value)}>{states.map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}</select></label>
             <OpportunityField wsId={wsId} lead={lead} disabled={trashed} onUpdated={onLead} />
           </div>
+          {lead.status === "lost" && <LostReason key={`${lead.id}-${lead.lost_reason || ""}`} saved={lead.lost_reason || ""} disabled={trashed || busy === "lost"} onSave={saveLostReason} />}
           <Fields key={lead.id} base={base} lead={lead} fields={settings.fields || []} disabled={trashed} onLead={onLead} />
           <div><p className="lt-sub">Tags</p><TagChips wsId={wsId} lead={lead} library={settings.tag_library} disabled={trashed} onLibraryUpdated={(library) => onSettings({ ...settings, tag_library: library })} onUpdated={(updated) => onLead({ tags: unwrap(updated).tags })} /></div>
         </section>

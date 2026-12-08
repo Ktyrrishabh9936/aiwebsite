@@ -19,11 +19,14 @@ export default function LimitPrompt({ data, onBuy }) {
   if (!open || !active) return null;
 
   const { region, current, limits, grace } = data;
+  // What Growth Pro includes is read from the plans catalogue, so it always matches the Plans page.
+  const pro = data.plans.find((plan) => plan.id === "growth_pro");
+  const proIncludes = pro ? [pro.leads != null && `${pro.leads.toLocaleString()} leads a month`, pro.team != null && `${pro.team} team members`].filter(Boolean).join(", ") : "";
   const options = [
     ...data.addons.filter((addon) => addon.plan === current.plan && addon.id.startsWith("leads_")).reverse()
       .map((addon) => ({ id: addon.id, item: { addon: addon.id }, title: `Add ${addon.label.replace("+", "")}`, text: `${money(region, addon.price)}/month${region.tax_rate ? ` + ${region.tax_name}` : ""}` })),
-    ...(current.plan === "growth" ? [{ id: "growth_pro", item: { plan: "growth_pro" }, title: "Upgrade to Growth Pro",
-      text: `900 leads, 7 members, AI-run pipeline · ${money(region, data.plans.find((plan) => plan.id === "growth_pro").price)}/month${region.tax_rate ? ` + ${region.tax_name}` : taxNote(region)}` }] : []),
+    ...(current.plan === "growth" && pro ? [{ id: "growth_pro", item: { plan: "growth_pro" }, title: "Upgrade to Growth Pro",
+      text: `${proIncludes ? `${proIncludes} · ` : ""}${money(region, pro.price)}/month${region.tax_rate ? ` + ${region.tax_name}` : taxNote(region)}` }] : []),
   ];
   const picked = options.find((option) => option.id === choice) || options[0];
   const later = () => { try { localStorage.setItem(KEY, today()); } catch { /* the prompt simply shows again */ } setOpen(false); };

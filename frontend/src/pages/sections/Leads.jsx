@@ -118,7 +118,7 @@ function AddLead({ base, fields, onClose, onSaved }) {
       <h2 id="ld-add-title">Add lead</h2>
       <div className="ld-fields">{shown.map((field) => <label key={field.key} className="sm-field">{field.label}{field.required ? " *" : ""}
         <input className="sm-input" type={field.type === "email" ? "email" : field.type === "phone" ? "tel" : "text"} required={Boolean(field.required)} value={values[field.key] || ""} onChange={(event) => setValues({ ...values, [field.key]: event.target.value })} /></label>)}</div>
-      <label className="ld-check"><input type="checkbox" checked={callNow} onChange={(event) => setCallNow(event.target.checked)} />Let the AI call this lead within minutes</label>
+      <label className="ld-check"><input type="checkbox" checked={callNow} onChange={(event) => setCallNow(event.target.checked)} />Let the AI call this lead (when your new-lead calling setting says)</label>
       {error && <p role="alert" className="sm-alert">{error}</p>}
       <div className="ld-dialog-actions"><button type="button" className="ld-btn" onClick={onClose}>Cancel</button><button type="submit" className="ld-btn" data-kind="primary" disabled={busy}>{busy ? <><Loader2 size={16} className="sm-spin" />Saving…</> : "Add lead"}</button></div>
     </form>
@@ -406,9 +406,7 @@ export default function Leads() {
   const askManager = () => {
     const names = leads.filter((lead) => picked.includes(lead.id)).map(leadName);
     const prompt = `Look at these ${names.length} leads together and tell me the best next step for each: ${names.join(", ")}.`;
-    navigator.clipboard?.writeText(prompt).catch(() => {});
-    toast.message("Your request is copied. Paste it in the AI Manager chat.");
-    navigate(`/app/w/${ws.id}`);
+    navigate(`/app/w/${ws.id}?ask=${encodeURIComponent(prompt)}`);
   };
   const agents = people.filter((person) => person.role === "sales_agent" && person.active);
   const partners = people.filter((person) => person.role === "channel_partner");

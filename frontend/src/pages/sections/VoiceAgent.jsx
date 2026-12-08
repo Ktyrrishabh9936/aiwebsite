@@ -50,7 +50,7 @@ function TestCall({ wsId, ready }) {
   return <section className="cw-card" aria-label="Test call"><div className="cw-card-head"><h2>Test before leads hear it</h2></div>
     <form className="va-actions" onSubmit={call}><input className="va-input" style={{ flex: 1, minWidth: 160 }} type="tel" required aria-label="Your phone number" placeholder="+919876543210" value={phone} onChange={(event) => setPhone(event.target.value)} />
       <button type="submit" className="cw-btn" data-kind="primary" data-size="lg" disabled={busy || !ready || !/^\+[1-9][\d\s-]{7,18}$/.test(phone.trim())}>{busy ? "Calling…" : "Call me"}</button></form>
-    <p className="cw-small" style={{ marginTop: 10 }}>{ready ? "Places a normal call through the existing calling flow, with this agent and a sample lead. It counts as one call. Use the international format with country code." : "Available once calling is on for this workspace."}</p>
+    <p className="cw-small" style={{ marginTop: 10 }}>{ready ? "Creates a test lead in your name (or reuses the one made earlier) and calls your phone with this agent. It counts as one call. Use the international format with country code." : "Available once calling is on for this workspace."}</p>
     {message && <p role="status" className="va-status" style={{ marginTop: 10 }}>{message}</p>}
   </section>;
 }
@@ -112,7 +112,7 @@ export default function VoiceAgent() {
             <p className="cw-small" style={{ marginTop: 12 }}>Opening line: “{details.greeting.map((part) => (typeof part === "string" ? part : `{{${part.variable}}}`)).join("")}”</p>
             {details.note && <p className="cw-small" style={{ marginTop: 8 }}>{details.note}</p>}</>}</section>
         <section className="cw-card"><div className="cw-card-head"><h2>Who it calls and when</h2></div>
-          <p className="cw-muted">The voice agent makes every AI call. The agents in your crew decide who it calls and why.</p>
+          <p className="cw-muted">The voice agent makes every AI call. Who it calls and when comes from your new-lead calling rule, your automations and the daily AI run.</p>
           <p style={{ margin: "12px 0 0", display: "flex", flexDirection: "column", gap: 6 }}><Link className="cw-link-strong" to={`/app/w/${ws.id}/agents`}>New lead calling and calling hours →</Link>
             <Link className="cw-link-strong" to={`/app/w/${ws.id}/agents/autonomy`}>Daily run, approvals and limits →</Link></p></section>
       </div>

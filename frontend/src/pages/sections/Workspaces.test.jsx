@@ -15,7 +15,7 @@ const flush = () => act(async () => { await Promise.resolve(); await Promise.res
 beforeEach(() => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
-  api.get.mockResolvedValue({ data: [{ ...WS, lead_count: 1240, lead_sources: ["Meta", "website"] }, { id: "w3", name: "Spring launch", website_url: "", lead_count: 1, lead_sources: [] },
+  api.get.mockResolvedValue({ data: [{ ...WS, lead_count: 1240, lead_sources: ["Google Sheet", "website"] }, { id: "w3", name: "Spring launch", website_url: "", lead_count: 1, lead_sources: [] },
     { id: "w2", name: "Partner referrals", access_role: "sales_agent", shared_by: "Asha Rao" }] });
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMocks(); });
@@ -26,7 +26,7 @@ test("cards show leads, sources and who shared a workspace, and Duplicate makes 
   await act(async () => root.render(<Workspaces />));
   await flush();
   const cards = [...container.querySelectorAll(".st-ws")];
-  expect(cards.map((card) => card.textContent)).toEqual(["Website leadsCurrentnorthlight.studio · Meta + website1,240 leadsOpenDuplicate", "Spring launchNo lead source connected yet1 leadOpenDuplicate", "Partner referralsSharedShared with you by Asha RaoOpen"]);
+  expect(cards.map((card) => card.textContent)).toEqual(["Website leadsCurrentnorthlight.studio · Google Sheet + website form1,240 leadsOpenDuplicate", "Spring launchNo lead source connected yet1 leadOpenDuplicate", "Partner referralsSharedShared with you by Asha RaoOpen"]);
   expect(cards[0].hasAttribute("data-current")).toBe(true);
   expect(cards[2].querySelector(".st-tag").getAttribute("data-tone")).toBe("shared");
   expect(container.textContent).not.toContain("coming soon");

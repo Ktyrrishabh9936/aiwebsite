@@ -9,31 +9,34 @@ import "./FollowUps.css";
 import "./Reports.css";
 
 const iso = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-/** Start and end of a period and of the equal period before it. */
+/** Start and end of a period, and the same number of days at the start of the period before it. */
 export function periodRange(period, now = new Date()) {
   const months = { month: 1, quarter: 3, year: 12 }[period];
   const start = period === "year" ? new Date(now.getFullYear(), 0, 1) : new Date(now.getFullYear(), now.getMonth() - (months - 1), 1);
   const previousStart = period === "year" ? new Date(now.getFullYear() - 1, 0, 1) : new Date(start.getFullYear(), start.getMonth() - months, 1);
-  const previousEnd = new Date(start); previousEnd.setDate(0);
-  return { start: iso(start), end: iso(now), previousStart: iso(previousStart), previousEnd: iso(previousEnd) };
+  // A part period is compared with the same number of days, never with a whole earlier period.
+  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - start) / 86400000);
+  const lastBefore = new Date(start); lastBefore.setDate(0);
+  const sameSpan = new Date(previousStart.getFullYear(), previousStart.getMonth(), previousStart.getDate() + days);
+  return { start: iso(start), end: iso(now), previousStart: iso(previousStart), previousEnd: iso(sameSpan < lastBefore ? sameSpan : lastBefore) };
+}
+/** "1–8 Nov", "1 Sep – 8 Nov" or "1 Jan – 8 Dec 2025" for two "YYYY-MM-DD" days. */
+export function rangeLabel(from, to, now = new Date()) {
+  const [a, b] = [from, to].map((value) => new Date(`${value}T12:00:00`));
+  const month = (date) => ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][date.getMonth()];
+  const year = b.getFullYear() === now.getFullYear() ? "" : ` ${b.getFullYear()}`;
+  if (a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear()) return `${a.getDate() === b.getDate() ? a.getDate() : `${a.getDate()}–${b.getDate()}`} ${month(b)}${year}`;
+  return `${a.getDate()} ${month(a)} – ${b.getDate()} ${month(b)}${year}`;
 }
 const percent = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
-/** The weakest step of the funnel, in one sentence, or the calling problem when calls are not getting through. */
-export function bottleneck(stages, calling, stageDays = []) {
-  // Real waiting time, when the workspace has recorded enough stage moves to trust it.
+/**
+ * The stage where leads wait longest, from the recorded times of real stage moves. Null when too few moves are
+ * recorded: nothing is guessed from the funnel counts, which cannot show where a lead stopped.
+ */
+export function bottleneck(stages, stageDays = []) {
   const names = Object.fromEntries(stages.map((stage) => [stage.key, stage.label]));
   const slow = stageDays.filter((row) => names[row.key] && row.key !== "won" && row.moves >= 3 && row.days >= 1).sort((a, b) => b.days - a.days)[0];
-  if (slow) return { title: "Bottleneck found", text: `Leads wait ${slow.days} day${slow.days === 1 ? "" : "s"} in ${names[slow.key]} before they move on, the longest of any stage (from ${slow.moves} moves). Acting on these within a day is the quickest way to win more.` };
-  const attempted = calling?.calls_attempted || 0;
-  const missed = (calling?.no_answer || 0) + (calling?.busy || 0) + (calling?.failed || 0);
-  let worst = null;
-  for (let i = 1; i < stages.length; i += 1) {
-    const from = stages[i - 1], to = stages[i];
-    if (from.count >= 5) { const kept = percent(to.count, from.count); if (!worst || kept < worst.kept) worst = { from, to, kept }; }
-  }
-  if (attempted >= 5 && percent(missed, attempted) >= 50 && (!worst || worst.kept > 40)) return { title: "Calls are not getting through", text: `${missed} of ${attempted} AI calls were not answered. Try calling at a different time of day, or follow up by WhatsApp first.` };
-  if (worst) return { title: "Bottleneck found", text: `Only ${worst.kept}% of ${worst.from.label} leads reach ${worst.to.label} (${worst.to.count} of ${worst.from.count}). This is the step where most leads stop.` };
-  return null;
+  return slow ? { title: "Slowest stage", text: `Leads wait ${slow.days} day${slow.days === 1 ? "" : "s"} in ${names[slow.key]} before they move on, the longest of any stage (from ${slow.moves} recorded stage moves).` } : null;
 }
 
 const FIXED = ["new", "ai_qualified", "meeting", "proposal", "won"];
@@ -59,15 +62,15 @@ const share = (count, value) => `${count ?? 0} · ${pct(value)}`;
 
 /** Reports opens on Overview; Performance is the funnel, sources and calling report. */
 export default function Reports() {
-  const { ws, shell } = useOutletContext();
+  const { ws } = useOutletContext();
   const [params, setParams] = useSearchParams();
   const view = params.get("view") === "performance" ? "performance" : "overview";
   const switcher = <div role="tablist" aria-label="Report" className="ld-tabs">{[["overview", "Overview"], ["performance", "Performance"]].map(([key, text]) =>
     <button key={key} role="tab" type="button" aria-selected={view === key} onClick={() => setParams(key === "overview" ? {} : { view: key }, { replace: true })}>{text}</button>)}</div>;
-  return view === "performance" ? <Performance ws={ws} shell={shell} switcher={switcher} /> : <ReportsOverview ws={ws} switcher={switcher} />;
+  return view === "performance" ? <Performance ws={ws} switcher={switcher} /> : <ReportsOverview ws={ws} switcher={switcher} />;
 }
 
-function Performance({ ws, shell, switcher }) {
+function Performance({ ws, switcher }) {
   const [period, setPeriod] = useState("month");
   const [data, setData] = useState(null);
   const [before, setBefore] = useState(null);
@@ -119,21 +122,20 @@ function Performance({ ws, shell, switcher }) {
   const fixed = FIXED.map((key) => every.find((row) => row.key === key));
   const funnel = fixed.every(Boolean) ? fixed : every;
   const top = Math.max(1, ...funnel.map((row) => row.count));
-  const finding = data ? bottleneck(every, calls, data.stage_days || []) : null;
-  const now = new Date();
-  const versus = { month: new Date(now.getFullYear(), now.getMonth() - 1, 1).toLocaleDateString("en-GB", { month: "short" }), quarter: "the 3 months before", year: String(now.getFullYear() - 1) }[period];
+  const finding = data ? bottleneck(every, data.stage_days || []) : null;
+  // The earlier days this period is compared with, for example "1–8 Nov".
+  const versus = rangeLabel(range.previousStart, range.previousEnd);
   const response = data?.sales?.first_response_seconds;
   const responseBefore = before?.sales?.first_response_seconds;
   const wonValue = (data?.sales?.won_value_minor || 0) / 100;
   const sources = sourceRows(data?.sources);
   const label = { month: "this month", quarter: "in the last 3 months", year: "this year" }[period];
-  const collected = !agent && period === "month" && !wonValue ? shell?.analytics?.this_month_totals?.payments_collected : null;
   const download = () => exportCsv([["Report", `${range.start} to ${range.end}`], ["Leads", leads], ["Qualified", qualified], ["Qualified rate %", rate], ["Won deals", won], ["Won value", wonValue], ["Average first response (seconds)", response ?? ""],
     ["AI calls attempted", calls.calls_attempted || 0], ["Answered", calls.connected || 0], ["No answer", calls.no_answer || 0], ["Busy", calls.busy || 0], ["Failed", calls.failed || 0],
     ...funnel.map((row) => [`Funnel · ${row.label}`, row.count]), ...sources.map((row) => [`Source · ${row.label}`, row.leads, `${percent(row.qualified, row.leads)}% qualified`])]);
 
   return <div className="sm ld rp">
-    <header className="ld-head"><div><h1>Reports</h1><p>How leads move, where they stall, and who’s closing.</p></div>
+    <header className="ld-head"><div><h1>Reports</h1><p>Leads by stage and source, and AI call results, for the period you choose.</p></div>
       <div className="ld-head-actions"><button type="button" className="ld-btn" data-size="lg" disabled={!data} onClick={download}>Export</button></div></header>
     <div className="fu-bar">{switcher}<div role="tablist" aria-label="Period" className="ld-tabs">{[["month", "This month"], ["quarter", "Last 3 months"], ["year", "This year"]].map(([key, text]) =>
       <button key={key} role="tab" type="button" aria-selected={period === key} onClick={() => setPeriod(key)}>{text}</button>)}</div>
@@ -144,15 +146,15 @@ function Performance({ ws, shell, switcher }) {
       <div><p>LEADS {label.toUpperCase()}</p><p>{data ? leads : "…"}</p>{change != null && <p className="rp-delta" data-up={change >= 0 || undefined}>{change >= 0 ? "▲" : "▼"} {Math.abs(change)}% vs {versus}</p>}</div>
       <div><p>AVG FIRST RESPONSE</p><p>{data ? duration(response) : "…"}</p><p className="rp-delta" data-up={(response != null && responseBefore != null && response <= responseBefore) || undefined}>{response == null ? "No lead was called in this period"
         : responseBefore != null ? `${response <= responseBefore ? "▼" : "▲"} ${duration(responseBefore)} in ${versus}` : `From ${data.sales.first_response_sample} lead${data.sales.first_response_sample === 1 ? "" : "s"} called`}</p></div>
-      <div><p>QUALIFIED RATE</p><p>{data ? `${rate}%` : "…"}</p>{before && beforeLeads > 0 && <p className="rp-delta" data-up={rate >= beforeRate || undefined}>{rate >= beforeRate ? "▲" : "▼"} {Math.abs(rate - beforeRate)} pts</p>}</div>
-      <div><p>WON</p><p>{data ? (wonValue ? shortMoney(wonValue, ws.currency || "INR") : collected != null ? shortMoney(collected, ws.currency || "INR") : won) : "…"}</p><p className="rp-delta">{won} deal{won === 1 ? "" : "s"}{wonValue ? "" : collected != null ? " · collected this month" : ""}</p></div>
+      <div><p>QUALIFIED RATE</p><p>{data ? `${rate}%` : "…"}</p>{before && beforeLeads > 0 && <p className="rp-delta" data-up={rate >= beforeRate || undefined}>{rate >= beforeRate ? "▲" : "▼"} {Math.abs(rate - beforeRate)} pts vs {versus}</p>}</div>
+      <div><p>WON</p><p>{data ? (wonValue ? shortMoney(wonValue, ws.currency || "INR") : won) : "…"}</p>{data && <p className="rp-delta">{wonValue ? `${won} deal${won === 1 ? "" : "s"}` : `deal${won === 1 ? "" : "s"} won · no won value recorded`}</p>}</div>
     </div>
     <div className="fu-split">
-      <section className="fu-card"><h2>Funnel · {{ month: new Date().toLocaleDateString("en-GB", { month: "long" }), quarter: "last 3 months", year: String(new Date().getFullYear()) }[period]}</h2>
+      <section className="fu-card"><h2>Reached this stage · {{ month: new Date().toLocaleDateString("en-GB", { month: "long" }), quarter: "last 3 months", year: String(new Date().getFullYear()) }[period]}</h2>
         {!data ? <p className="ld-muted">Loading…</p> : <div className="rp-funnel">{funnel.map((row) => <div key={row.key}><span>{row.label}</span><span className="rp-bar"><span style={{ width: `${Math.round((row.count / top) * 100)}%` }} /></span><span>{row.count}</span></div>)}</div>}
-        <p className="ld-muted rp-foot">Counts leads created in this period by the stage they have reached. Lost leads are left out.</p></section>
+        <p className="ld-muted rp-foot">Leads created in this period. Each row counts the leads now in that stage or a later one, so a won lead is counted in every row. Lost leads are left out.</p></section>
       <div className="fu-side">
-        <section className="fu-card rp-find"><h2>{finding?.title || "Bottleneck"}</h2><p>{!data ? "…" : finding ? finding.text : "Not enough leads in this period to point at one step yet."}</p></section>
+        {finding && <section className="fu-card rp-find"><h2>{finding.title}</h2><p>{finding.text}</p></section>}
         <section className="fu-card"><h2>By source</h2>{!data ? <p className="ld-muted">Loading…</p> : !sources.length ? <p className="ld-muted">No leads in this period.</p>
           : <table className="rp-table rp-sources"><thead><tr><th scope="col">Source</th><th scope="col">Leads</th><th scope="col">Qualified</th></tr></thead>
             <tbody>{sources.map((row) => <tr key={row.label}><th scope="row">{row.label}</th><td>{row.leads}</td><td>{percent(row.qualified, row.leads)}%</td></tr>)}</tbody></table>}</section>

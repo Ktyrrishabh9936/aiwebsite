@@ -2412,6 +2412,12 @@ async def _start_qualification_call(db, ws_id, lead_id, request: Request, auto=F
             {"workspace_id": ws_id, "_id": ObjectId(lead_id)},
             {"$push": {"lead_notes": context_note}, "$set": {"updated_at": now_iso()}},
         )
+    else:
+        # No per-lead briefing is prepared for this voice set-up: say so on the call record instead of leaving it blank.
+        await update_call_session(db, ws_id, session_id, {
+            "lead_context_source": "skipped",
+            "lead_context_note": f"No lead briefing is prepared for this voice set-up ({provider.name}, {agent_config.get('payload_mode') or 'standard'} mode).",
+        })
     payload = provider.build_payload(base_payload, agent_config, session_id)
     proof = (payload.get("webhook_config") or {}).get("metadata", {}).get("callback_proof")
     if proof:

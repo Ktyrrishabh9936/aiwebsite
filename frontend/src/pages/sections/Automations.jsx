@@ -128,8 +128,8 @@ export default function Automations() {
     <section className="am-stats" aria-label="Automation figures">
       <div className="am-stat"><span>Active automations</span><strong data-testid="am-active">{stats.active} <small>of {stats.limit ?? "unlimited"}</small></strong></div>
       <div className="am-stat"><span>Touches sent this week</span><strong>{stats.touches_week}</strong></div>
-      <div className="am-stat"><span>Leads who replied</span><strong>{stats.replied} {stats.reply_rate !== null && stats.reply_rate !== undefined && <small>{stats.reply_rate}%</small>}</strong></div>
-      <div className="am-stat" data-text><span>Best touch</span><strong>{stats.best_touch ? <>{stats.best_touch.label} <small>{stats.best_touch.replies} {stats.best_touch.replies === 1 ? "reply" : "replies"}</small></> : <small>No replies yet</small>}</strong></div>
+      <div className="am-stat"><span>Leads who answered a call</span><strong>{stats.replied} {stats.reply_rate !== null && stats.reply_rate !== undefined && <small>{stats.reply_rate}%</small>}</strong></div>
+      <div className="am-stat" data-text><span>Best touch</span><strong>{stats.best_touch ? <>{stats.best_touch.label} <small>{stats.best_touch.replies} answered {stats.best_touch.replies === 1 ? "call" : "calls"}</small></> : <small>No answered calls yet</small>}</strong></div>
     </section>
 
     {data.suggestion && !hideTip && <section className="am-tip" aria-label="Suggested timing change">
@@ -165,7 +165,7 @@ export default function Automations() {
           <div className="am-chips">{item.steps.filter((row) => !row.parent).map((row) => <Chip key={row.id} kind={row.kind}>{row.kind_label} · {row.when}</Chip>)}
             {item.steps.length === 0 && <span className="am-small">No steps yet</span>}</div>
           <div className="am-auto-foot"><span>{item.summary}</span>
-            <span>{item.stats.leads} {item.stats.leads === 1 ? "lead" : "leads"} in it{item.stats.reply_rate !== null && item.stats.reply_rate !== undefined ? ` · ${item.stats.reply_rate}% reply` : ""}
+            <span>{item.stats.leads} {item.stats.leads === 1 ? "lead" : "leads"} in it{item.stats.reply_rate !== null && item.stats.reply_rate !== undefined ? ` · ${item.stats.reply_rate}% answered a call` : ""}
               <Link className="am-text" to={`${base}/automations/${item.id}`}>Edit</Link></span></div>
         </article>)}
       </div>
@@ -175,16 +175,16 @@ export default function Automations() {
             <div><dt>Calling hours</dt><dd>{hoursText(rules)}, {rules.timezone} time</dd></div>
             <div><dt>Days off</dt><dd>{daysOffText(rules)}</dd></div>
             <div><dt>Calls per lead</dt><dd>At most {rules.max_calls_per_lead_per_day} a day</dd></div>
-            <div><dt>When a lead replies</dt><dd>{rules.stop_on_reply ? "The flow stops (answered call or call back)" : "The flow goes on"}</dd></div>
+            <div><dt>When a lead answers</dt><dd>{rules.stop_on_reply ? "The flow stops (answered call or call back)" : "The flow goes on"}</dd></div>
             <div><dt>Opt-out / DND</dt><dd>Always respected</dd></div>
-            <div><dt>Hand to a human</dt><dd>{rules.handover || "Not set"}</dd></div>
+            <div><dt>Hand to a human</dt><dd>You get an alert{rules.handover ? `. Your note: ${rules.handover}` : ""}</dd></div>
           </dl>
           <button type="button" className="am-btn" data-size="sm" onClick={() => setDialog("rules")}>Edit rules</button>
         </section>
         <section className="am-card"><h2>Automations by plan</h2>
           <ul className="am-plans">{data.plans.map((item) => <li key={item.id} data-current={item.id === plan.id ? "" : undefined}>
             <div>{item.name}{item.id === plan.id ? " · your plan" : ""}<span>{item.limit === null ? "Unlimited" : `${item.limit} automation`}</span></div>{item.note}</li>)}</ul>
-          <p className="am-small">All plans: stop on reply, calling hours, DND. WhatsApp steps are always sent by you.</p>
+          <p className="am-small">All plans: stop when a lead answers, calling hours, DND. WhatsApp steps are always sent by you.</p>
         </section>
       </aside>
     </div>

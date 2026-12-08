@@ -32,25 +32,30 @@ export function activityBars(buckets = [], mode = "day", today = dayKey(new Date
     const id = mode === "day" ? dayKey(date) : dayKey(date).slice(0, 7);
     const row = found[id] || {};
     return { id, label: mode === "day" ? String(date.getDate()) : date.toLocaleDateString("en-GB", { month: "short" }),
-      leads: Number(row.leads || 0), receipts: Number(row.receipts || 0), collected: number(row.payments_collected) };
+      leads: Number(row.leads || 0), customers: Number(row.customers || 0), receipts: Number(row.receipts || 0), collected: number(row.payments_collected) };
   });
 }
 
-/** Leads, money collected and number of payments for the chosen period. */
+/** Leads, how many of those leads became customers, money collected and number of payments for the chosen period. */
 export function periodTotals(analytics, period) {
-  if (period === "all") return { leads: analytics.totals?.leads || 0, collected: number(analytics.totals?.payments_collected), receipts: analytics.totals?.receipts || 0 };
-  if (period === "month") return { leads: analytics.this_month_totals?.leads || 0, collected: number(analytics.this_month_totals?.payments_collected), receipts: analytics.this_month_totals?.receipts || 0 };
-  return activityBars(analytics.month_buckets, "month", analytics.today, 3).reduce((sum, row) => ({ leads: sum.leads + row.leads, collected: sum.collected + row.collected, receipts: sum.receipts + row.receipts }), { leads: 0, collected: 0, receipts: 0 });
+  if (period === "all") return { leads: analytics.totals?.leads || 0, customers: analytics.totals?.customers || 0, collected: number(analytics.totals?.payments_collected), receipts: analytics.totals?.receipts || 0 };
+  if (period === "month") return { leads: analytics.this_month_totals?.leads || 0, customers: analytics.this_month_totals?.customers || 0, collected: number(analytics.this_month_totals?.payments_collected), receipts: analytics.this_month_totals?.receipts || 0 };
+  return activityBars(analytics.month_buckets, "month", analytics.today, 3).reduce((sum, row) => ({ leads: sum.leads + row.leads, customers: sum.customers + row.customers, collected: sum.collected + row.collected, receipts: sum.receipts + row.receipts }), { leads: 0, customers: 0, collected: 0, receipts: 0 });
 }
 
-/** Which month of the saved sales plan today falls in, counted from the day the plan was made. */
-export function planMonth(strategy, now = new Date()) {
+/**
+ * The saved sales plan as it is stored. `month` is set only when the plan itself stores the calendar month each
+ * part starts in and today falls inside one of them; otherwise only the day the plan was made is known.
+ */
+export function planSummary(strategy, now = new Date()) {
   const months = strategy?.months || [];
   if (!months.length) return null;
-  const made = strategy.generated_at ? new Date(strategy.generated_at) : null;
-  const passed = made && !Number.isNaN(made.getTime()) ? (now.getFullYear() - made.getFullYear()) * 12 + now.getMonth() - made.getMonth() : 0;
-  const index = Math.min(months.length - 1, Math.max(0, passed));
-  return { number: index + 1, total: months.length, month: months[index] };
+  const date = (value) => { const parsed = value ? new Date(value) : null; return parsed && !Number.isNaN(parsed.getTime()) ? parsed : null; };
+  const made = date(strategy.generated_at);
+  const key = (value) => value.getUTCFullYear() * 12 + value.getUTCMonth();
+  const today = now.getFullYear() * 12 + now.getMonth();
+  const index = months.every((month) => date(month.starts_on)) ? months.findIndex((month) => key(date(month.starts_on)) === today) : -1;
+  return { total: months.length, made: made ? made.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "", number: index + 1, month: index >= 0 ? months[index] : null };
 }
 
 const VOICE_OFF = ["voice", "trial_ended", "free_plan", "calling_paused"];
@@ -93,6 +98,10 @@ export default function ReportsOverview({ ws, switcher }) {
   const scheduled = [...(analytics?.scheduled_calls || [])].sort((a, b) => String(a.scheduled_for).localeCompare(String(b.scheduled_for)));
   const receipts = [...(analytics?.recent_receipts || [])].sort((a, b) => String(b.payment_date).localeCompare(String(a.payment_date))).slice(0, 5);
   const all = analytics?.totals || {};
+  const periodName = PERIODS.find(([key]) => key === period)[1];
+  // Customers and Outstanding are whole-workspace figures; when a period is chosen the tile says so.
+  const allTime = period === "all" ? "" : " · ALL TIME";
+  const moreCalls = Math.max(analytics?.scheduled_calls_total ?? scheduled.length, scheduled.length) - Math.min(scheduled.length, 5);
   const outstanding = number(all.due_amount);
   const value = (text) => (analytics ? text : failed ? "—" : "…");
 
@@ -102,7 +111,7 @@ export default function ReportsOverview({ ws, switcher }) {
     catch { toast.error("That call could not be cancelled. Try again."); }
     finally { setCancelling(""); }
   };
-  const download = () => exportCsv([["Overview", PERIODS.find(([key]) => key === period)[1]], ["Leads", totals.leads], ["Customers", all.customers || 0], ["Collected", totals.collected], ["Outstanding", outstanding],
+  const download = () => exportCsv([["Overview", periodName], ["Leads", totals.leads], ["Customers (all time)", all.customers || 0], ["Customers from these leads", totals.customers], ["Collected", totals.collected], ["Outstanding (all time)", outstanding],
     ...bars.map((bar) => [`${mode === "day" ? "Day" : "Month"} · ${bar.id}`, `${bar.leads} leads`, `${bar.receipts} payments`, bar.collected]),
     ...receipts.map((row) => [`Payment · ${row.lead_name}`, row.receipt_number || "", row.payment_method || "", number(row.amount)])], "salesmars-overview.csv");
 
@@ -112,8 +121,9 @@ export default function ReportsOverview({ ws, switcher }) {
   if (ws.brain_status === "ready") health.push({ key: "brain", ok: true, title: "Business brain · ready", text: version ? `Version ${version.number} · saved ${formatDateTime(version.created_at, { day: "numeric", month: "short" })}` : "Trained on your business", to: "brain", action: "Open" });
   else if (ws.brain_status === "building") health.push({ key: "brain", ok: true, title: "Business brain · training", text: "Your AI Manager is reading your business now.", to: "brain", action: "Open" });
   else health.push({ key: "brain", ok: false, title: "Business brain · not trained", text: "The AI does not know your business yet.", to: "brain", action: "Open" });
-  const plan = planMonth(ws.sales_strategy);
-  if (plan) health.push({ key: "plan", ok: true, title: `Sales plan · month ${plan.number} of ${plan.total}`, text: [plan.month?.target_revenue ? `Target ${money(plan.month.target_revenue)} this month` : "", plan.month?.theme || plan.month?.name || ""].filter(Boolean).join(" · ") || "Your monthly plan is saved.", to: "brain/strategy", action: "Strategy" });
+  const plan = planSummary(ws.sales_strategy);
+  if (plan) health.push({ key: "plan", ok: true, title: plan.month ? `Sales plan · month ${plan.number} of ${plan.total}` : `Sales plan · ${plural(plan.total, "month")}`,
+    text: [plan.month?.target_revenue ? `Target ${money(plan.month.target_revenue)} for ${plan.month.name || "this month"}` : "", plan.month?.theme || "", plan.made ? `Plan made ${plan.made}` : ""].filter(Boolean).join(" · ") || "Your sales plan is saved.", to: "brain/strategy", action: "Strategy" });
   else health.push({ key: "plan", ok: false, title: "Sales plan · not made yet", text: "Answer a few questions and the strategist writes your monthly plan.", to: "brain/strategy", action: "Strategy" });
   if (owner && setup) {
     const off = (setup.items || []).find((item) => VOICE_OFF.includes(item.key));
@@ -123,7 +133,7 @@ export default function ReportsOverview({ ws, switcher }) {
   }
   if (automations?.automations) {
     const list = automations.automations, on = list.filter((item) => item.enabled).length, paused = list.find((item) => !item.enabled);
-    health.push({ key: "automations", ok: on > 0, title: list.length ? `Automations · ${on} on, ${list.length - on} off` : "Automations · none yet", text: !list.length ? "Set up when the AI calls, emails and reminds." : paused ? `${paused.name} is switched off` : "All of them are running", to: "agents/automations", action: "Automations" });
+    health.push({ key: "automations", ok: on > 0, title: list.length ? "Automations" : "Automations · none yet", text: !list.length ? "Set up when the AI calls, emails and reminds." : `${on} switched on${paused ? ` · ${list.length - on} switched off` : ""}`, to: "agents/automations", action: "Automations" });
   }
 
   return <div className="sm ld rp">
@@ -133,10 +143,10 @@ export default function ReportsOverview({ ws, switcher }) {
       <div role="tablist" aria-label="Period" className="ld-tabs">{PERIODS.map(([key, text]) => <button key={key} role="tab" type="button" aria-selected={period === key} onClick={() => setPeriod(key)}>{text}</button>)}</div></div>
     {failed && <p role="alert" className="sm-alert">These numbers could not be loaded. Your leads and payments are safe. <button type="button" className="ld-btn" onClick={load}>Try again</button></p>}
     <div className="cu-stats">
-      <div><p>{period === "all" ? "TOTAL LEADS" : `LEADS · ${PERIODS.find(([key]) => key === period)[1].toUpperCase()}`}</p><p>{value(totals?.leads)}</p>{analytics && <p className="rp-delta">{analytics.today_totals?.leads || 0} today · {all.active_leads || 0} active</p>}</div>
-      <div><p>CUSTOMERS</p><p>{value(all.customers || 0)}</p>{analytics && <p className="rp-delta" data-up={analytics.this_month_totals?.customers > 0 || undefined}>{analytics.this_month_totals?.customers > 0 ? `${analytics.this_month_totals.customers} from this month’s leads` : "Leads that became customers"}</p>}</div>
+      <div><p>{period === "all" ? "TOTAL LEADS" : `LEADS · ${periodName.toUpperCase()}`}</p><p>{value(totals?.leads)}</p>{analytics && <p className="rp-delta">{analytics.today_totals?.leads || 0} today · {all.active_leads || 0} active</p>}</div>
+      <div><p>CUSTOMERS{allTime}</p><p>{value(all.customers || 0)}</p>{analytics && <p className="rp-delta" data-up={(period !== "all" && totals.customers > 0) || undefined}>{period === "all" ? "Leads that became customers" : `${totals.customers} from leads created ${period === "month" ? "this month" : "in the last 3 months"}`}</p>}</div>
       <div><p>COLLECTED</p><p title={totals ? full(totals.collected) : undefined}>{value(totals ? money(totals.collected) : "")}</p>{analytics && <p className="rp-delta">{period === "all" ? `${money(number(analytics.this_month_totals?.payments_collected))} this month` : plural(totals.receipts, "payment")}</p>}</div>
-      <div className="rp-due"><p>OUTSTANDING</p><p title={analytics ? full(outstanding) : undefined}>{value(money(outstanding))}</p>{analytics && <p className="rp-delta">{outstanding > 0 ? <>Still to be collected · <Link to={`${base}/customers`}>See who</Link></> : "Nothing is waiting to be paid"}</p>}</div>
+      <div className="rp-due"><p>OUTSTANDING{allTime}</p><p title={analytics ? full(outstanding) : undefined}>{value(money(outstanding))}</p>{analytics && <p className="rp-delta">{outstanding > 0 ? <>Still to be collected · <Link to={`${base}/customers`}>See who</Link></> : "Nothing is waiting to be paid"}</p>}</div>
     </div>
     <div className="rp-split">
       <section className="fu-card"><div className="rp-card-head"><h2>Activity</h2>
@@ -153,7 +163,7 @@ export default function ReportsOverview({ ws, switcher }) {
         {!analytics ? <p className="ld-muted rp-empty">{failed ? "Not loaded." : "Loading…"}</p> : !scheduled.length ? <p className="ld-muted rp-empty">No AI calls are scheduled right now.</p>
           : <ul className="rp-rows">{scheduled.slice(0, 5).map((call) => <li key={call.lead_id}><div><Link to={`${base}/leads/${call.lead_id}`}>{call.lead_name}</Link><p>{call.scheduled_for ? formatDateTime(call.scheduled_for, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "Time not set"}</p></div>
             <button type="button" className="ld-btn" disabled={cancelling === call.lead_id} aria-label={`Cancel the call to ${call.lead_name}`} onClick={() => cancel(call)}>{cancelling === call.lead_id ? "Cancelling…" : "Cancel"}</button></li>)}</ul>}
-        {scheduled.length > 5 && <p className="ld-muted rp-foot">And {scheduled.length - 5} more in <Link to={`${base}/follow-ups`}>Follow-ups</Link>.</p>}
+        {moreCalls > 0 && <p className="ld-muted rp-foot">And {moreCalls} more in <Link to={`${base}/follow-ups`}>Follow-ups</Link>.</p>}
       </section>
     </div>
     <div className="rp-two">

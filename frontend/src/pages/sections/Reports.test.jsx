@@ -1,10 +1,10 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import Reports, { bottleneck, duration, periodRange, sourceRows } from "./Reports";
-import { activityBars, periodTotals, planMonth } from "./ReportsOverview";
+import Reports, { bottleneck, duration, periodRange, rangeLabel, sourceRows } from "./Reports";
+import { activityBars, periodTotals, planSummary } from "./ReportsOverview";
 import api from "../../lib/api";
 
-jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: { id: "w1", currency: "INR" }, shell: { analytics: { this_month_totals: { payments_collected: "1460000" } } } }),
+jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: { id: "w1", currency: "INR" } }),
   useSearchParams: () => [new URLSearchParams(mockSearch), jest.fn()],
   Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
 jest.mock("sonner", () => ({ toast: { success: jest.fn(), error: jest.fn(), message: jest.fn() } }));
@@ -28,16 +28,19 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMocks(); });
 
-test("periods and the weakest funnel step are worked out from the numbers", () => {
-  expect(periodRange("month", new Date(2026, 11, 4))).toEqual({ start: "2026-12-01", end: "2026-12-04", previousStart: "2026-11-01", previousEnd: "2026-11-30" });
-  expect(periodRange("quarter", new Date(2026, 11, 4)).start).toBe("2026-10-01");
-  expect(periodRange("year", new Date(2026, 11, 4))).toMatchObject({ start: "2026-01-01", previousStart: "2025-01-01", previousEnd: "2025-12-31" });
-  const stages = [{ label: "New", count: 186 }, { label: "Qualified", count: 76 }, { label: "Meeting", count: 38 }];
-  expect(bottleneck(stages, { calls_attempted: 10, connected: 9 }).text).toContain("Only 41% of New leads reach Qualified (76 of 186)");
-  expect(bottleneck(stages, { calls_attempted: 20, no_answer: 15 }).title).toBe("Calls are not getting through");
-  expect(bottleneck([{ label: "New", count: 2 }, { label: "Won", count: 1 }], {})).toBeNull();
-  expect(bottleneck([{ key: "proposal", label: "Proposal", count: 9 }], {}, [{ key: "proposal", days: 3.2, moves: 21 }]).text).toContain("Leads wait 3.2 days in Proposal");
-  expect(bottleneck(stages, { calls_attempted: 10, connected: 9 }, [{ key: "proposal", days: 3.2, moves: 2 }]).text).toContain("Only 41%");   // too few moves to trust
+test("a period is compared with the same number of days before it, and the slowest stage comes only from recorded moves", () => {
+  expect(periodRange("month", new Date(2026, 11, 4))).toEqual({ start: "2026-12-01", end: "2026-12-04", previousStart: "2026-11-01", previousEnd: "2026-11-04" });
+  expect(periodRange("month", new Date(2026, 2, 31))).toMatchObject({ previousStart: "2026-02-01", previousEnd: "2026-02-28" });   // never runs into this period
+  expect(periodRange("quarter", new Date(2026, 11, 4))).toMatchObject({ start: "2026-10-01", previousStart: "2026-07-01", previousEnd: "2026-09-03" });
+  expect(periodRange("year", new Date(2026, 11, 4))).toMatchObject({ start: "2026-01-01", previousStart: "2025-01-01", previousEnd: "2025-12-04" });
+  const now = new Date(2026, 11, 8);
+  expect([rangeLabel("2026-11-01", "2026-11-08", now), rangeLabel("2026-07-01", "2026-09-03", now), rangeLabel("2025-01-01", "2025-12-04", now), rangeLabel("2026-11-01", "2026-11-01", now)])
+    .toEqual(["1–8 Nov", "1 Jul – 3 Sep", "1 Jan – 4 Dec 2025", "1 Nov"]);
+  const stages = [{ key: "new", label: "New", count: 186 }, { key: "proposal", label: "Proposal", count: 9 }];
+  expect(bottleneck(stages, [])).toBeNull();   // funnel counts alone say nothing about where leads stop
+  const found = bottleneck(stages, [{ key: "proposal", days: 3.2, moves: 21 }]);
+  expect(found.text).toBe("Leads wait 3.2 days in Proposal before they move on, the longest of any stage (from 21 recorded stage moves).");
+  expect(bottleneck(stages, [{ key: "proposal", days: 3.2, moves: 2 }])).toBeNull();   // too few moves to trust
   expect([duration(161), duration(11520), duration(40), duration(null)]).toEqual(["2m 41s", "3h 12m", "40s", "—"]);
   expect(sourceRows([{ source: "landing_form", leads: 4, qualified: 1 }, { source: "website_form", leads: 2, qualified: 2 }, { source: "google_sheet", leads: 9, qualified: 0 }])).toEqual([
     { label: "Google Sheet", leads: 9, qualified: 0 }, { label: "Website", leads: 6, qualified: 3 }]);
@@ -47,13 +50,16 @@ test("the report shows this month's tiles against the month before, the funnel a
   await act(async () => root.render(<Reports />));
   await flush();
   const tiles = [...container.querySelectorAll(".cu-stats > div")].map((tile) => tile.textContent);
-  const lastMonth = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1).toLocaleDateString("en-GB", { month: "short" });
-  expect(tiles[0]).toBe(`LEADS THIS MONTH186▲ 24% vs ${lastMonth}`);
-  expect(tiles[1]).toBe(`AVG FIRST RESPONSE2m 41s▼ 3m 10s in ${lastMonth}`);
-  expect(tiles[2]).toBe("QUALIFIED RATE41%▲ 6 pts");
+  const range = periodRange("month"), before = rangeLabel(range.previousStart, range.previousEnd);
+  expect(api.get).toHaveBeenCalledWith("/workspaces/w1/crm/performance", { params: { start: range.previousStart, end: range.previousEnd } });
+  expect(tiles[0]).toBe(`LEADS THIS MONTH186▲ 24% vs ${before}`);
+  expect(tiles[1]).toBe(`AVG FIRST RESPONSE2m 41s▼ 3m 10s in ${before}`);
+  expect(tiles[2]).toBe(`QUALIFIED RATE41%▲ 6 pts vs ${before}`);
   expect(tiles[3]).toBe("WON₹14.6L12 deals");
+  expect(container.textContent).toContain("Reached this stage");
   expect([...container.querySelectorAll(".rp-funnel > div")].map((row) => row.textContent)).toEqual(["New186", "Qualified76", "Meeting38", "Proposal21", "Won12"]);
-  expect(container.textContent).toContain("Leads wait 3.2 days in Proposal");
+  expect(container.querySelector(".rp-find").textContent).toContain("Leads wait 3.2 days in Proposal");
+  expect(container.textContent).not.toContain("quickest way");
   expect([...container.querySelectorAll(".rp-sources tbody tr")].map((row) => row.textContent)).toEqual(["Meta ads11238%", "Website5052%"]);
   expect(container.textContent).toContain("No answer30");
   const tabs = [...container.querySelectorAll('[aria-label="Team member"] [role="tab"]')];
@@ -82,9 +88,9 @@ describe("Overview", () => {
   const analytics = { today: "2026-12-08", totals: { leads: 420, customers: 12, active_leads: 38, payments_collected: "980000", due_amount: "480000", receipts: 31 },
     this_month_totals: { leads: 186, customers: 3, payments_collected: "320000", receipts: 5 }, today_totals: { leads: 12 },
     day_buckets: [{ date: "2026-12-08", leads: 12, payments_collected: 0, receipts: 0 }, { date: "2026-12-06", leads: 7, payments_collected: 120000, receipts: 1 }],
-    month_buckets: [{ month: "2026-12", leads: 186, payments_collected: 320000, receipts: 5 }, { month: "2026-11", leads: 150, payments_collected: 200000, receipts: 4 }, { month: "2026-09", leads: 60, payments_collected: 50000, receipts: 1 }],
+    month_buckets: [{ month: "2026-12", leads: 186, customers: 3, payments_collected: 320000, receipts: 5 }, { month: "2026-11", leads: 150, customers: 2, payments_collected: 200000, receipts: 4 }, { month: "2026-09", leads: 60, customers: 4, payments_collected: 50000, receipts: 1 }],
     recent_receipts: [{ id: "r1", lead_id: "l1", lead_name: "Priya Sharma", receipt_number: "R-0142", amount: "120000", payment_date: "2026-12-06", payment_method: "bank_transfer" }],
-    scheduled_calls: [{ lead_id: "l2", lead_name: "Anita Desai", scheduled_for: "2026-12-08T11:00:00+00:00" }] };
+    scheduled_calls: [{ lead_id: "l2", lead_name: "Anita Desai", scheduled_for: "2026-12-08T11:00:00+00:00" }], scheduled_calls_total: 14 };
   beforeEach(() => {
     mockSearch = "";
     api.post = jest.fn(() => Promise.resolve({ data: {} }));
@@ -99,10 +105,15 @@ describe("Overview", () => {
     expect(days).toHaveLength(14);
     expect(days.slice(-3).map((bar) => [bar.label, bar.leads, bar.receipts])).toEqual([["6", 7, 1], ["7", 0, 0], ["8", 12, 0]]);
     expect(activityBars(analytics.month_buckets, "month", "2026-12-08").map((bar) => bar.leads)).toEqual([0, 0, 60, 0, 150, 186]);
-    expect(periodTotals(analytics, "quarter")).toEqual({ leads: 336, collected: 520000, receipts: 9 });
-    expect(periodTotals(analytics, "all").collected).toBe(980000);
-    expect(planMonth({ generated_at: "2026-11-10T00:00:00Z", months: [{}, { theme: "Referrals" }, {}] }, new Date(2026, 11, 8))).toMatchObject({ number: 2, total: 3, month: { theme: "Referrals" } });
-    expect(planMonth({ months: [] })).toBeNull();
+    expect(periodTotals(analytics, "quarter")).toEqual({ leads: 336, customers: 5, collected: 520000, receipts: 9 });
+    expect(periodTotals(analytics, "month").customers).toBe(3);
+    expect(periodTotals(analytics, "all")).toMatchObject({ collected: 980000, customers: 12 });
+    // No month dates stored in the plan: only the day it was made is known, never "month 2 of 3".
+    expect(planSummary({ generated_at: "2026-11-10T00:00:00Z", months: [{}, { theme: "Referrals" }, {}] }, new Date(2026, 11, 8))).toEqual({ total: 3, made: "10 Nov 2026", number: 0, month: null });
+    const dated = { generated_at: "2026-11-10T00:00:00Z", months: [{ starts_on: "2026-11-01T00:00:00+00:00" }, { starts_on: "2026-12-01T00:00:00+00:00", theme: "Referrals" }, { starts_on: "2027-01-01T00:00:00+00:00" }] };
+    expect(planSummary(dated, new Date(2026, 11, 8))).toMatchObject({ number: 2, total: 3, month: { theme: "Referrals" } });
+    expect(planSummary(dated, new Date(2027, 5, 8))).toMatchObject({ number: 0, month: null });   // the plan's months are over
+    expect(planSummary({ months: [] })).toBeNull();
   });
 
   test("Reports opens on Overview with real totals, the chart, scheduled calls, payments and workspace health", async () => {
@@ -110,7 +121,8 @@ describe("Overview", () => {
     await flush(); await flush();
     expect(container.querySelector("h1").textContent).toBe("Overview");
     const tiles = [...container.querySelectorAll(".cu-stats > div")].map((tile) => tile.textContent);
-    expect(tiles).toEqual(["LEADS · THIS MONTH18612 today · 38 active", "CUSTOMERS123 from this month’s leads", "COLLECTED₹3.2L5 payments", "OUTSTANDING₹4.8LStill to be collected · See who"]);
+    expect(tiles).toEqual(["LEADS · THIS MONTH18612 today · 38 active", "CUSTOMERS · ALL TIME123 from leads created this month", "COLLECTED₹3.2L5 payments", "OUTSTANDING · ALL TIME₹4.8LStill to be collected · See who"]);
+    expect(container.querySelector(".rp-foot").textContent).toBe("And 13 more in Follow-ups.");   // the server's total, not the ten rows it sends
     expect(container.querySelector(".rp-due a").getAttribute("href")).toBe("/app/w/w1/customers");
     expect(container.querySelectorAll(".rp-chart > div")).toHaveLength(14);
     await act(async () => [...container.querySelectorAll('[aria-label="Chart grouping"] [role="tab"]')][1].click());
@@ -121,11 +133,12 @@ describe("Overview", () => {
     expect(health[0]).toContain("Business brain · not trained");
     expect(health[1]).toContain("Sales plan · not made yet");
     expect(health[2]).toContain("Voice agent · not connected");
-    expect(health[3]).toContain("Automations · 1 on, 1 offMeeting reminders is switched off");
+    expect(health[3]).toContain("Automations1 switched on · 1 switched off");
     await act(async () => container.querySelector('[aria-label="Cancel the call to Anita Desai"]').click());
     await flush();
     expect(api.post).toHaveBeenCalledWith("/workspaces/w1/crm/leads/l2/calls/qualification/cancel", {});
     await act(async () => [...container.querySelectorAll('[aria-label="Period"] [role="tab"]')][2].click());
     expect(container.querySelector(".cu-stats > div").textContent).toContain("TOTAL LEADS420");
+    expect([...container.querySelectorAll(".cu-stats > div")][1].textContent).toBe("CUSTOMERS12Leads that became customers");
   });
 });

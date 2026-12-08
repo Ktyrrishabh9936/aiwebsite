@@ -14,6 +14,7 @@ jest.mock("../../components/VoiceAgentSetup", () => ({ __esModule: true, default
 jest.mock("../../components/ConnectorsSettings", () => () => <div data-testid="connectors" />);
 jest.mock("../../components/TwilioSmsSettings", () => () => <div data-testid="sms" />);
 jest.mock("../../components/VoiceProviders", () => ({ initialProvider }) => <div data-testid="providers" data-provider={initialProvider} />);
+jest.mock("../../components/PlivoAgents", () => ({ base }) => <div data-testid="plivo-agents" data-base={base} />);
 jest.mock("../../components/ModelPicker", () => ({ ModelPicker: () => <div data-testid="model" /> }));
 
 const DATA = {
@@ -52,10 +53,10 @@ test("shows the trial agent, the channels and opens the existing voice setup", a
   await act(async () => button("Connect Plivo").click());
   expect(container.querySelector('[data-testid="voice-setup"]')).toBeNull();
   expect(container.querySelector('[data-testid="providers"]').getAttribute("data-provider")).toBe("plivo");
-  await act(async () => button("Set up inbound calls").click());
-  expect(container.querySelector('[data-testid="voice-setup"]').getAttribute("data-choice")).toBe("dedicated");
-  await act(async () => button("Manage voice agent").click());
-  expect(container.querySelector('[data-testid="voice-setup"]')).toBeNull();
+  expect(container.querySelector('[data-testid="plivo-agents"]').getAttribute("data-base")).toBe("/workspaces/w1/crm");   // Plivo agents live here, not in CRM setup
+  // Inbound calls are a step inside the Sarvam set-up, not a second button to the same panel.
+  expect(button("Set up inbound calls")).toBeUndefined();
+  expect(container.textContent).toContain("Letting leads call the agent back is a step inside this set-up.");
   await act(async () => button("Manage voice agent").click());
   expect(container.querySelector('[data-testid="voice-setup"]').getAttribute("data-choice")).toBe("");
   await act(async () => button("Manage").click());
@@ -80,4 +81,12 @@ test("a workspace with its own agent shows it as active", async () => {
   await act(async () => root.render(<SettingsVoice />));
   await flush();
   expect(container.querySelector(".st-active").textContent).toContain("PriyaCalls as Ayurooms · from +911234 · billed by your providerActive");
+});
+
+test("the AI Manager phone line is not shown where Arevei has not switched it on", async () => {
+  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/connection") ? { connected: false, caller_phone: "", service_enabled: false } : DATA[url] }));
+  await act(async () => root.render(<SettingsVoice />));
+  await flush();
+  expect(container.textContent).not.toContain("Call your AI Manager");
+  expect(button("Set up")).toBeUndefined();
 });

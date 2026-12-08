@@ -51,16 +51,13 @@ export default function LeadSourceAdd() {
     <SettingsNav ws={ws} current="sources" title="Add a lead source" subtitle="Pick where new leads come from. Switching a source off never deletes its leads." />
     <Link className="ls-back" to={`${base}/settings`}>← Lead sources & team</Link>
     <div className="ls-g3">
-      <Card title="Meta lead ads" pill={sheetPill[0]} tone={sheetPill[1]} text="Through a Google Sheet. Meta writes each ad lead to the sheet and SalesMars reads the new rows."
-        note={bound ? [sheet.spreadsheet_name, lastLead && `last lead ${lastLead}`].filter(Boolean).join(" · ") : "Connect Google, choose the sheet, map its columns"}
-        to={sheetPage} action={bound ? "Manage" : "Connect"} primary={Boolean(sheet) && !bound} />
+      <Card title="Google Sheet (Meta lead ads or any sheet)" pill={sheetPill[0]} tone={sheetPill[1]} text="Meta writes each ad lead to a Google Sheet, or use any sheet where new leads land. SalesMars reads the new rows."
+        note={bound ? [[sheet.spreadsheet_name, sheet.sheet_name].filter(Boolean).join(" › "), lastLead && `last lead ${lastLead}`].filter(Boolean).join(" · ") : sheet?.connected ? `Google connected as ${sheet.google_email || "your account"} · choose the sheet` : "Connect Google, choose the sheet, map its columns. One sheet per workspace."}
+        to={sheetPage} action={bound ? "Manage" : sheet?.connected ? "Choose sheet" : "Connect"} primary={Boolean(sheet) && !bound} />
       <Card title="Landing page form" pill={forms === null ? "Checking…" : liveForms ? `${liveForms} form${liveForms === 1 ? "" : "s"} live` : forms.length ? "No form live" : "Not set up"} tone={liveForms ? "ok" : undefined}
         text="Build a form and paste one line of code on your page. UTM tags come with every lead."
         note={forms?.length ? `${formLeads} lead${formLeads === 1 ? "" : "s"} from ${forms.length} form${forms.length === 1 ? "" : "s"}` : "Takes about 5 minutes"}
         to={formsPage} action={forms?.length ? "Manage forms" : "Create form"} primary={forms !== null && !forms.length} />
-      <Card title="Google Sheet" pill={sheetPill[0]} tone={sheetPill[1]} text="Any sheet where new leads land. Map its columns once."
-        note={bound ? [sheet.spreadsheet_name, sheet.sheet_name].filter(Boolean).join(" › ") : sheet?.connected ? `Google connected as ${sheet.google_email || "your account"}` : "One sheet per workspace"}
-        to={sheetPage} action={bound ? "Change sheet" : sheet?.connected ? "Choose sheet" : "Connect"} />
       <Card title="CSV import" pill="Ready" text="Upload a file once. Good for old lists and event leads." note="Import CSV is on the Leads page" to={`${base}/leads`} action="Open Leads" />
       <Card title="Add by hand" pill="Always on" text="Type one lead in with the Add lead button on the Leads page." to={`${base}/leads`} action="Open Leads" />
       <Card title="API or webhook" pill={forms?.length ? "Ready" : "Needs a form"} text="Send leads from your own system, Zapier or Make with one request."

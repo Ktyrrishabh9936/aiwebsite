@@ -53,7 +53,14 @@ test("the brain shows every section with its status, and saves edits without los
   expect(text).toContain("PAINSNo time×");
   expect(text).toContain("BUYING TRIGGERSNew funding round×");   // the old workspace-wide list now sits in the first ICP
   expect(text).toContain("● TRAINEDFrom northlight.studio2 pages read. Your edits here are kept when you re-train.");
-  expect(container.querySelector(".bn-head p").textContent).toBe("The centre of SalesMars: every agent reads it, and it keeps learning from your pipeline.");
+  expect(container.querySelector(".bn-head p").textContent).toBe("What the AI knows about your business. Learning from your pipeline is off until you set a schedule.");
+  expect(text).toContain("reads call summaries and results");
+  expect(text).not.toContain("Publishing cadence");
+  expect(text).not.toContain("Ping");
+  // Company details have one home: read-only here, edited in Settings › CRM setup.
+  expect(container.querySelector('[data-testid="brain-domain-organization"]').textContent).toContain("Bank detailsHDFC 1234");
+  expect(container.querySelector('[data-testid="brain-domain-organization"] input, [data-testid="brain-domain-organization"] textarea')).toBeNull();
+  expect(container.querySelector('[data-testid="brain-domain-organization"] a').getAttribute("href")).toBe("/app/w/w1/settings/crm");
   expect(text).toContain("Proposals before 11 AMNoteRemove");
   expect(text).toContain("Version history (v3)");
   expect(container.querySelector('a[href="/app/w/w1/brain/history"]')).toBeTruthy();

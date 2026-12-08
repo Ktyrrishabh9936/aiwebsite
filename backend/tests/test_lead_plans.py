@@ -252,19 +252,179 @@ def test_a_meeting_request_reaches_the_owner_at_once_and_one_tap_confirms_it(jou
     assert any(m["to"] == "asha@example.com" for m in after)  # the lead is sent the confirmed time
 
 
-def test_where_the_daily_run_is_off_a_meeting_is_proposed_and_never_booked_on_its_own(journey):
-    finished_call(journey)
+def test_where_the_daily_run_is_off_a_meeting_follows_the_saved_meeting_setting_and_is_only_proposed_when_none_was_saved(journey):
+    target = finished_call(journey)
     journey.answers["requests"] = {"meeting_requested": True, "preferred_time": "2026-11-19T15:00", "preferred_time_text": "Thursday at 3 pm",
                                    "meeting_topic": "Product demo", "requests_for_admin": []}
 
     async def scenario():
-        await journey.db.workspaces.update_one({"_id": ObjectId(journey.ws_id)}, {"$set": {"ai_ops.enabled": False, "ai_ops.meeting_mode": "auto"}})
+        # the owner never saved a meeting setting: proposed to them, the lead hears nothing
+        await journey.db.workspaces.update_one({"_id": ObjectId(journey.ws_id)}, {"$set": {"ai_ops.enabled": False}, "$unset": {"ai_ops.meeting_mode": ""}})
         await ai_ops.tick(journey.db, now=NOW, budget_seconds=60)
-        return await journey.db.ai_ops_meetings.find_one({})
+        unset = await journey.db.ai_ops_meetings.find_one({})
+        told_lead = any(m["to"] == "asha@example.com" for m in journey.sent)
+        # the owner saved "book a free time": that choice is followed although the daily run is off
+        journey.db.ai_ops_meetings.docs.clear()
+        later = NOW + timedelta(minutes=30)
+        await journey.db.workspaces.update_one({"_id": ObjectId(journey.ws_id)}, {"$set": {"ai_ops.meeting_mode": "auto"}})
+        await journey.db.crm_leads.update_one({"_id": target["_id"]}, {"$set": {"last_call_at": (later - timedelta(minutes=2)).isoformat()}})
+        await ai_ops.tick(journey.db, now=later, budget_seconds=60)
+        return unset, told_lead, await journey.db.ai_ops_meetings.find_one({})
 
-    meeting = asyncio.run(scenario())
-    assert meeting["status"] == "proposed" and not meeting["lead_notified"]
-    assert not any(m["to"] == "asha@example.com" for m in journey.sent)
+    unset, told_lead, chosen = asyncio.run(scenario())
+    assert unset["status"] == "proposed" and not unset["lead_notified"] and not told_lead
+    assert chosen["status"] == "confirmed"
+
+
+# ------------------------------------------------------------ the journey does not stop silently
+NOT_REACHED = {"last_call_outcome": "NO_ANSWER", "call_attempt_count": 3, "next_action": "RETRY_CALL",
+               "qualification_call": {"status": "retry_exhausted", "summary": "", "transcript": ""}}
+
+
+def test_a_lead_nobody_reached_gets_a_plan_once_no_retry_is_left(journey):
+    journey.answers["plan"] = RuntimeError("model offline")
+    finished_call(journey, **NOT_REACHED)
+
+    async def scenario():
+        waiting = journey.leads["contacted"]  # not reached either, but the calling workflow still has a retry scheduled
+        await journey.db.crm_leads.update_one({"_id": waiting["_id"]}, {"$set": {"last_call_at": iso(minutes=3), "last_call_outcome": "BUSY",
+                                                                                 "qualification_call": {"status": "scheduled", "scheduled_for": iso(minutes=-30)}}})
+        await ai_ops.tick(journey.db, now=NOW, budget_seconds=60)
+        await ai_ops.tick(journey.db, now=NOW + timedelta(minutes=1), budget_seconds=60)
+        plans = await journey.db.lead_plans.find({}).to_list(10)
+        notes = await journey.db.notifications.find({}).to_list(10)
+        await lead_plans.approve(journey.db, await workspace(journey), plans[0], "owner@example.com", "app", NOW)
+        return plans, notes, await journey.db.ai_ops_actions.find({"source": "lead_plan"}).sort("scheduled_for", 1).to_list(10)
+
+    plans, notes, actions = asyncio.run(scenario())
+    assert len(plans) == 1  # the lead with a retry waiting gets its plan after that retry, not now
+    plan = plans[0]
+    assert plan["situation"] == "no_answer" and plan["call_attempts"] == 3 and plan["insight"].startswith("Not reached: the AI called 3 times")
+    assert [(step["channel"], step["agent_role"]) for step in plan["steps"]] == [("email", "follow_up"), ("call", "follow_up")]
+    assert plan["steps"][0]["subject"] == "We tried to reach you" and plan["steps"][1]["after_hours"] >= lead_plans.MIN_HOURS_AFTER_CALL
+    # asked in the app, but one email per unreachable lead is not sent
+    assert "did not answer" in notes[0]["title"] and journey.sent == []
+    assert [action["purpose"] for action in actions] == ["missed_call_email", "retry_call"] and journey.calls == []
+
+
+def test_after_six_unanswered_tries_the_plan_stops_calling_and_says_why(journey):
+    finished_call(journey, **{**NOT_REACHED, "call_attempt_count": 6})
+    journey.answers["plan"] = {"insight": "", "steps": [{"agent": "follow_up", "channel": "call", "after_hours": 30, "purpose": "Try again in the evening."}]}
+
+    async def scenario():
+        ws, lead = await workspace(journey), await journey.db.crm_leads.find_one({"_id": journey.leads["qualified"]["_id"]})
+        return await lead_plans.plan_out(journey.db, await lead_plans.write_plan(journey.db, ws, lead, NOW))
+
+    plan = asyncio.run(scenario())
+    step = plan["steps"][0]
+    assert plan["source"] == "ai" and plan["template"] is False and plan["situation"] == "no_answer"
+    assert step["channel"] == "task" and step["changed_reason"] == "unanswered_limit" and "6 unanswered tries" in step["changed_text"]
+
+
+def test_a_template_plan_is_marked_and_rewritten_in_place_when_the_model_is_back(journey):
+    journey.answers["plan"] = RuntimeError("model offline")
+    target = finished_call(journey, next_action="")
+
+    async def scenario():
+        ws = await workspace(journey)
+        template = await lead_plans.plan_out(journey.db, await lead_plans.write_plan(journey.db, ws, await journey.db.crm_leads.find_one({"_id": target["_id"]}), NOW))
+        still_down = await lead_plans.rewrite_template_plans(journey.db, NOW + timedelta(minutes=20), time.monotonic() + 60, [journey.ws_id])
+        journey.answers["plan"] = PLAN
+        too_early = await lead_plans.rewrite_template_plans(journey.db, NOW + timedelta(minutes=25), time.monotonic() + 60, [journey.ws_id])
+        done = await lead_plans.rewrite_template_plans(journey.db, NOW + timedelta(minutes=55), time.monotonic() + 60, [journey.ws_id])
+        again = await lead_plans.rewrite_template_plans(journey.db, NOW + timedelta(hours=3), time.monotonic() + 60, [journey.ws_id])
+        return template, still_down, too_early, done, again, await lead_plans.plan_out(journey.db, await journey.db.lead_plans.find_one({}))
+
+    template, still_down, too_early, done, again, plan = asyncio.run(scenario())
+    assert template["template"] is True and template["source"] == "rules" and template["status"] == "pending"
+    assert (still_down, too_early, done, again) == (0, 0, 1, 0)
+    assert plan["id"] == template["id"] and plan["status"] == "pending" and plan["template"] is False and plan["goal"] == "Book the demo"
+    assert plan["steps"][1]["talking_points"][0] == "Confirm 20 seats" and asyncio.run(journey.db.lead_plans.count_documents({})) == 1
+
+
+def test_a_step_that_cannot_run_is_moved_or_closed_with_a_reason_the_plan_shows(journey):
+    target = finished_call(journey, next_action="")
+
+    async def scenario():
+        await ai_ops.tick(journey.db, now=NOW, budget_seconds=60)
+        plan = await journey.db.lead_plans.find_one({})
+        await journey.db.workspaces.update_one({"_id": ObjectId(journey.ws_id)}, {"$set": {"ai_ops.max_calls_per_day": 1}})
+        await lead_plans.approve(journey.db, await workspace(journey), plan, "owner@example.com", "app", NOW)
+        due = NOW + timedelta(hours=26)
+        await journey.db.ai_ops_actions.insert_one({"workspace_id": journey.ws_id, "lead_id": "other", "kind": "call", "status": "done", "started_at": due.isoformat(),
+                                                    "created_at": due.isoformat()})
+        await ai_ops.execute_due(journey.db, due, time.monotonic() + 60, [journey.ws_id])
+        moved = (await lead_plans.plan_out(journey.db, await journey.db.lead_plans.find_one({"_id": plan["_id"]})))["steps"][1]
+        action = await journey.db.ai_ops_actions.find_one({"_id": ObjectId(moved["action_id"])})
+        gave_up = await ai_ops.perform(journey.db, {**action, "deferrals": ai_ops.MAX_DEFERRALS}, due)
+        agent = await journey.db.ai_agents.find_one({"_id": ObjectId(action["agent_id"])})
+        await journey.db.ai_agents.update_one({"_id": agent["_id"]}, {"$set": {"enabled": False}})
+        await ai_ops.execute_due(journey.db, ai_ops.parse(action["scheduled_for"]), time.monotonic() + 60, [journey.ws_id])
+        closed = (await lead_plans.plan_out(journey.db, await journey.db.lead_plans.find_one({"_id": plan["_id"]})))["steps"][1]
+        return due, moved, action, gave_up, closed
+
+    due, moved, action, gave_up, closed = asyncio.run(scenario())
+    assert moved["status"] == "scheduled" and moved["defer_reason"] == "call_limit" and moved["deferrals"] == 1 and "limit of 1 AI calls" in moved["result"]
+    assert ai_ops.parse(action["scheduled_for"]) > due + timedelta(hours=10) and journey.calls == []  # tomorrow's calling hours, not dropped
+    assert gave_up[0] == "skipped" and gave_up[2] == {"skip_reason": "call_limit"} and "days running" in gave_up[1]
+    assert closed["status"] == "skipped" and closed["skip_reason"] == "agent_off" and "switched off" in closed["result"] and closed["defer_reason"] is None
+
+
+def test_running_lead_plans_on_their_own_is_its_own_choice_and_saving_the_daily_run_never_switches_it_on(journey, monkeypatch):
+    async def scenario():
+        async def access(request, ws_id):
+            return journey.db, {"email": "owner@example.com"}, await workspace(journey)
+        monkeypatch.setattr(ai_ops, "access", access)
+        before = (await ai_ops.get_settings(journey.ws_id, None))
+        fields = {"enabled": True, "run_time": "09:00", "timezone": "Asia/Kolkata", "plan_approval": "auto"}
+        daily_auto = await ai_ops.save_settings(journey.ws_id, None, ai_ops.SettingsInput(**fields))
+        chosen = await ai_ops.save_settings(journey.ws_id, None, ai_ops.SettingsInput(**fields, lead_plans="auto"))
+        kept = await ai_ops.save_settings(journey.ws_id, None, ai_ops.SettingsInput(**{**fields, "enabled": False}))
+        return before, daily_auto, chosen, kept
+
+    before, daily_auto, chosen, kept = asyncio.run(scenario())
+    assert (before["lead_plans"], before["lead_plans_chosen"]) == ("review", False)
+    assert (daily_auto["plan_approval"], daily_auto["lead_plans"], daily_auto["lead_plans_chosen"]) == ("auto", "review", True)
+    assert chosen["lead_plans"] == "auto" and (kept["enabled"], kept["lead_plans"]) == (False, "auto")  # independent of the daily run
+    # a workspace that never saved keeps what it had: an automatic daily plan meant automatic lead plans
+    assert lead_plans.plan_settings({"ai_ops": {"enabled": True, "plan_approval": "auto"}})["lead_plans"] == "auto"
+    assert lead_plans.plan_settings({})["lead_plans"] == "review"
+    with pytest.raises(ValueError):
+        ai_ops.SettingsInput(enabled=True, run_time="09:00", timezone="Asia/Kolkata", lead_plans="always")
+
+
+def test_the_team_view_counts_what_each_role_the_strategist_and_the_voice_agent_really_did(journey):
+    async def scenario():
+        db, ws_id = journey.db, journey.ws_id
+        agent = next(a for a in await ai_agents.ensure_agents(db, ws_id) if a["role"] == "follow_up")
+        base = {"workspace_id": ws_id, "agent_id": str(agent["_id"]), "agent_role": "follow_up", "created_at": iso(hours=3), "updated_at": iso(hours=1)}
+        await db.ai_ops_actions.insert_one({**base, "kind": "call", "status": "done", "call_outcome": "CONNECTED", "call_session_id": "s1"})
+        await db.ai_ops_actions.insert_one({**base, "kind": "call", "status": "done", "call_outcome": "NO_ANSWER", "call_session_id": "s2"})
+        await db.ai_ops_actions.insert_one({**base, "kind": "email", "status": "skipped", "skip_reason": "email_limit"})
+        await db.ai_ops_actions.insert_one({**base, "kind": "email", "status": "skipped"})
+        await db.ai_ops_actions.insert_one({**base, "kind": "email", "status": "scheduled"})
+        await db.ai_ops_actions.insert_one({**base, "agent_id": None, "agent_role": None, "kind": "task", "status": "suggested"})
+        plan = {"workspace_id": ws_id, "lead_id": "x", "created_at": iso(hours=2)}
+        await db.lead_plans.insert_one({**plan, "status": "pending", "source": "rules", "situation": "no_answer"})
+        await db.lead_plans.insert_one({**plan, "status": "approved", "source": "ai", "approval": {"via": "auto"}})
+        await db.lead_plans.insert_one({**plan, "status": "pending", "source": "ai", "created_at": iso(days=20)})
+        await db.crm_leads.update_one({"_id": journey.leads["new"]["_id"]}, {"$set": {"ai_insights": [{"at": iso(days=30), "text": "old"}, {"at": iso(hours=1), "text": "new"}]}})
+        await db.plivo_call_sessions.insert_one({"workspace_id": ws_id, "created_at": iso(hours=3), "answered_at": iso(hours=3), "lead_context_source": "ai", "call_brief": {"text": "b"}})
+        await db.plivo_call_sessions.insert_one({"workspace_id": ws_id, "created_at": iso(hours=2), "answered_at": None, "lead_context_source": "deterministic_fallback"})
+        await db.plivo_call_sessions.insert_one({"workspace_id": ws_id, "created_at": iso(hours=1), "answered_at": None})
+        return await ai_agents.team(db, ws_id)
+
+    team = asyncio.run(scenario())
+    work = team["performance"]["roles"]["follow_up"]
+    assert team["performance"]["days"] == 7 and list(team["performance"]["roles"]) == ["follow_up"]  # roles that did nothing are not invented
+    assert (work["planned"], work["done"], work["failed"], work["skipped"]) == (1, 2, 0, 2) and work["skipped_by_reason"] == {"email_limit": 1, "not_recorded": 1}
+    assert (work["calls_placed"], work["calls_answered"], work["emails_sent"], work["last_at"]) == (2, 1, 0, iso(hours=1))
+    assert next(a for a in team["agents"] if a["role"] == "follow_up")["activity"] == work
+    assert next(a for a in team["agents"] if a["role"] == "proposal")["activity"]["done"] == 0
+    assert team["performance"]["strategist"] == {"plans_written": 2, "plans_from_template": 1, "plans_after_no_answer": 1, "approved": 1, "approved_automatically": 1,
+                                                 "rejected": 0, "replaced": 0, "waiting": 2, "insights": 1, "last_at": iso(hours=2)}
+    assert team["performance"]["calling"] == {"calls_placed": 3, "calls_answered": 1, "calls_with_brief": 1, "last_at": iso(hours=1),
+                                              "lead_context": {"ai": 1, "fallback": 1, "no_model": 0, "skipped": 0, "not_recorded": 1}}
 
 
 # ------------------------------------------------------------ the approval call to the owner

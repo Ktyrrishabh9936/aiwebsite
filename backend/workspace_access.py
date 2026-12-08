@@ -65,13 +65,13 @@ async def describe_workspaces(db, rows, owned, shared):
     for doc in owned:
         by_id[str(doc["_id"])].update({"website_url": doc.get("website_url", ""), "lead_count": 0, "lead_sources": []})
     if owned_ids:
-        async for group in db.crm_leads.aggregate([{"$match": {"workspace_id": {"$in": owned_ids}, "deleted_at": None}},
+        async for group in db.crm_leads.aggregate([{"$match": {"workspace_id": {"$in": owned_ids}, "deleted_at": None, "is_test_lead": {"$ne": True}}},
                                                    {"$group": {"_id": "$workspace_id", "count": {"$sum": 1}}}]):
             if group["_id"] in by_id:
                 by_id[group["_id"]]["lead_count"] = group["count"]
         async for sheet in db.google_sheet_connections.find({"workspace_id": {"$in": owned_ids}}, {"workspace_id": 1, "spreadsheet_id": 1}):
             if sheet.get("spreadsheet_id") and sheet.get("workspace_id") in by_id:
-                by_id[sheet["workspace_id"]]["lead_sources"].append("Meta")
+                by_id[sheet["workspace_id"]]["lead_sources"].append("Google Sheet")
         async for form in db.lead_forms.find({"workspace_id": {"$in": owned_ids}, "status": "active"}, {"workspace_id": 1}):
             sources = by_id.get(form.get("workspace_id"), {}).get("lead_sources")
             if sources is not None and "website" not in sources:

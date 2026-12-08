@@ -43,7 +43,7 @@ export default function Workspaces() {
     try { const { data } = await api.post(`/workspaces/${item.id}/duplicate`); toast.success(`${data.name} is ready. Connect its lead sources and voice account next.`); navigate(`/app/w/${data.id}`); }
     catch (e) { toast.error(formatError(e.response?.data?.detail || e.message)); setBusy(""); }
   };
-  const sources = (item) => (item.lead_sources || []).map((name, index) => index ? name : name[0].toUpperCase() + name.slice(1)).join(" + ");
+  const sources = (item) => (item.lead_sources || []).map((name) => ({ website: "website form" }[name] || name)).map((name, index) => (index ? name : name[0].toUpperCase() + name.slice(1))).join(" + ");
   const about = (item) => shared(item) ? `Shared with you by ${item.shared_by || "the workspace owner"}` : [host(item.website_url), sources(item)].filter(Boolean).join(" · ") || "No lead source connected yet";
   const leads = (item) => item.lead_count == null ? "" : `${Number(item.lead_count).toLocaleString("en-IN")} ${item.lead_count === 1 ? "lead" : "leads"}`;
 

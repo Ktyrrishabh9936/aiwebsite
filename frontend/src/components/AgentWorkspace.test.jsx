@@ -67,7 +67,7 @@ test("a galaxy section focuses the real manager request without sending on selec
   await act(async () => root.render(<AgentWorkspace ws={ws} active />));
   await act(async () => container.querySelector('[aria-label="CRM"]').click());
   expect(run).not.toHaveBeenCalled();
-  await act(async () => button("Ask about Leads & follow-ups").click());
+  await act(async () => button("Ask about Leads").click());
   await act(async () => container.querySelector("form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
   expect(run).toHaveBeenCalledWith(expect.stringContaining("[Workspace section: CRM]"), [], expect.any(Function),
     expect.objectContaining({ agentMode: true, conversationId: "conversation-test", onEvent: expect.any(Function) }));

@@ -1,7 +1,6 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import SettingsApp from "./SettingsApp";
-import SettingsDeveloper from "./SettingsDeveloper";
 import api from "../../lib/api";
 
 const mockSetWs = jest.fn();
@@ -13,11 +12,8 @@ jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn() } }))
 jest.mock("../../components/InstallAppButton", () => () => <button type="button">Install app</button>);
 jest.mock("../../components/PushNotificationSettings", () => () => <div data-testid="push" />);
 jest.mock("../../components/TimezoneSettings", () => () => <div data-testid="timezone" />);
-jest.mock("../../components/AIUsageDashboard", () => () => <div data-testid="ai-usage" />);
-jest.mock("../../components/BillingDashboard", () => () => <div data-testid="credit" />);
 
 let root, container;
-const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
 const button = (text) => [...container.querySelectorAll("button")].find((node) => node.textContent.trim() === text);
 beforeEach(() => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -34,25 +30,6 @@ test("app and alerts holds phone install, alerts, timezone and the account", asy
   expect(container.querySelector('[data-testid="push"]')).not.toBeNull();
   expect(container.querySelector('[data-testid="timezone"]')).not.toBeNull();
   expect(container.querySelector(".st-info").textContent).toBe("NameSarah MitchellEmailsarah@example.comRoleOwner");
-});
-
-test("developer shows the blog key, saves allowed websites and rotates the key", async () => {
-  window.confirm = jest.fn(() => true);
-  await act(async () => root.render(<SettingsDeveloper />));
-  expect(container.querySelector('[aria-label="Settings sections"] [aria-current="page"]').textContent).toBe("Developer");
-  expect(container.querySelector(".st-code").textContent).toBe("pk_live_123");
-  const area = container.querySelector("textarea");
-  expect(area.value).toBe("https://a.example");
-  await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(area, "https://a.example\n https://b.example ,"); area.dispatchEvent(new Event("input", { bubbles: true })); });
-  await act(async () => button("Save allowed websites").click());
-  await flush();
-  expect(api.patch).toHaveBeenCalledWith("/workspaces/w1", { allowed_blog_origins: ["https://a.example", "https://b.example"] });
-  await act(async () => button("Rotate").click());
-  await flush();
-  expect(api.post).toHaveBeenCalledWith("/workspaces/w1/public-key/rotate");
-  expect(mockSetWs).toHaveBeenCalledWith(expect.objectContaining({ public_key: "pk_live_456" }));
-  expect(container.querySelector('[data-testid="ai-usage"]')).toBeNull();
-  await act(async () => button("Show").click());
-  expect(container.querySelector('[data-testid="ai-usage"]')).not.toBeNull();
-  expect(container.querySelector('[data-testid="credit"]')).not.toBeNull();
+  expect(container.textContent).not.toContain("mobile app preview");
+  expect([...container.querySelectorAll('[aria-label="Settings sections"] a')].map((link) => link.textContent)).not.toContain("Developer");
 });

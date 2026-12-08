@@ -73,7 +73,7 @@ function StepDialog({ step, trigger, tokens, conditions, calls, onSave, onRemove
       </div></div>
     <label className="am-label">Send if
       <select className="am-select" aria-label="Send if" value={form.condition} onChange={(event) => set("condition", event.target.value)}>
-        {usable.map((item) => <option key={item.key} value={item.key} disabled={item.unavailable}>{item.label}{item.unavailable ? " (not available yet)" : item.key === "nobody_joined" ? " (asks you first · Growth Pro)" : item.key === "link_not_opened" ? " (Growth Pro)" : ""}</option>)}</select></label>
+        {usable.filter((item) => !item.unavailable).map((item) => <option key={item.key} value={item.key}>{item.label}{item.key === "nobody_joined" ? " (asks you first · Growth Pro)" : item.key === "link_not_opened" ? " (Growth Pro)" : ""}</option>)}</select></label>
     {form.kind === "email" && <label className="am-label">Subject<input className="am-input" data-wide maxLength={200} value={form.subject || ""} onChange={(event) => set("subject", event.target.value)} /></label>}
     <label className="am-label">{form.kind === "call" ? "What the AI should do on this call" : form.kind === "notify" ? "What to tell you" : "Message"}
       <textarea ref={area} className="am-input" aria-label="Message" rows={4} maxLength={2000} value={form.message} onChange={(event) => set("message", event.target.value)} />

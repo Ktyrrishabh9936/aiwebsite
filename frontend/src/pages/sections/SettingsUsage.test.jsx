@@ -13,6 +13,9 @@ jest.mock("react-router-dom", () => ({ useNavigate: () => mockNavigate, useOutle
 jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), post: jest.fn(), patch: jest.fn() } }));
 jest.mock("../../lib/checkout", () => ({ startCheckout: jest.fn(), openBillingPortal: jest.fn(), money: (region, value) => `${region?.symbol || ""}${Number(value).toLocaleString("en-IN")}` }));
 jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn(), message: jest.fn() } }));
+jest.mock("../../context/AuthContext", () => ({ useAuth: () => ({ user: { name: "Sarah Mitchell" } }) }));
+jest.mock("../../components/AIUsageDashboard", () => () => <div data-testid="ai-usage" />);
+jest.mock("../../components/BillingDashboard", () => () => <div data-testid="credit" />);
 
 const PLAN = { region: { code: "IN", name: "India", symbol: "₹", tax_rate: 18, tax_name: "GST" }, grace_days: 15, billing_country: "IN",
   current: { plan: "growth", name: "Growth", price: 5000, period_end: "2027-01-01T00:00:00+00:00" }, subscription: { status: "active", auto_renew: true, can_manage: true },
@@ -38,6 +41,11 @@ test("plan and usage shows the plan, this month's meters, add-ons for the plan a
   await act(async () => root.render(<SettingsUsage />));
   await flush();
   expect(container.querySelector('[aria-label="Settings sections"] [aria-current="page"]').textContent).toBe("Plan & usage");
+  expect(container.querySelector('[data-testid="ai-usage"]')).toBeNull();
+  await act(async () => button("Show").click());
+  expect(container.querySelector('[data-testid="ai-usage"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="credit"]')).not.toBeNull();
+  await act(async () => button("Hide").click());
   const text = container.textContent;
   expect(text).toContain("CURRENT PLANGrowth · ₹5,000/month + GSTRenews 1 January · India pricing");
   expect(text).toContain("Leads412 of 500");

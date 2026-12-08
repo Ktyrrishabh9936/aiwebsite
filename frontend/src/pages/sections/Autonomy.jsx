@@ -32,6 +32,8 @@ export default function Autonomy() {
   const [calendar, setCalendar] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [planMode, setPlanMode] = useState("review");   // lead plans: "review" | "auto" | "off"
+  const [planBusy, setPlanBusy] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -40,7 +42,7 @@ export default function Autonomy() {
       const values = Object.fromEntries(FIELDS.map((key) => [key, data[key] ?? DEFAULTS[key]]));
       // A workspace that has never chosen a time starts from the viewer's own timezone.
       if (!data.configured) Object.assign(values, { timezone: getAppTimezone(), enabled: true });
-      setForm(values); setSaved(data.configured ? values : null); setMeta(data);
+      setForm(values); setSaved(data.configured ? values : null); setMeta(data); setPlanMode(data.lead_plans || "review");
     }).catch((e) => { if (live) setError(formatError(e.response?.data?.detail || e.message)); });
     api.get(`/workspaces/${ws.id}/ai-agents`).then(({ data }) => { if (live) setCalendar(data.channels?.calendar || {}); }).catch(() => {});
     return () => { live = false; };
@@ -53,6 +55,16 @@ export default function Autonomy() {
   const set = (key, value) => setForm((current) => ({ ...current, [key]: value }));
   const dirty = !saved || JSON.stringify(saved) !== JSON.stringify(form);
   const review = form.plan_approval === "review";
+  // Saved at once, on its own: it must not wait for (or be changed by) the daily-run form.
+  const runPlans = async (mode) => {
+    setPlanBusy(true); setError("");
+    try {
+      const { data } = await api.put(`/workspaces/${ws.id}/lead-plans/settings`, { lead_plans: mode });
+      setPlanMode(data.lead_plans);
+      toast.success(data.lead_plans === "auto" ? "Lead plans now run on their own" : "Lead plans now wait for your approval");
+    } catch (e) { setError(formatError(e.response?.data?.detail || e.message)); }
+    finally { setPlanBusy(false); }
+  };
   const save = async (event) => {
     event.preventDefault();
     setSaving(true); setError("");
@@ -78,7 +90,17 @@ export default function Autonomy() {
           <Choice label="When a lead asks for a meeting" options={MEETING} value={form.meeting_mode} onChange={(value) => set("meeting_mode", value)} />
           {review && <p className="cw-small" style={{ marginTop: 12 }}>You approve the whole plan with one click. That one approval covers calls and emails set to “Do it automatically” or “Ask me first”; “Don’t” keeps them out of the plan.</p>}
         </section>
-        <OwnerCallSetting wsId={ws.id} />
+        <section className="cw-card" data-testid="lead-plan-auto"><div className="cw-card-head"><h2>Lead journey</h2></div>
+          <label className="cw-toggle-row">Run lead plans on their own
+            <input className="cw-check" type="checkbox" aria-label="Run lead plans on their own" checked={planMode === "auto"} disabled={planBusy || planMode === "off"}
+              onChange={(event) => runPlans(event.target.checked ? "auto" : "review")} /></label>
+          <p className="cw-small" style={{ margin: "6px 0 0" }}>{planMode === "auto"
+            ? "On. After each call the AI writes the next steps for that lead and carries them out by itself: real calls and emails go out to leads without a click from you."
+            : planMode === "off" ? "Lead plans are switched off below, so nothing is written after a call. Choose another option under “Lead plans and approvals” to use this."
+              : "Off. After each call the AI writes the next steps for that lead and waits. Nothing is called or emailed until you approve that plan."}</p>
+          {planMode !== "off" && <p className="cw-small" style={{ margin: "6px 0 0" }}>If you switch this on, real calls and emails go out without a click. Your daily limits, calling hours and any channel set to “Don’t” above still apply. This does not depend on the daily run.</p>}
+        </section>
+        <OwnerCallSetting key={planMode} wsId={ws.id} onChanged={(data) => setPlanMode(data.lead_plans)} />
         <section className="cw-card"><div className="cw-card-head"><h2>Limits</h2></div>
           <div className="cw-g3"><label className="cw-label">Most AI calls per day<input className="cw-input" type="number" min="0" max="200" required value={form.max_calls_per_day} onChange={(event) => set("max_calls_per_day", event.target.value)} /></label>
             <label className="cw-label">Most emails per day<input className="cw-input" type="number" min="0" max="500" required value={form.max_emails_per_day} onChange={(event) => set("max_emails_per_day", event.target.value)} /></label>

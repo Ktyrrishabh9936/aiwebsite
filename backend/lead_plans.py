@@ -2,7 +2,7 @@
 and the stage agents carry it out with a different brief for every call.
 
 The flow, end to end:
-1. ``ai_ops.process_finished_calls`` marks a lead whose call connected (``ai_ops.plan_due``).
+1. ``ai_ops.process_finished_calls`` marks a lead whose call connected, or who was not reached and has no retry left (``ai_ops.plan_due``).
 2. ``plans_tick`` writes the insight (Pulse) and the plan (Orbit) in one model call, with rules as the fallback.
 3. The owner approves in the app, from a signed single-use link in the email, or on an optional phone call.
    A workspace whose Autonomy says "run automatically" skips this step.
@@ -28,7 +28,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from pymongo import ReturnDocument
 
-from ai_ops import (OPEN, PLANNED, PURPOSES, access, add_lead_note, clean, default_template, email_hours, email_template, lead_contact, out,
+from ai_ops import (ACTIVE_CALL, OPEN, PLANNED, PURPOSES, access, add_lead_note, clean, default_template, email_hours, email_template, lead_contact, out,
                     owner_email, parse, settings_of, stable_id, stage_category, utcnow, zone_of)
 from auth import get_jwt_secret
 from connectors import send_workspace_email
@@ -42,6 +42,8 @@ LINK_HOURS = 72
 MAX_STEPS, MAX_CALL_STEPS = 4, 2
 MIN_HOURS_AFTER_CALL = 20           # never phone a lead again on the same day
 MAX_INSIGHTS = 10
+MAX_UNANSWERED_CALLS = 6            # after this many unanswered tries the AI stops phoning; the owner decides what happens next
+REWRITE_TRIES, REWRITE_WAIT_MINUTES, REWRITE_WINDOW_HOURS = 3, 15, 48   # a template plan is handed back to the model this often, this long
 OWNER_CALLS_PER_DAY = 6
 PHONE = re.compile(r"^\+[1-9]\d{7,14}$")
 CHANNELS = ("call", "email", "task")
@@ -182,6 +184,9 @@ PLAN_SYSTEM = (
     "A step that needs the owner's decision (price, discount, documents, special terms) must be a task. "
     "Every call step needs talking_points that make this call different from the first one. Every email step needs email_subject and a complete email_body "
     "signed with the business name. Never invent prices, dates or promises. "
+    "When lead.unreached is true no conversation happened: the lead did not pick up after call_attempts tries and no automatic retry is left. Never write as if "
+    "anyone spoke with them. Plan another way to reach them: at most one call, at a different time of day than the earlier tries, a short email, or a task asking "
+    "the owner to send a WhatsApp message themselves (the app never sends WhatsApp). "
     'Return JSON {"insight": string, "signals": [string], "risks": [string], "learned": [string], "goal": string, '
     '"steps": [{"agent": string|null, "channel": "call"|"email"|"task", "after_hours": number, "purpose": string, "talking_points": [string], '
     '"email_subject": string, "email_body": string}]}.')
@@ -203,7 +208,20 @@ def rule_plan(facts):
     category, proposal = facts["category"], facts["proposal"]
     summary = facts["last_conversation"] or "The call connected."
     steps = []
-    if facts["meeting_in_progress"]:
+    if facts.get("unreached"):
+        tries, role = facts["call_attempts"], "first_call" if category == "new" else "follow_up"
+        times = f"{tries} time{'s' if tries != 1 else ''}" if tries else "more than once"
+        summary = f"Not reached: the AI called {times} and nobody picked up. No conversation has happened yet."
+        if facts["can_email"]:
+            steps.append({"channel": "email", "role": role, "after_hours": 1, "purpose": "They did not pick up: say in writing who called and ask for a good time.", "template": "missed_call"})
+        else:
+            steps.append({"channel": "task", "after_hours": 0, "purpose": "They did not pick up and there is no email address. Send them a WhatsApp or SMS yourself."})
+        if facts["can_call"] and tries < MAX_UNANSWERED_CALLS:
+            # the earlier tries were in one part of the day: this one lands in the other
+            steps.append({"channel": "call", "role": role, "after_hours": 28 if (facts.get("last_call_local_hour") or 0) < 14 else 20,
+                          "purpose": "Not reached so far: one more call at a different time of day.",
+                          "talking_points": ["Say who is calling and why.", "Ask whether this is a good time, or when to call back."]})
+    elif facts["meeting_in_progress"]:
         steps.append({"channel": "task", "after_hours": 0, "purpose": "A meeting is being arranged with this lead. Prepare for it; the AI will not call them before it."})
     elif facts["callback_in_hours"] is not None:
         steps.append({"channel": "call", "role": "follow_up", "after_hours": facts["callback_in_hours"], "purpose": "The lead asked to be called back at this time.",
@@ -224,12 +242,13 @@ def rule_plan(facts):
         steps.append({"channel": "task", "after_hours": 0, "purpose": "Review this lead after the call and decide the next step."})
     return {"insight": clean(summary, 280), "signals": [], "risks": [clean(item, 160) for item in facts["objections"]][:3],
             "learned": [clean(item, 180) for item in [facts["last_conversation"], *facts["still_to_discuss"]] if item][:5],
-            "goal": {"qualified": "Get to a meeting or a decision.", "customer": "Keep the customer happy."}.get(category, "Agree a clear next step."), "steps": steps}
+            "goal": "Reach the lead and have a first conversation." if facts.get("unreached") else
+            {"qualified": "Get to a meeting or a decision.", "customer": "Keep the customer happy."}.get(category, "Agree a clear next step."), "steps": steps}
 
 
 async def lead_facts(db, ws, lead, now):
     from ai_agents import channel_status, ensure_agents
-    from ai_ops import PROPOSAL_WORDS
+    from ai_ops import PROPOSAL_WORDS, UNREACHED
     from crm import ensure_crm_settings
     ws_id, lead_id = str(ws["_id"]), str(lead["_id"])
     states = (await ensure_crm_settings(db, ws_id)).get("states") or []
@@ -245,7 +264,15 @@ async def lead_facts(db, ws, lead, now):
     talk = " ".join(map(str, [summary.get("latest_summary") or "", *(summary.get("pending_discussion") or [])]))
     callback = parse(lead.get("callback_at"))
     answers = summary.get("answers") if isinstance(summary.get("answers"), dict) else {}
+    attempts, called_at = int(lead.get("call_attempt_count") or 0), parse(lead.get("last_call_at"))
+    # Why the AI cannot use a channel for this lead, in the owner's words (None when it can).
+    call_block = ("the lead has no phone number" if not contact["phone"] else "the lead is marked do-not-call" if lead.get("do_not_call")
+                  else "customers and lost leads are not called" if category in {"customer", "lost"} else "no voice agent is connected" if not channels["voice"]["connected"] else None)
+    email_block = ("the lead has no email address" if not contact["email"] else "the lead asked not to be emailed" if lead.get("do_not_email")
+                   else "no email account is connected" if not channels["email"]["connected"] else None)
     return {
+        "unreached": lead.get("last_call_outcome") in UNREACHED, "call_block": call_block, "email_block": email_block,
+        "last_call_local_hour": called_at.astimezone(zone_of(settings_of(ws))).hour if called_at else None,
         "category": category, "stage": stage, "stage_label": label, "name": contact["name"],
         "can_call": bool(contact["phone"]) and not lead.get("do_not_call") and category not in {"customer", "lost"} and bool(channels["voice"]["connected"]),
         "can_email": bool(contact["email"]) and not lead.get("do_not_email") and bool(channels["email"]["connected"]),
@@ -258,7 +285,7 @@ async def lead_facts(db, ws, lead, now):
         "still_to_discuss": [clean(item, 160) for item in (summary.get("pending_discussion") or [])[:5]],
         "objections": [clean(item, 160) for item in (summary.get("objections") or [])[:4]],
         "score": lead.get("qualification_score"), "temperature": lead.get("lead_temperature"), "suggested_next_action": lead.get("next_action"),
-        "call_outcome": lead.get("last_call_outcome"), "call_attempts": int(lead.get("call_attempt_count") or 0),
+        "call_outcome": lead.get("last_call_outcome"), "call_attempts": attempts,
         "agents": agents,
     }
 
@@ -281,16 +308,30 @@ def normalise_plan(result, facts, ws, now):
         except (TypeError, ValueError):
             after = 0.0
         purpose = clean(item.get("purpose"), 300) or "Follow up with the lead."
-        if channel == "call" and (not facts["can_call"] or facts["meeting_in_progress"] or calls >= MAX_CALL_STEPS):
-            channel, purpose = "task", f"Suggested call (the AI cannot place it): {purpose}"
+        changed = None   # (code, why) when the AI may not do the step itself and it becomes a task for the owner
+        unreached = bool(facts.get("unreached"))
+        if channel == "call":
+            if not facts["can_call"]:
+                changed = ("cannot_call", facts.get("call_block") or "the AI cannot call this lead")
+            elif facts["meeting_in_progress"]:
+                changed = ("meeting_in_progress", "a meeting is being arranged, so the AI does not call before it")
+            elif unreached and facts["call_attempts"] >= MAX_UNANSWERED_CALLS:
+                changed = ("unanswered_limit", f"the AI stops calling after {MAX_UNANSWERED_CALLS} unanswered tries")
+            elif calls >= (1 if unreached else MAX_CALL_STEPS):
+                changed = ("plan_call_limit", f"a plan holds at most {1 if unreached else MAX_CALL_STEPS} AI call{'' if unreached else 's'}")
+            if changed:
+                channel, purpose = "task", f"Suggested call (the AI cannot place it): {purpose}"
         if channel == "email" and not facts["can_email"]:
+            changed = ("cannot_email", facts.get("email_block") or "the AI cannot email this lead")
             channel, purpose = "task", f"Suggested email (the AI cannot send it): {purpose}"
         agent = None
         if channel != "task":
             agent = _pick(facts["agents"], item.get("agent"), channel, facts["stage"], facts["category"], item.get("role"))
             if not agent:
+                changed = ("no_agent", f"no agent that is switched on may {channel} leads")
                 channel, purpose = "task", f"No active agent can do this. Suggested {channel}: {purpose}"
         step = {"id": f"s{len(steps) + 1}", "channel": channel, "after_hours": after, "purpose": purpose, "status": "planned",
+                **({"changed_reason": changed[0], "changed_text": f"Left to you because {changed[1]}."} if changed else {}),
                 "agent_id": str(agent["_id"]) if agent else None, "agent_name": agent["name"] if agent else None, "agent_role": agent.get("role") if agent else None,
                 "talking_points": [], "subject": "", "body": ""}
         if channel == "call":
@@ -321,6 +362,38 @@ async def write_plan(db, ws, lead, now, timeout=30, trigger="call"):
     if settings["lead_plans"] == "off" or lead.get("deleted_at") or lead.get("is_test_lead") or lead.get("contact_preference") == "no_contact":
         return None
     facts = await lead_facts(db, ws, lead, now)
+    if facts["unreached"] and (lead.get("qualification_call") or {}).get("status") in ACTIVE_CALL:
+        return None  # the calling workflow still has a retry waiting: the plan comes after it
+    plan, source = await draft_plan(ws, lead_id, facts, now, timeout)
+    await save_insight(db, ws_id, lead, plan, source, now)
+    if facts["category"] in {"lost", "customer"}:
+        return None  # the insight is kept; lost leads and customers get no outreach plan
+    call_at = lead.get("last_call_at") or now.isoformat()
+    situation = "no_answer" if facts["unreached"] else "conversation"
+    doc = {"_id": stable_id("lead_plan", ws_id, lead_id, call_at, trigger), "workspace_id": ws_id, "lead_id": lead_id, "lead_name": facts["name"],
+           "stage": facts["stage"], "stage_label": facts["stage_label"], "category": facts["category"], "status": "pending", "mode": settings["lead_plans"],
+           "source": source, "trigger": trigger, "situation": situation, "call_attempts": facts["call_attempts"], "call_at": call_at,
+           "insight": plan["insight"], "signals": plan["signals"], "risks": plan["risks"],
+           "learned": plan["learned"], "goal": plan["goal"], "steps": plan["steps"], "approval": None, "link_jti": None,
+           # a template plan (the model did not answer) is handed back to the model on a later tick
+           **({"rewrite_after": (now + timedelta(minutes=REWRITE_WAIT_MINUTES)).isoformat(), "rewrite_tries": 0} if source != "ai" else {}),
+           "created_at": now.isoformat(), "updated_at": now.isoformat()}
+    created = await db.lead_plans.update_one({"_id": doc["_id"]}, {"$setOnInsert": {k: v for k, v in doc.items() if k != "_id"}}, upsert=True)
+    if not created.upserted_id:
+        return await db.lead_plans.find_one({"_id": doc["_id"]})
+    await supersede(db, ws_id, lead_id, now, keep=doc["_id"])
+    opening = "Plan written after an unanswered call (no retry was left)." if situation == "no_answer" else "Plan written after the call."
+    await add_lead_note(db, ws_id, lead_id, f"{opening}\n" + plan_text(doc), "AI plan written" + ("" if settings["lead_plans"] == "auto" else " (waiting for approval)"))
+    if settings["lead_plans"] == "auto":
+        await approve(db, ws, doc, "Autonomy setting", "auto", now)
+    else:
+        await ask_owner(db, ws, lead, doc, now)
+    return await db.lead_plans.find_one({"_id": doc["_id"]})
+
+
+async def draft_plan(ws, lead_id, facts, now, timeout):
+    """(plan, source). ``source`` is "ai" when the model wrote it and "rules" when it did not answer and the template was used."""
+    ws_id = str(ws["_id"])
     result, source = None, "rules"
     if timeout >= 8:
         prompt = json.dumps({
@@ -328,7 +401,7 @@ async def write_plan(db, ws, lead, now, timeout=30, trigger="call"):
             "current_time": now.astimezone(zone_of(settings_of(ws))).strftime("%A %Y-%m-%d %H:%M"),
             "lead": {key: facts[key] for key in ("name", "stage_label", "category", "can_call", "can_email", "proposal", "meeting_in_progress", "meeting_at", "callback_in_hours",
                                                  "last_conversation", "answers", "still_to_discuss", "objections", "score", "temperature", "suggested_next_action",
-                                                 "call_outcome", "call_attempts")},
+                                                 "call_outcome", "call_attempts", "unreached", "last_call_local_hour")},
             "transcript_tail": facts["transcript_tail"],
             "agents": [{"id": str(agent["_id"]), "name": agent["name"], "role": agent.get("role"), "channels": agent.get("actions") or [],
                         "owner_instructions": clean(agent.get("instructions"), 300)} for agent in facts["agents"] if agent.get("enabled")],
@@ -343,25 +416,9 @@ async def write_plan(db, ws, lead, now, timeout=30, trigger="call"):
             logger.warning("lead_plan_model_unavailable workspace=%s error_type=%s", ws_id, type(exc).__name__)
             result = None
     plan = normalise_plan(result if source == "ai" else None, facts, ws, now)
-    await save_insight(db, ws_id, lead, plan, source, now)
-    if facts["category"] in {"lost", "customer"}:
-        return None  # the insight is kept; lost leads and customers get no outreach plan
-    call_at = lead.get("last_call_at") or now.isoformat()
-    doc = {"_id": stable_id("lead_plan", ws_id, lead_id, call_at, trigger), "workspace_id": ws_id, "lead_id": lead_id, "lead_name": facts["name"],
-           "stage": facts["stage"], "stage_label": facts["stage_label"], "category": facts["category"], "status": "pending", "mode": settings["lead_plans"],
-           "source": source, "trigger": trigger, "call_at": call_at, "insight": plan["insight"], "signals": plan["signals"], "risks": plan["risks"],
-           "learned": plan["learned"], "goal": plan["goal"], "steps": plan["steps"], "approval": None, "link_jti": None,
-           "created_at": now.isoformat(), "updated_at": now.isoformat()}
-    created = await db.lead_plans.update_one({"_id": doc["_id"]}, {"$setOnInsert": {k: v for k, v in doc.items() if k != "_id"}}, upsert=True)
-    if not created.upserted_id:
-        return await db.lead_plans.find_one({"_id": doc["_id"]})
-    await supersede(db, ws_id, lead_id, now, keep=doc["_id"])
-    await add_lead_note(db, ws_id, lead_id, "Plan written after the call.\n" + plan_text(doc), "AI plan written" + ("" if settings["lead_plans"] == "auto" else " (waiting for approval)"))
-    if settings["lead_plans"] == "auto":
-        await approve(db, ws, doc, "Autonomy setting", "auto", now)
-    else:
-        await ask_owner(db, ws, lead, doc, now)
-    return await db.lead_plans.find_one({"_id": doc["_id"]})
+    if facts.get("unreached") and source == "ai":
+        plan["insight"] = plan["insight"] or rule_plan(facts)["insight"]
+    return plan, source
 
 
 def plan_text(plan):
@@ -414,15 +471,18 @@ async def approve(db, ws, plan, by, via, now, skip=()):
         kind, when = step["channel"], now + timedelta(hours=float(step.get("after_hours") or 0))
         mode = settings["calls"] if kind == "call" else settings["lead_emails"] if kind == "email" else "auto"
         reason = step["purpose"]
+        changed = {}
         if kind != "task" and mode == "off":  # the owner keeps this channel manual
             kind, reason = "task", f"Suggested {step['channel']}: {reason}"
+            changed = {"changed_reason": "channel_off", "changed_text": f"Left to you because AI {step['channel']}s are switched off in Autonomy."}
         if kind == "call" and not within_calling_window(workflow, when):
             when = next_calling_window_start(workflow, when)
         if kind == "email":
             when = email_hours(when, zone)
         role = step.get("agent_role")
-        purpose = ("callback" if claimed.get("trigger") == "callback" else "proposal_call" if role == "proposal" else "follow_up_call") if kind == "call" else \
-                  ("proposal_email" if role == "proposal" else "follow_up_email") if kind == "email" else "task"
+        unanswered = claimed.get("situation") == "no_answer"
+        purpose = ("callback" if claimed.get("trigger") == "callback" else "retry_call" if unanswered else "proposal_call" if role == "proposal" else "follow_up_call") if kind == "call" else \
+                  ("missed_call_email" if unanswered else "proposal_email" if role == "proposal" else "follow_up_email") if kind == "email" else "task"
         status = "suggested" if kind == "task" else "awaiting_approval" if mode == "approval" and via == "auto" else "scheduled"
         action_id = stable_id("lead_plan_step", claimed["_id"], step["id"])
         doc = {"workspace_id": ws_id, "run_id": None, "day": when.astimezone(zone).date().isoformat(), "lead_id": claimed["lead_id"], "lead_name": claimed["lead_name"],
@@ -435,7 +495,7 @@ async def approve(db, ws, plan, by, via, now, skip=()):
                            **({"subject": step.get("subject"), "body": step.get("body")} if kind == "email" else {})},
                "approved_by": by, "created_at": now.isoformat(), "updated_at": now.isoformat()}
         await db.ai_ops_actions.update_one({"_id": action_id}, {"$setOnInsert": doc}, upsert=True)
-        steps.append({**step, "status": "queued", "action_id": str(action_id), "scheduled_for": when.isoformat()})
+        steps.append({**step, **changed, "status": "queued", "action_id": str(action_id), "scheduled_for": when.isoformat()})
         queued += 1
     await db.lead_plans.update_one({"_id": claimed["_id"]}, {"$set": {"steps": steps}})
     if via != "auto":
@@ -497,7 +557,11 @@ async def ask_owner(db, ws, lead, plan, now):
     jti = secrets.token_urlsafe(16)
     await db.lead_plans.update_one({"_id": plan["_id"], "status": "pending"}, {"$set": {"link_jti": jti}})
     link = approval_link("lead_plan", ws_id, plan["_id"], jti, now)
-    await tell_owner(db, ws, f"Plan for {name} needs your approval", plan.get("insight") or plan.get("goal") or "", f"/app/w/{ws_id}/leads/{plan['lead_id']}")
+    unanswered = plan.get("situation") == "no_answer"
+    await tell_owner(db, ws, f"{name} did not answer. Plan needs your approval" if unanswered else f"Plan for {name} needs your approval",
+                     plan.get("insight") or plan.get("goal") or "", f"/app/w/{ws_id}/leads/{plan['lead_id']}")
+    if unanswered:
+        return  # shown in the app and as a push; the email and the approval call are kept for plans that follow a real conversation
     recipient = await owner_email(db, ws)
     if recipient:
         lines = [f"I spoke with {name} ({plan['stage_label']}). Here is what I learned and what I suggest next. Nothing below happens until you approve."]
@@ -727,6 +791,44 @@ async def plans_tick(db, now, deadline, ws_ids):
     return written
 
 
+async def rewrite_template_plans(db, now, deadline, ws_ids):
+    """A plan written from the template because the model did not answer is handed to the model again.
+
+    Only a plan still waiting for approval is rewritten, and in place, so the owner's approval link stays valid. One that
+    was already released (automatic mode) or decided is left as it is: its steps may have run. Returns how many were rewritten.
+    """
+    rewritten = 0
+    if deadline - time.monotonic() < 14 or not ws_ids:
+        return rewritten
+    plan = await db.lead_plans.find_one({"workspace_id": {"$in": ws_ids}, "source": "rules", "status": "pending", "rewrite_after": {"$lte": now.isoformat()},
+                                         "created_at": {"$gte": (now - timedelta(hours=REWRITE_WINDOW_HOURS)).isoformat()}})
+    if not plan:
+        return rewritten
+    tries = int(plan.get("rewrite_tries") or 0) + 1
+    again = {"$set": {"rewrite_after": (now + timedelta(minutes=REWRITE_WAIT_MINUTES * 2 ** tries)).isoformat(), "rewrite_tries": tries}} if tries < REWRITE_TRIES \
+        else {"$set": {"rewrite_tries": tries}, "$unset": {"rewrite_after": ""}}
+    claimed = await db.lead_plans.update_one({"_id": plan["_id"], "status": "pending", "rewrite_after": plan["rewrite_after"]}, again)
+    if not claimed.modified_count:
+        return rewritten
+    ws = await db.workspaces.find_one({"_id": ObjectId(plan["workspace_id"])})
+    lead = await db.crm_leads.find_one({"_id": ObjectId(plan["lead_id"]), "workspace_id": plan["workspace_id"]})
+    if not ws or not lead or lead.get("deleted_at") or (lead.get("last_call_at") or plan["call_at"]) != plan["call_at"]:
+        return rewritten  # a newer call writes its own plan
+    facts = await lead_facts(db, ws, lead, now)
+    draft, source = await draft_plan(ws, plan["lead_id"], facts, now, min(40, deadline - time.monotonic() - 5))
+    if source != "ai":
+        return rewritten
+    saved = await db.lead_plans.update_one({"_id": plan["_id"], "status": "pending", "source": "rules"}, {
+        "$set": {"source": "ai", "rewritten_at": now.isoformat(), "updated_at": now.isoformat(), **{key: draft[key] for key in ("insight", "signals", "risks", "learned", "goal", "steps")}},
+        "$unset": {"rewrite_after": ""}})
+    if saved.modified_count:
+        await save_insight(db, plan["workspace_id"], lead, draft, "ai", now)
+        await add_lead_note(db, plan["workspace_id"], plan["lead_id"], "The AI model is back: the template plan was rewritten.\n" + plan_text({**plan, **draft}),
+                            "AI plan rewritten (waiting for approval)")
+        rewritten += 1
+    return rewritten
+
+
 # ---------------------------------------------------------------- API for the app
 async def plan_out(db, plan):
     """The plan with each step's live state taken from its queued action."""
@@ -737,9 +839,14 @@ async def plan_out(db, plan):
     for step in doc.get("steps") or []:
         action = actions.get(str(step.get("action_id")))
         if action:
-            step = {**step, "status": action["status"], "result": action.get("result"), "scheduled_for": action.get("scheduled_for")}
+            # skip_reason: why a step was not carried out; defer_reason: why it was moved to a later time (both are codes, ``result`` is the sentence).
+            step = {**step, "status": action["status"], "result": action.get("result"), "scheduled_for": action.get("scheduled_for"),
+                    "skip_reason": action.get("skip_reason") if action["status"] in {"skipped", "cancelled", "failed"} else None,
+                    "defer_reason": action.get("defer_reason") if action["status"] == "scheduled" else None, "deferrals": int(action.get("deferrals") or 0)}
         steps.append(step)
     doc["steps"] = steps
+    doc["template"] = doc.get("source") == "rules"            # written from the template because the AI model did not answer
+    doc["situation"] = doc.get("situation") or "conversation"  # "no_answer": nobody was reached, no conversation happened
     if doc["status"] == "approved" and steps and all(step["status"] in {"done", "skipped", "failed", "cancelled", "removed", "superseded"} for step in steps):
         doc["status"] = "completed"
     return doc
@@ -795,9 +902,13 @@ async def lead_journey(ws_id: str, lead_id: str, request: Request):
         raise HTTPException(404, "Lead not found")
     plans = await db.lead_plans.find({"workspace_id": ws_id, "lead_id": lead_id, "status": {"$ne": "superseded"}}).sort("created_at", -1).to_list(3)
     session = await db.plivo_call_sessions.find_one({"workspace_id": ws_id, "lead_id": lead_id, "call_brief.text": {"$gt": ""}}, sort=[("created_at", -1)])
+    latest = await db.plivo_call_sessions.find_one({"workspace_id": ws_id, "lead_id": lead_id}, sort=[("created_at", -1)])
     return {"plan": await plan_out(db, plans[0]) if plans else None, "insights": list(reversed(lead.get("ai_insights") or [])),
             "writing": bool((lead.get("ai_ops") or {}).get("plan_due")), "mode": plan_settings(ws)["lead_plans"],
-            "last_call_brief": (session or {}).get("call_brief")}
+            "last_call_brief": (session or {}).get("call_brief"),
+            # how the latest call was briefed about this lead: "ai", "fallback" (the model did not answer) or "skipped"; None for calls from before this was recorded
+            "last_call_context": {"source": latest.get("lead_context_source"), "note": latest.get("lead_context_note") or "", "at": latest.get("created_at")}
+            if latest and latest.get("lead_context_source") else None}
 
 
 @router.post("/lead/{lead_id}/write")

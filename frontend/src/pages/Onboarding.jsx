@@ -31,7 +31,6 @@ const srcIcon = (children) => <svg width="22" height="22" viewBox="0 0 24 24" fi
 const SOURCES = [
   { value: "ads_to_crm", label: "Ads to CRM", short: "Meta lead ads", sub: "Meta / Facebook lead ads, synced through our Google Sheet connector", tag: "Recommended", tone: "ai", path: "/settings/sources/meta-sheet", icon: srcIcon(<path d="M2 15c2-8 5-9 7-4s3 7 5 4 4-8 8 0" />) },
   { value: "landing_forms", label: "Landing page forms", short: "Landing page forms", sub: "Connect your landing page form, with country codes and UTM tracking", tag: "5 min", path: "/settings/sources/forms", icon: srcIcon(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></>) },
-  { value: "google_forms", label: "Google Forms", short: "Google Forms", sub: "New form responses become CRM leads", tag: "Coming soon", disabled: true, icon: srcIcon(<><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M4 9h16M4 15h16M10 3v18" /></>) },
   { value: "manual", label: "Add leads yourself", short: "Added by you", sub: "Create a lead in the CRM; the AI calls it automatically", tag: "Now", path: "/leads", icon: srcIcon(<path d="M12 5v14M5 12h14" />) },
 ];
 const DEFAULT_QUESTIONS = {
@@ -151,7 +150,6 @@ function CompanyStep({ state, wsId, onDone }) {
 /* ------------------------------------------------------------------ step 2 */
 function AboutStep({ state, user, onBack, onDone }) {
   const [name, setName] = useState(user?.name || "");
-  const [roleTitle, setRoleTitle] = useState(state.role_title || "");
   const [heard, setHeard] = useState(state.heard_from || "");
   const [workStart, setWorkStart] = useState(state.work_start || "09:00");
   const [zone, setZone] = useState(state.timezone || getAppTimezone());
@@ -164,7 +162,7 @@ function AboutStep({ state, user, onBack, onDone }) {
     setBusy(true); setError("");
     try {
       if (zone !== systemTimezone()) saveTimezonePreference("manual", zone);
-      const { data } = await api.put("/onboarding/profile", { role: state.role, name: name.trim(), role_title: roleTitle.trim(), heard_from: heard, work_start: workStart, timezone: zone });
+      const { data } = await api.put("/onboarding/profile", { role: state.role, name: name.trim(), heard_from: heard, work_start: workStart, timezone: zone });
       onDone(data, name.trim());
     } catch (err) { setError(errorText(err)); }
     finally { setBusy(false); }
@@ -173,7 +171,6 @@ function AboutStep({ state, user, onBack, onDone }) {
     <Heading step={2} title="Tell us a little about you">So your AI Manager knows who it’s working for.</Heading>
     <div className="qs-two">
       <Field label="Your name"><input className="sm-input" type="text" autoComplete="name" required value={name} onChange={(event) => setName(event.target.value)} /></Field>
-      <Field label="Your role"><input className="sm-input" type="text" autoComplete="organization-title" value={roleTitle} onChange={(event) => setRoleTitle(event.target.value)} placeholder={ROLES.find((r) => r.value === state.role)?.title || "Founder"} /></Field>
     </div>
     <fieldset className="qs-fieldset"><legend>How did you hear about us? <span>(optional)</span></legend>
       <div className="qs-chips">{HEARD.map(([value, label]) => <button key={value} type="button" className="qs-chip" aria-pressed={heard === value} onClick={() => setHeard(heard === value ? "" : value)}>{label}</button>)}</div>
@@ -331,9 +328,9 @@ function SourceStep({ wsId, onBack, onDone }) {
     finally { setBusy(false); }
   };
   return <form className="qs-card" onSubmit={submit}>
-    <Heading step={4} title="Where do your leads come from?">Connect one source. Every new lead gets a call within minutes.</Heading>
+    <Heading step={4} title="Where do your leads come from?">Connect one source. New leads are then called when your calling settings say.</Heading>
     <div className="qs-sources" role="group" aria-label="Lead source">
-      {SOURCES.map((option) => <button key={option.value} type="button" className="qs-src" aria-pressed={source === option.value} aria-disabled={option.disabled || undefined} onClick={() => { if (!option.disabled) setSource(option.value); }}>
+      {SOURCES.map((option) => <button key={option.value} type="button" className="qs-src" aria-pressed={source === option.value} onClick={() => setSource(option.value)}>
         <span className="qs-src-icon">{option.icon}</span>
         <span className="qs-src-body"><span className="qs-opt-title">{option.label}</span><span className="qs-opt-sub">{option.sub}</span></span>
         <span className="qs-src-tag" data-tone={option.tone}>{option.tag}</span>
@@ -368,7 +365,7 @@ function CallStep({ wsId, user, zone, onBack, onDone }) {
     Promise.all([api.get(`/workspaces/${wsId}/voice-agent`).catch(() => ({ data: null })), api.get(`/workspaces/${wsId}/onboarding/quick-start`).catch(() => ({ data: null }))]).then(([voice, quick]) => {
       if (!live) return;
       setAgent(voice.data); setDraft(quick.data);
-      setAgentName(voice.data?.profile?.agent_name || voice.data?.defaults?.agent_name || "Priya");
+      setAgentName(voice.data?.profile?.agent_name || "");
       setBusiness(quick.data?.company || voice.data?.profile?.business_name || voice.data?.defaults?.business_name || "");
     });
     return () => { live = false; };
@@ -430,7 +427,7 @@ function CallStep({ wsId, user, zone, onBack, onDone }) {
     <div className="qs-two" style={{ alignItems: "start" }}>
       <div className="qs-stack">
         <div className="qs-two">
-          <Field label="Agent name"><input className="sm-input" type="text" maxLength={50} value={agentName} onChange={(event) => setAgentName(event.target.value)} /></Field>
+          <Field label="Agent name" hint="Type the name your AI gives on the call."><input className="sm-input" type="text" maxLength={50} placeholder={`e.g. ${agent?.defaults?.agent_name || "Priya"}`} value={agentName} onChange={(event) => setAgentName(event.target.value)} /></Field>
           <Field label="Business name"><input className="sm-input" type="text" maxLength={120} value={business} onChange={(event) => setBusiness(event.target.value)} /></Field>
         </div>
         <div className="sm-field"><label htmlFor="qs-phone">Your phone number</label>
@@ -453,12 +450,25 @@ function CallStep({ wsId, user, zone, onBack, onDone }) {
   </form>;
 }
 
+/** When a new lead gets its AI call, read from the workspace's own calling settings. Empty until they load. */
+export function callTiming(settings) {
+  if (!settings) return "";
+  if (settings.call_mode === "scheduled") return "get an AI call at the time you set for each day";
+  if (settings.call_mode !== "automatic") return "";
+  const seconds = Number(settings.initial_delay_seconds) || 0;
+  if (!seconds) return "get an AI call straight away";
+  const amount = seconds < 60 ? [seconds, "second"] : seconds < 3600 ? [Math.round(seconds / 60), "minute"] : [Math.round(seconds / 360) / 10, "hour"];
+  return `get an AI call about ${amount[0]} ${amount[1]}${amount[0] === 1 ? "" : "s"} after they arrive`;
+}
+
 /* -------------------------------------------------------------------- done */
 function DoneStep({ wsId, user, onFinish }) {
   const [draft, setDraft] = useState(null);
   const [agent, setAgent] = useState(null);
   const [connected, setConnected] = useState(false);
+  const [calling, setCalling] = useState(null);
   useEffect(() => {
+    api.get(`/workspaces/${wsId}/crm/qualification/profiles`).then(({ data }) => setCalling(data?.calling_settings || {})).catch(() => setCalling({}));
     api.get(`/workspaces/${wsId}/onboarding/quick-start`).then(({ data }) => setDraft(data)).catch(() => setDraft({}));
     api.get(`/workspaces/${wsId}/voice-agent`).then(({ data }) => setAgent(data)).catch(() => {});
     api.get(`/workspaces/${wsId}/onboarding/checklist`).then(({ data }) => setConnected(Boolean(data.items?.find((item) => item.key === "lead_source")?.done))).catch(() => {});
@@ -473,17 +483,26 @@ function DoneStep({ wsId, user, onFinish }) {
     : trial?.status === "available" ? ["FREE AI CALLS", `${trial.calls_total} left`]
     : trial?.status === "expired" ? ["FREE AI CALLS", "Trial ended"] : ["AI CALLS", "Not set up yet"];
   const sourceText = source?.short || "your lead source";
+  // "Live" is said only when it is true: an agent that can call, and a way for leads to arrive.
+  const voiceReady = Boolean(agent) && (agent.active_type === "dedicated" || (agent.active_type === "master" && trial?.status === "active"));
+  const sourceReady = Boolean(source) && !needsConnecting;
+  const live = voiceReady && sourceReady;
+  const loading = !agent || !draft;
+  const timing = callTiming(calling);
+  const missing = [!voiceReady && "a voice agent", !sourceReady && (source ? `your ${sourceText} connection` : "a lead source")].filter(Boolean).join(" and ");
+  const when = timing ? `will ${timing}` : "are not called automatically yet: choose when in AI crew";
   return <div className="qs-done">
-    <span className="qs-done-mark">✓</span>
-    <h1>You’re live{firstName ? `, ${firstName}` : ""}.</h1>
-    <p className="qs-lead">{source?.value === "manual" ? "Leads you add to the CRM will get a call within 5 minutes." : needsConnecting ? `Finish connecting ${sourceText} and new leads will get a call within 5 minutes.` : `New leads from ${sourceText} will get a call within 5 minutes.`} Your AI Manager will plan tomorrow and ask before anything important goes out.</p>
+    <span className="qs-done-mark">{live ? "✓" : "…"}</span>
+    <h1>{loading ? "Checking your set-up…" : live ? `You’re live${firstName ? `, ${firstName}` : ""}.` : `Almost there${firstName ? `, ${firstName}` : ""}.`}</h1>
+    {!loading && <p className="qs-lead">{live ? (source.value === "manual" ? `Leads you add to the CRM ${when}.` : `New leads from ${sourceText} ${when}.`) : `Still missing: ${missing}. No lead is called until that is done.`}</p>}
     <ul className="qs-tiles">
       <li><p>LEAD SOURCE</p><p>{source?.short || "Not chosen yet"}</p></li>
       <li><p>QUESTIONS</p><p>{draft ? `${draft.questions?.length || 0} ready` : "…"}</p></li>
       <li><p>{calls[0]}</p><p>{calls[1]}</p></li>
     </ul>
-    <button type="button" className="sm-pri" onClick={() => onFinish("")}>Open my dashboard</button>
-    {needsConnecting && <p><button type="button" className="sm-link" onClick={() => onFinish(source.path)}>Connect {source.label} now</button></p>}
+    {!loading && !voiceReady && <p><button type="button" className="sm-pri" onClick={() => onFinish("/agents/voice")}>Set up the voice agent</button></p>}
+    {!loading && !sourceReady && <p><button type="button" className={voiceReady ? "sm-pri" : "sm-link"} onClick={() => onFinish(source ? source.path : "/settings/sources/add")}>{source ? `Connect ${source.label} now` : "Choose a lead source"}</button></p>}
+    <button type="button" className={loading || live ? "sm-pri" : "sm-link"} onClick={() => onFinish("")}>Open my dashboard</button>
     <p>Tip: add SalesMars to your phone’s home screen to approve things on the go.</p>
   </div>;
 }
@@ -504,7 +523,7 @@ export default function Onboarding() {
   useEffect(() => {
     api.get("/onboarding").then(({ data }) => {
       // Completed users reaching /welcome are setting up another workspace: start fresh.
-      if (data.completed) { setState({ step: "company", role: data.role, role_title: data.role_title, heard_from: data.heard_from, work_start: data.work_start, timezone: data.timezone }); return; }
+      if (data.completed) { setState({ step: "company", role: data.role, heard_from: data.heard_from, work_start: data.work_start, timezone: data.timezone }); return; }
       // Later steps need the workspace created on "Your business"; confirm it still exists before showing them.
       if (!data.workspace_id) { setState(data); return; }
       api.get(`/workspaces/${data.workspace_id}`).then(() => setWsId(data.workspace_id)).catch(() => {}).finally(() => setState(data));

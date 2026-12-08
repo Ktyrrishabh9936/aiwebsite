@@ -156,7 +156,64 @@ def agent_view(agent, channels, stages, activity=None):
             "stages": [{"key": stage["key"], "label": stage["label"]} for stage in covered], "custom_stages": bool(agent.get("stages")),
             "actions": agent.get("actions") or [], "capabilities": abilities, "status": agent_status(agent, abilities),
             "instructions": agent.get("instructions") or "", "context": CONTEXT_SOURCES,
-            "activity": activity or {"planned": 0, "done": 0, "failed": 0, "last_at": None}, "updated_at": agent.get("updated_at")}
+            "activity": activity or blank_activity(), "updated_at": agent.get("updated_at")}
+
+
+PERFORMANCE_DAYS = 7
+ANSWERED = {"CONNECTED", "CALLBACK_REQUESTED"}
+CONTEXT_LABELS = {"ai": "ai", "deterministic_fallback": "fallback", "deterministic": "no_model", "skipped": "skipped"}
+
+
+def blank_activity():
+    """What one agent (or one role) did in the last PERFORMANCE_DAYS days. Every number is counted from stored actions."""
+    return {"planned": 0, "done": 0, "failed": 0, "skipped": 0, "skipped_by_reason": {}, "last_at": None, "calls_placed": 0, "calls_answered": 0, "emails_sent": 0}
+
+
+def count_action(entry, action, open_states):
+    status = action.get("status")
+    if status in open_states:
+        entry["planned"] += 1
+    elif status in {"done", "failed"}:
+        entry[status] += 1
+    elif status in {"skipped", "cancelled"}:
+        entry["skipped"] += 1
+        code = action.get("skip_reason") or "not_recorded"   # steps skipped before reasons were stored
+        entry["skipped_by_reason"][code] = entry["skipped_by_reason"].get(code, 0) + 1
+    if action.get("kind") == "call" and (status in {"done", "in_progress"} or action.get("call_session_id")):
+        entry["calls_placed"] += 1
+        entry["calls_answered"] += action.get("call_outcome") in ANSWERED
+    if action.get("kind") == "email" and status == "done":
+        entry["emails_sent"] += 1
+    if status in {"done", "in_progress"}:
+        entry["last_at"] = max(filter(None, (entry["last_at"], action.get("updated_at"))), default=None)
+
+
+async def strategist_performance(db, ws_id, since):
+    """Orbit: the lead plans it wrote and what became of them, and the insights it left on leads."""
+    plans = await db.lead_plans.find({"workspace_id": ws_id, "created_at": {"$gte": since}},
+                                     {"status": 1, "source": 1, "approval": 1, "situation": 1, "created_at": 1}).to_list(5000)
+    leads = await db.crm_leads.find({"workspace_id": ws_id, "ai_insights": {"$exists": True}}, {"ai_insights": 1}).to_list(3000)
+    decided = [plan for plan in plans if plan.get("status") in {"approved", "rejected"}]
+    return {"plans_written": len(plans), "plans_from_template": sum(plan.get("source") == "rules" for plan in plans),
+            "plans_after_no_answer": sum(plan.get("situation") == "no_answer" for plan in plans),
+            "approved": sum(plan.get("status") == "approved" for plan in plans),
+            "approved_automatically": sum(plan.get("status") == "approved" and (plan.get("approval") or {}).get("via") == "auto" for plan in plans),
+            "rejected": sum(plan.get("status") == "rejected" for plan in decided), "replaced": sum(plan.get("status") == "superseded" for plan in plans),
+            "waiting": await db.lead_plans.count_documents({"workspace_id": ws_id, "status": "pending"}),   # everything waiting now, whenever it was written
+            "insights": sum(1 for lead in leads for item in lead.get("ai_insights") or [] if isinstance(item, dict) and str(item.get("at") or "") >= since),
+            "last_at": max((plan.get("created_at") for plan in plans if plan.get("created_at")), default=None)}
+
+
+async def calling_performance(db, ws_id, since):
+    """The one voice agent: every call it placed (first calls, retries and calls for the roles) and how each was briefed."""
+    sessions = await db.plivo_call_sessions.find({"workspace_id": ws_id, "created_at": {"$gte": since}},
+                                                 {"answered_at": 1, "status": 1, "lead_context_source": 1, "call_brief": 1, "created_at": 1}).to_list(5000)
+    context = {"ai": 0, "fallback": 0, "no_model": 0, "skipped": 0, "not_recorded": 0}
+    for session in sessions:
+        context[CONTEXT_LABELS.get(session.get("lead_context_source"), "not_recorded")] += 1
+    return {"calls_placed": len(sessions), "calls_answered": sum(bool(session.get("answered_at")) for session in sessions),
+            "calls_with_brief": sum(bool((session.get("call_brief") or {}).get("text")) for session in sessions),
+            "lead_context": context, "last_at": max((session.get("created_at") for session in sessions if session.get("created_at")), default=None)}
 
 
 async def team(db, ws_id, ws=None):
@@ -166,21 +223,24 @@ async def team(db, ws_id, ws=None):
     agents, channels, crm_settings = await asyncio.gather(ensure_agents(db, ws_id), channel_status(db, ws_id, ws), ensure_crm_settings(db, ws_id))
     ws = ws or await db.workspaces.find_one({"_id": ObjectId(ws_id)}) or {}
     stages = stage_list(crm_settings.get("states"))
-    since = (utcnow() - timedelta(days=7)).isoformat()
+    since = (utcnow() - timedelta(days=PERFORMANCE_DAYS)).isoformat()
     recent = await db.ai_ops_actions.find({"workspace_id": ws_id, "created_at": {"$gte": since}, "agent_id": {"$exists": True}},
-                                          {"agent_id": 1, "status": 1, "updated_at": 1}).to_list(5000)
-    activity = {}
+                                          {"agent_id": 1, "agent_role": 1, "kind": 1, "status": 1, "updated_at": 1, "skip_reason": 1, "call_outcome": 1,
+                                           "call_session_id": 1}).to_list(5000)
+    role_of = {str(agent["_id"]): agent.get("role") or "custom" for agent in agents}
+    activity, roles = {}, {}
     for action in recent:
-        entry = activity.setdefault(action.get("agent_id"), {"planned": 0, "done": 0, "failed": 0, "last_at": None})
-        bucket = "planned" if action.get("status") in OPEN else "done" if action.get("status") == "done" else "failed" if action.get("status") == "failed" else None
-        if bucket:
-            entry[bucket] += 1
-        if action.get("status") in {"done", "in_progress"}:
-            entry["last_at"] = max(filter(None, (entry["last_at"], action.get("updated_at"))), default=None)
+        if not action.get("agent_id"):
+            continue   # a task for the owner, not an agent's work
+        count_action(activity.setdefault(action["agent_id"], blank_activity()), action, OPEN)
+        count_action(roles.setdefault(action.get("agent_role") or role_of.get(str(action["agent_id"])) or "custom", blank_activity()), action, OPEN)
     views = [agent_view(agent, channels, stages, activity.get(str(agent["_id"]))) for agent in agents]
+    strategist, calling = await asyncio.gather(strategist_performance(db, ws_id, since), calling_performance(db, ws_id, since))
     owners = Counter(stage["key"] for view in views if view["enabled"] for stage in view["stages"])
     run = await db.ai_ops_runs.find_one({"workspace_id": ws_id}, sort=[("created_at", -1)])
     return {"agents": views, "channels": channels, "stages": stages,
+            # Counted from stored actions, plans, call sessions and insights of the last PERFORMANCE_DAYS days. A role nobody worked in is absent.
+            "performance": {"days": PERFORMANCE_DAYS, "since": since, "roles": roles, "strategist": strategist, "calling": calling},
             "unassigned_stages": [stage for stage in stages if not owners.get(stage["key"])],
             "roles": [{"key": key, "name": value["name"], "description": value["description"], "actions": value["actions"]} for key, value in ROLES.items()],
             "manager": {**{key: value for key, value in settings_out(ws).items() if key in {"enabled", "run_time", "timezone", "next_run_at", "plan_approval", "configured"}},

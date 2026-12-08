@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useOutletContext } from "react-router-dom";
+import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
@@ -148,6 +148,18 @@ export default function Home() {
     } catch (e) { reply(aiErrorMessage(e)); }
     finally { setStreaming(false); }
   };
+
+  // A request handed over from another page (?ask=…) is sent once, then taken out of the address so a reload does not send it again.
+  const [params, setParams] = useSearchParams();
+  const ask = params.get("ask");
+  const asked = useRef("");
+  useEffect(() => {
+    if (!ask) { asked.current = ""; return; }
+    if (asked.current === ask || streaming || aiStatus.state === "checking") return;
+    asked.current = ask;
+    setParams((current) => { const next = new URLSearchParams(current); next.delete("ask"); return next; }, { replace: true });
+    send(ask);
+  });
 
   return <div className="sm hm">
     <div className="hm-main">

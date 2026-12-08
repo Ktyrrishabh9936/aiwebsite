@@ -2,13 +2,13 @@ import { Link } from "react-router-dom";
 import "../styles/salesmars.css";
 import "./SettingsNav.css";
 
-// The seven settings sections of the design, each on its own route under /settings.
+// The six settings sections of the design, each on its own route under /settings.
 export const SETTINGS_SECTIONS = [
   ["sources", "Lead sources & team", "settings"], ["voice", "Voice & channels", "settings/voice"], ["crm", "CRM setup", "settings/crm"],
-  ["usage", "Plan & usage", "settings/usage"], ["workspace", "Workspace", "settings/workspace"], ["app", "App & alerts", "settings/app"], ["developer", "Developer", "settings/developer"],
+  ["usage", "Plan & usage", "settings/usage"], ["workspace", "Workspace", "settings/workspace"], ["app", "App & alerts", "settings/app"],
 ];
 // Older links such as settings#voice or settings#sms open the tab that now holds that section.
-export const OLD_HASHES = { voice: "settings/voice", "daily-ai": "settings/voice", connectors: "settings/voice", sms: "settings/voice", app: "settings/app", developer: "settings/developer", billing: "settings/usage" };
+export const OLD_HASHES = { voice: "settings/voice", "daily-ai": "settings/voice", connectors: "settings/voice", sms: "settings/voice", app: "settings/app", developer: "settings/usage", billing: "settings/usage" };
 
 // Help on every Settings tab writes to the same support address the setup screens show.
 export const SUPPORT_EMAIL = "admin@arevei.com";

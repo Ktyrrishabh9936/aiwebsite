@@ -216,6 +216,71 @@ def test_call_guards_do_not_call_daily_cap_recent_call_and_first_call_owner(monk
     run(scenario())
 
 
+def test_do_not_call_silences_every_channel_and_only_the_owner_is_still_told(monkeypatch):
+    async def scenario():
+        world = World(monkeypatch)
+        auto = await world.automation([step("email", 0, "Hello {{first_name}}", subject="Hi"), step("whatsapp", 0, "Hi there"), step("notify", 0, "Look at {{first_name}}")])
+        moment = NOW + timedelta(minutes=1)
+        lead = await world.lead(created=moment, do_not_call=True)
+        await automations.enrol(world.db, auto, lead, moment)
+        await world.tick(moment + timedelta(minutes=1))
+        by_kind = {row["kind"]: row for row in world.runs(lead_id=str(lead["_id"]))}
+        assert (by_kind["email"]["status"], by_kind["whatsapp"]["status"], by_kind["notify"]["status"]) == ("skipped", "skipped", "done")
+        assert by_kind["email"]["skip_reason"] == "do_not_call" and "any channel" in by_kind["whatsapp"]["detail"]
+        assert not world.emails and not world.calls and [title for title, _ in world.told] == ["Flow: Priya Sharma"]
+    run(scenario())
+
+
+def test_hand_to_a_human_is_checked_against_the_call_and_the_owner_is_told_when_it_is_met(monkeypatch):
+    async def scenario():
+        import llm_service
+        world = World(monkeypatch)
+        world.ws["automation_rules"] = {"handover": "when they ask for a discount"}
+        verdicts = []
+
+        async def model(model_id, system, prompt, **kwargs):
+            assert "handed to a person" in system and "when they ask for a discount" in prompt
+            if isinstance(verdicts[0], Exception):
+                raise verdicts[0]
+            return verdicts[0]
+        monkeypatch.setattr(llm_service, "generate_json", model)
+        auto = await world.automation([step("call", 0, "Follow up", step_id="c1"), step("email", 0, "Thanks for your time", subject="Thanks", condition="call_answered", parent="c1")])
+
+        async def answered_call(start, verdict, summary="Asked whether a discount is possible."):
+            verdicts[:] = [verdict]
+            lead = await world.lead(created=start, call_attempt_count=1)
+            await automations.enrol(world.db, auto, lead, start)
+            await world.tick(start + timedelta(minutes=1))
+            world.db.plivo_call_sessions.docs[-1].update(status="completed", answered_at=(start + timedelta(minutes=2)).isoformat())
+            if summary:
+                await world.db.crm_leads.update_one({"_id": lead["_id"]}, {"$set": {"last_call_at": (start + timedelta(minutes=3)).isoformat(), "last_call_outcome": "CONNECTED",
+                                                                                   "qualification_call": {"summary": summary, "transcript": ""}}})
+            await world.tick(start + timedelta(minutes=5))   # the call's result is read; the rule is checked in the same pass
+            await world.tick(start + timedelta(minutes=6))   # the answered branch would send its email now
+            return lead, world.runs(lead_id=str(lead["_id"]), step_id="c1")[0]
+
+        lead, call = await answered_call(NOW, {"met": True, "why": "They asked for a discount."})
+        assert call["handover_check"] == "met" and call["handover_detail"] == "They asked for a discount."
+        assert world.told[-1][0] == "Over to you: Priya Sharma" and "when they ask for a discount" in world.told[-1][1]
+        branch = world.runs(lead_id=str(lead["_id"]), kind="email")[0]
+        assert branch["status"] == "skipped" and branch["skip_reason"] == "handed_over" and not world.emails   # the AI steps back once a person has it
+
+        told = len(world.told)
+        lead, call = await answered_call(NOW + timedelta(hours=2), {"met": False, "why": ""})
+        assert call["handover_check"] == "not_met" and len(world.told) == told and [mail["subject"] for mail in world.emails] == ["Thanks"]
+
+        # no summary ever arrives, or the model is down: after the wait the run says the rule was not checked, and nobody is told it was met
+        start = NOW + timedelta(hours=4)
+        lead, call = await answered_call(start, RuntimeError("model offline"), summary="")
+        assert call["handover_check"] == "pending"
+        await world.tick(start + timedelta(minutes=50))
+        call = world.runs(lead_id=str(lead["_id"]), step_id="c1")[0]
+        assert call["handover_check"] == "not_checked" and call["handover_detail"] == "The call's summary did not arrive." and len(world.told) == told
+        stats, _ = await automations.stats_for(world.db, world.ws_id, start + timedelta(hours=1))
+        assert stats["handed_over"] == 1 and stats["handover_not_checked_week"] == 1
+    run(scenario())
+
+
 def test_a_lead_who_asked_for_no_contact_is_never_enrolled(monkeypatch):
     async def scenario():
         world = World(monkeypatch)

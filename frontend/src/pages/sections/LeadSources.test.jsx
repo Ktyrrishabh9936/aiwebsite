@@ -45,12 +45,12 @@ test("Add a lead source shows each source with its real state and a working link
   await act(async () => root.render(<LeadSourceAdd />));
   await flush();
   const cards = [...container.querySelectorAll(".ls-card")];
-  expect(cards.map((card) => card.querySelector("h2").textContent)).toEqual(["Meta lead ads", "Landing page form", "Google Sheet", "CSV import", "Add by hand", "API or webhook"]);
+  expect(cards.map((card) => card.querySelector("h2").textContent)).toEqual(["Google Sheet (Meta lead ads or any sheet)", "Landing page form", "CSV import", "Add by hand", "API or webhook"]);
   expect(cards[0].querySelector(".st-pill").textContent).toBe("Connected");
   expect(cards[1].textContent).toContain("1 form live");
   expect(cards[1].textContent).toContain("4 leads from 1 form");
   expect(cards.map((card) => card.querySelector("a").getAttribute("href"))).toEqual(["/app/w/w1/settings/sources/meta-sheet", "/app/w/w1/settings/sources/forms",
-    "/app/w/w1/settings/sources/meta-sheet", "/app/w/w1/leads", "/app/w/w1/leads", "/app/w/w1/settings/sources/forms"]);
+    "/app/w/w1/leads", "/app/w/w1/leads", "/app/w/w1/settings/sources/forms"]);
 });
 
 test("Add a lead source says so when nothing is connected", async () => {

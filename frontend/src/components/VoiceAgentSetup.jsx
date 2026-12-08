@@ -42,7 +42,7 @@ export function VoiceAgentBanner({ workspaceId }) {
       <div>
         <p>{ended ? "Your free voice agent trial has ended" : "Set up your AI voice agent"}</p>
         <p>{ended ? "Your settings and call history are kept. Connect your own agent to keep calling new leads."
-          : `It calls every new lead within minutes, qualifies them and updates the CRM.${trialOpen ? ` Try it free for ${state.trial.days} days.` : ""}`}</p>
+          : `It calls each new lead when your calling settings say, qualifies them and updates the CRM.${trialOpen ? ` Try it free for ${state.trial.days} days.` : ""}`}</p>
       </div>
       <div className="va-actions">
         <button type="button" onClick={dismiss} className="va-btn">Later</button>

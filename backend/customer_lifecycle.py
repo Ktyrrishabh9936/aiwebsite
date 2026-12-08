@@ -66,6 +66,21 @@ async def customer_history(db, ws_id, customer_id, currency="INR"):
     return result
 
 
+async def customer_totals(db, ws_id):
+    """Collected and outstanding money across every customer of the workspace, not one page of them."""
+    roots = await db.crm_leads.find({"workspace_id": ws_id, "customer_id": None, "customer_deleted_at": None, "is_test_lead": {"$ne": True},
+                                     "$or": [{"customer_status": "customer"}, {"status": "won"}]}).to_list(None)
+    ids = {str(root["_id"]) for root in roots}
+    # Archived repeat deals stay in, the same as in each customer's own lifetime value.
+    repeats = await db.crm_leads.find({"workspace_id": ws_id, "customer_id": {"$nin": [None, ""]}, "is_test_lead": {"$ne": True}}).to_list(None)
+    collected = outstanding = Decimal(0)
+    for lead in [*roots, *(deal for deal in repeats if deal.get("customer_id") in ids)]:
+        paid, due, _ = payment_state(lead)
+        collected += paid
+        outstanding += due
+    return {"collected_total": str(collected), "outstanding_total": str(outstanding)}
+
+
 @router.get("")
 async def customers(ws_id: str, request: Request, page: int = 1, limit: int = 25, search: str = ""):
     import re
@@ -84,7 +99,7 @@ async def customers(ws_id: str, request: Request, page: int = 1, limit: int = 25
     open_upsells = await db.crm_leads.count_documents({
         "workspace_id": ws_id, "customer_id": {"$nin": [None, ""]}, "deleted_at": None, "is_test_lead": {"$ne": True},
         "status": {"$nin": ["won", "lost"]}, "customer_status": {"$ne": "customer"}})
-    return {"items": rows, "total": total, "page": page, "limit": limit, "open_upsells": open_upsells}
+    return {"items": rows, "total": total, "page": page, "limit": limit, "open_upsells": open_upsells, **await customer_totals(db, ws_id)}
 
 
 @router.get("/{customer_id}")

@@ -172,3 +172,7 @@
   .sm.bn { padding: 16px; } .bn-grid, .bn-hgrid, .bn-g2, .bn-g3 { grid-template-columns: 1fr; }
   .bn-nav { position: static; flex-direction: row; flex-wrap: wrap; } .sm .bn-nav a { gap: 8px; } .sm .bn-nav button { margin-top: 0; border-top: 0; }
 }
+
+.bn-facts { margin: 0 0 10px; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 20px; }
+.bn-facts dt { font-size: 12px; color: var(--sm-text-secondary); }
+.bn-facts dd { margin: 2px 0 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }

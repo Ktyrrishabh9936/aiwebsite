@@ -74,14 +74,25 @@ def build_items(facts, ws_id):
                           "Add your website or fill in the basics yourself.", "Open business brain", f"{base}/brain"))
     if not facts.get("lead_source"):
         items.append(item("lead_source", "setup", "No lead source is connected, so leads have to be added by hand.",
-                          "Connect Meta lead ads, a Google Sheet or a website form.", "Connect a source", f"{base}/settings"))
+                          "Connect a Google Sheet (Meta lead ads or any sheet) or a website form.", "Connect a source", f"{base}/settings"))
     if not facts.get("daily_run"):
         items.append(item("daily_run", "setup", "The daily AI run is off, so there is no plan for the AI each morning.",
                           "Choose a run time and what the AI may do on its own.", "Set daily run", f"{base}/agents/autonomy"))
-    if not facts.get("manager_line"):
+    # The AI Manager phone line is a private test: it is offered only where Arevei has switched it on.
+    if facts.get("manager_line_enabled") and not facts.get("manager_line"):
         items.append(item("manager_line", "optional", "Your phone is not linked to the AI Manager line.",
                           "Add your number to call your AI Manager for a report.", "Add number", f"{base}/settings/voice"))
     return sorted(items, key=lambda row: LEVELS.index(row["level"]))
+
+
+def sheet_source_query(ws_id):
+    """A Google Sheet counts as a lead source once a sheet is chosen: the same rule as the workspace card and Settings."""
+    return {"workspace_id": ws_id, "spreadsheet_id": {"$nin": [None, ""]}}
+
+
+def manager_line_enabled():
+    import manager_voice
+    return bool(manager_voice.configuration()["enabled"])
 
 
 async def gather_facts(db, ws_id, workspace, user):
@@ -94,7 +105,8 @@ async def gather_facts(db, ws_id, workspace, user):
         voice_agent_state(db, ws_id),
         db.lead_forms.find_one({"workspace_id": ws_id, "status": "active"}, {"_id": 1}),
         db.workflows.find_one({"workspace_id": ws_id, "kind": "ads_to_crm", "status": "published"}, {"_id": 1}),
-        db.google_sheet_connections.find_one({"workspace_id": ws_id}, {"_id": 1}),
+        # A Google account with no sheet chosen brings in no leads, so it is not a lead source yet.
+        db.google_sheet_connections.find_one(sheet_source_query(ws_id), {"_id": 1}),
         db.ai_manager_voice_connections.find_one({"workspace_id": ws_id, "user_id": str(user["_id"]), "enabled": True}, {"_id": 1}),
         db.account_plans.find_one({"user_id": owner_id}),
         db.users.find_one({"_id": ObjectId(owner_id)}, {"role": 1}) if ObjectId.is_valid(owner_id) else asyncio.sleep(0),
@@ -105,6 +117,7 @@ async def gather_facts(db, ws_id, workspace, user):
     return {
         "now": now, "voice": voice, "lead_source": bool(form or ads or sheet), "brain_status": workspace.get("brain_status"),
         "daily_run": bool((workspace.get("ai_ops") or {}).get("enabled")), "manager_line": bool(line),
+        "manager_line_enabled": manager_line_enabled(),
         "plan": {"plan": plans.effective_plan(doc, now), "grace": grace, "exempt": (owner or {}).get("role") == "admin" or not owner_id},
         "credits": await plans.ai_credits(db, doc, workspace_ids, now),
     }

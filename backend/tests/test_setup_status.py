@@ -3,7 +3,8 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 
 import plans
-from setup_status import build_items
+from setup_status import build_items, sheet_source_query
+from tests.fake_mongo import matches
 
 NOW = datetime(2026, 12, 7, 10, tzinfo=timezone.utc)
 READY = {"now": NOW, "voice": {"active_type": "dedicated", "calling_enabled": True, "trial": {"status": "unavailable"}},
@@ -20,7 +21,7 @@ def test_nothing_to_show_when_everything_is_set_up():
 
 
 def test_missing_voice_agent_is_first_and_cannot_be_hidden():
-    items = build_items({**READY, "voice": {"active_type": None, "trial": {"status": "available"}}, "lead_source": False, "daily_run": False, "manager_line": False}, "ws1")
+    items = build_items({**READY, "voice": {"active_type": None, "trial": {"status": "available"}}, "lead_source": False, "daily_run": False, "manager_line": False, "manager_line_enabled": True}, "ws1")
     assert [row["key"] for row in items] == ["voice", "lead_source", "daily_run", "manager_line"]
     assert (items[0]["level"], items[0]["dismissible"], items[0]["href"]) == ("blocking", False, "/app/w/ws1/agents/voice")
     assert "free trial" in items[0]["how"]
@@ -110,3 +111,21 @@ def test_plan_catalogue_carries_credits_and_automations_and_admin_can_change_cre
     finally:
         plans.apply_limits([])
     assert plans.PLANS["growth"]["ai_credits"] == 10000
+
+
+def test_manager_phone_line_is_offered_only_where_it_is_switched_on():
+    # The line is a private test behind an Arevei flag: with the flag off nobody is nagged to link a phone.
+    assert keys(manager_line=False) == []
+    assert keys(manager_line=False, manager_line_enabled=False) == []
+    assert keys(manager_line=False, manager_line_enabled=True) == ["manager_line"]
+    assert keys(manager_line=True, manager_line_enabled=True) == []
+
+
+def test_a_google_account_without_a_chosen_sheet_is_not_a_lead_source():
+    query = sheet_source_query("ws1")
+    assert matches({"workspace_id": "ws1", "spreadsheet_id": "sheet-1"}, query)
+    assert not matches({"workspace_id": "ws1"}, query)                           # Google connected, no sheet chosen
+    assert not matches({"workspace_id": "ws1", "spreadsheet_id": ""}, query)
+    assert not matches({"workspace_id": "other", "spreadsheet_id": "sheet-1"}, query)
+    text = build_items({**READY, "lead_source": False}, "ws1")[0]["how"]
+    assert text == "Connect a Google Sheet (Meta lead ads or any sheet) or a website form."

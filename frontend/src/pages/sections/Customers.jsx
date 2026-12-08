@@ -19,7 +19,7 @@ export function shortMoney(value, currency = "INR") {
 }
 
 export default function Customers() {
-  const { ws, shell } = useOutletContext();
+  const { ws } = useOutletContext();
   const nav = useNavigate();
   const [data, setData] = useState(null), [error, setError] = useState(""), [page, setPage] = useState(1);
   const [search, setSearch] = useState(""), [selected, setSelected] = useState(null);
@@ -48,9 +48,8 @@ export default function Customers() {
   };
   const open = (customer) => { setSelected(customer); setRequest(""); setKind("upsell"); };
   const items = data?.items || [];
-  const totals = shell?.analytics?.totals;
-  // Collected and outstanding come from the workspace totals; before those load, the page's own rows are added up.
-  const sum = (key) => items.reduce((total, customer) => total + Number(customer[key] || 0), 0);
+  // Collected and outstanding are totals over every customer, added up by the server; a page of rows is never summed here.
+  const total = (value) => (value == null ? "—" : money(value));
   const bought = (customer) => (customer.deals || []).filter((deal) => deal.status === "won" || deal.kind === "initial").map((deal) => deal.product || deal.request).filter(Boolean).filter((name, index, all) => all.indexOf(name) === index).slice(0, 3).join(" · ") || "—";
 
   return <div className="sm ld cu">
@@ -59,9 +58,9 @@ export default function Customers() {
     <nav aria-label="Leads and customers" className="ld-switch"><Link to={`/app/w/${ws.id}/leads`}>Leads</Link><Link to={`/app/w/${ws.id}/customers`} aria-current="page">Customers</Link></nav>
     <div className="cu-stats">
       <div><p>CUSTOMERS</p><p>{data ? data.total : "…"}</p></div>
-      <div><p>COLLECTED</p><p>{data ? money(totals?.payments_collected ?? sum("ltv")) : "…"}</p></div>
-      <div><p>OUTSTANDING</p><p>{data ? money(totals?.due_amount ?? sum("outstanding")) : "…"}</p></div>
-      <div><p>OPEN UPSELLS</p><p>{data ? data.open_upsells ?? sum("open_opportunities") : "…"}</p></div>
+      <div><p>COLLECTED</p><p>{data ? total(data.collected_total) : "…"}</p></div>
+      <div><p>OUTSTANDING</p><p>{data ? total(data.outstanding_total) : "…"}</p></div>
+      <div><p>OPEN UPSELLS</p><p>{data ? data.open_upsells ?? "—" : "…"}</p></div>
     </div>
     {error && <p role="alert" className="sm-alert">{error}</p>}
     <section aria-label="Customers" className="ld-list"><div className="ld-scroll"><table>
@@ -72,7 +71,7 @@ export default function Customers() {
           <td><p><b>{money(customer.ltv)}</b>{customer.capped ? "+" : ""}</p>{Number(customer.outstanding) > 0 && <p><span data-tone="warn">{money(customer.outstanding)} due</span></p>}</td>
           <td><p className="ld-muted">{bought(customer)}</p></td>
           <td><p>{customer.open_opportunities ? `${customer.open_opportunities} open` : "—"}</p></td>
-          <td><div className="cu-row-actions"><button type="button" className="ld-mini" onClick={() => open(customer)}>View lifecycle</button>{!customer.archived && <button type="button" className="ld-mini" onClick={() => open(customer)}>+ Upsell lead</button>}</div></td>
+          <td><div className="cu-row-actions"><button type="button" className="ld-mini" onClick={() => open(customer)}>{customer.archived ? "View lifecycle" : "Lifecycle and upsell"}</button></div></td>
         </tr>)}
         {data && items.length === 0 && <tr><td colSpan={5} className="ld-none">{search ? "No customers match." : "No customers yet. A lead becomes a customer when you mark it Won."}</td></tr>}
         {!data && !error && <tr><td colSpan={5} className="ld-none">Loading customers…</td></tr>}

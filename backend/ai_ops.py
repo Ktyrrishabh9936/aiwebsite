@@ -180,6 +180,9 @@ class SettingsInput(BaseModel):
     meeting_duration_minutes: int = Field(default=30, ge=10, le=240)
     meeting_hours: MeetingHours = Field(default_factory=lambda: MeetingHours(start="10:00", end="18:00"))
     meeting_days: list[int] = Field(default_factory=lambda: [0, 1, 2, 3, 4, 5], min_length=1, max_length=7)
+    # "Run lead plans on their own": review (the owner approves each plan), auto (calls and emails go out without a click) or off.
+    # Left out, the stored choice is kept. It does not depend on the daily run.
+    lead_plans: str | None = Field(default=None, pattern="^(review|auto|off)$")
 
     @field_validator("timezone")
     @classmethod
@@ -219,9 +222,10 @@ async def access(request, ws_id):
 
 
 def settings_out(ws):
+    from lead_plans import MODES as PLAN_MODES, plan_settings
     stored = ws.get("ai_ops") or {}
     return {**settings_of(ws), "configured": bool(stored.get("configured_at")), "next_run_at": stored.get("next_run_at") if stored.get("enabled") else None,
-            "last_run_at": stored.get("last_run_at")}
+            "last_run_at": stored.get("last_run_at"), "lead_plans": plan_settings(ws)["lead_plans"], "lead_plans_chosen": stored.get("lead_plans") in PLAN_MODES}
 
 
 @router.get("/settings")
@@ -236,12 +240,19 @@ async def get_settings(ws_id: str, request: Request):
 async def save_settings(ws_id: str, request: Request, body: SettingsInput):
     db, user, ws = await access(request, ws_id)
     values = body.model_dump()
+    plan_mode = values.pop("lead_plans")
     if minutes_of(values["meeting_hours"]["end"]) - minutes_of(values["meeting_hours"]["start"]) < values["meeting_duration_minutes"]:
         raise HTTPException(422, "Meeting hours must be longer than one meeting")
     now = utcnow()
     updates = {f"ai_ops.{key}": value for key, value in values.items()}
     updates["ai_ops.next_run_at"] = next_run_at(values, now).isoformat() if values["enabled"] else None
     updates["ai_ops.updated_at"] = now.isoformat()
+    if plan_mode is not None:
+        updates["ai_ops.lead_plans"] = plan_mode
+    elif (ws.get("ai_ops") or {}).get("lead_plans") not in ("review", "auto", "off"):
+        # Saving the daily run must never switch lead plans to automatic by itself: what applied before the save is written down.
+        from lead_plans import plan_settings
+        updates["ai_ops.lead_plans"] = plan_settings(ws)["lead_plans"]
     if not (ws.get("ai_ops") or {}).get("configured_at"):
         updates["ai_ops.configured_at"] = now.isoformat()
     if values["enabled"] and not (ws.get("ai_ops") or {}).get("enabled"):
@@ -910,47 +921,82 @@ async def approve_plan(db, ws_id, run, by, now, skip=()):
 
 
 # ---------------------------------------------------------------- executing actions
+MAX_DEFERRALS = 3   # a step moved this many times for a daily limit is closed with the reason instead of waiting for ever
+SKIP_REASONS = {
+    "daily_run_off": "The daily AI run is switched off", "lead_plans_off": "Lead plans are switched off", "lead_removed": "The lead no longer exists",
+    "stage_changed": "The lead's stage changed", "agent_off": "The agent was switched off", "calls_off": "AI calls are switched off",
+    "emails_off": "AI emails are switched off", "no_phone": "No phone number", "do_not_call": "Marked do-not-call", "already_called": "Already called since the plan",
+    "call_limit": "Daily call limit", "email_limit": "Daily email limit", "calling_off": "Calling is switched off", "outside_hours": "Outside calling hours",
+    "call_active": "A call was already in progress", "no_email": "No usable email address", "recently_emailed": "Emailed in the last day",
+    "call_refused": "The call could not be started", "nothing_to_run": "Nothing to run",
+}
+
+
+def stopped(code, text, status="skipped"):
+    """A step that will not run: the status, the sentence the owner reads and the reason code reports count by."""
+    return status, text, {"skip_reason": code}
+
+
+def moved(action, code, text, when, final):
+    """Move a step to a later time and say why; after MAX_DEFERRALS moves it is closed with ``final`` instead."""
+    count = int(action.get("deferrals") or 0)
+    if count >= MAX_DEFERRALS:
+        return stopped(code, final)
+    return "scheduled", text, {"scheduled_for": when.isoformat(), "deferrals": count + 1, "defer_reason": code}
+
+
+def next_local_day(now, zone):
+    return (now.astimezone(zone) + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+
+
 async def perform(db, action, now):
     """Carry out one due action. Returns (status, result text, extra fields)."""
     ws_id, lead_id = action["workspace_id"], action["lead_id"]
     ws = await db.workspaces.find_one({"_id": ObjectId(ws_id)})
     from_lead_plan = action.get("source") == "lead_plan"  # approved for this one lead, so it does not need the daily run
     if not ws or not (settings_of(ws)["enabled"] or from_lead_plan):
-        return "cancelled", "The daily AI run is switched off.", {}
+        return stopped("daily_run_off", "The daily AI run is switched off.", "cancelled")
     if from_lead_plan and (ws.get("ai_ops") or {}).get("lead_plans") == "off":
-        return "cancelled", "Lead plans are switched off.", {}
+        return stopped("lead_plans_off", "Lead plans are switched off.", "cancelled")
     settings = settings_of(ws)
     lead = await db.crm_leads.find_one({"_id": ObjectId(lead_id), "workspace_id": ws_id})
     if not lead or lead.get("deleted_at"):
-        return "skipped", "The lead no longer exists.", {}
+        return stopped("lead_removed", "The lead no longer exists.")
     from crm import ensure_crm_settings
     category = stage_category(lead, (await ensure_crm_settings(db, ws_id)).get("states") or [])
     if category == "lost" or (category == "customer" and action.get("segment") == "pipeline"):
-        return "skipped", "The lead's stage changed after the plan was made.", {}
+        return stopped("stage_changed", "The lead's stage changed after the plan was made.")
     contact = lead_contact(lead)
     agent = await db.ai_agents.find_one({"_id": ObjectId(action["agent_id"]), "workspace_id": ws_id}) if ObjectId.is_valid(str(action.get("agent_id"))) else None
     if action.get("agent_id") and (not agent or not agent.get("enabled")):
-        return "skipped", f"The {action.get('agent_name') or 'agent'} was switched off after the plan was made.", {}
+        return stopped("agent_off", f"The {action.get('agent_name') or 'agent'} was switched off after the plan was made. Switch it on in AI crew, or do this step yourself.")
     day_start = now.astimezone(zone_of(settings)).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc).isoformat()
     used = await db.ai_ops_actions.count_documents({"workspace_id": ws_id, "kind": action["kind"], "status": {"$in": ["done", "in_progress"]},
                                                     "started_at": {"$gte": day_start}})
     if action["kind"] == "call":
         from plivo_calls import ensure_calling_workflow_config, next_calling_window_start, start_qualification_call, within_calling_window
         if settings["calls"] == "off":
-            return "cancelled", "AI calls are switched off for the daily run.", {}
-        if lead.get("do_not_call") or not contact["phone"]:
-            return "skipped", "The lead cannot be called (no phone number or do-not-call).", {}
+            return stopped("calls_off", "AI calls are switched off in Autonomy.", "cancelled")
+        if lead.get("do_not_call"):
+            return stopped("do_not_call", "The lead is marked do-not-call, so the AI did not call.")
+        if not contact["phone"]:
+            return stopped("no_phone", "The lead has no phone number.")
         if (parse(lead.get("last_call_at")) or datetime.min.replace(tzinfo=timezone.utc)) > (parse(action["created_at"]) or now):
-            return "skipped", "The lead was already called after the plan was made.", {}
-        if used >= settings["max_calls_per_day"]:
-            return "skipped", "Today's AI call limit was reached.", {}
+            return stopped("already_called", "The lead was already called after the plan was made. The next step comes from that call.")
         workflow = await ensure_calling_workflow_config(db, ws_id)
         if not workflow.get("enabled", True):
-            return "skipped", "Calling is switched off in Qualification settings.", {}
+            return stopped("calling_off", "Calling is switched off in Qualification settings.")
+        if used >= settings["max_calls_per_day"]:
+            limit = settings["max_calls_per_day"]
+            if not limit:
+                return stopped("call_limit", "The daily AI call limit is set to 0, so no call is placed.")
+            return moved(action, "call_limit", f"Today's limit of {limit} AI calls was reached. Moved to the next calling hours.",
+                         next_calling_window_start(workflow, next_local_day(now, zone_of(settings))),
+                         f"The daily limit of {limit} AI calls was reached {MAX_DEFERRALS + 1} days running, so this call was not placed. Raise the limit in Autonomy or call the lead yourself.")
         if not within_calling_window(workflow, now):
-            if action.get("attempts", 0) >= 3:
-                return "skipped", "Outside the calling hours.", {}
-            return "scheduled", "Moved to the next calling hours.", {"scheduled_for": next_calling_window_start(workflow, now).isoformat()}
+            if action.get("attempts", 0) >= 3 + int(action.get("deferrals") or 0):
+                return stopped("outside_hours", "It was outside the calling hours every time this call came up. Check the calling hours in Qualification settings.")
+            return "scheduled", "Outside the calling hours. Moved to the next calling hours.", {"scheduled_for": next_calling_window_start(workflow, now).isoformat(), "defer_reason": "outside_hours"}
         # Every call carries its own brief: who is calling (the agent's role), why now, the approved plan for this
         # lead and what earlier conversations collected. It travels with the call request, nothing is written to the lead.
         from lead_plans import call_brief_for
@@ -964,26 +1010,34 @@ async def perform(db, action, now):
         try:  # the existing voice agent places the call through the same entry point as a manual CRM call
             result = await start_qualification_call(db, ws_id, lead_id, None, auto=False, raise_on_error=False, **({"call_brief": brief} if brief["text"] else {}))
         except HTTPException as exc:
-            return "failed", clean(exc.detail, 300), {}
+            return "failed", clean(exc.detail, 300), {"skip_reason": "call_refused"}
         status = (result or {}).get("status")
         if status in {"started", "reconcile_required"}:
             return "in_progress", "The AI voice agent is calling the lead.", {"call_session_id": result.get("session_id", "")}
         if status == "already_active":
-            return "skipped", "A call with this lead is already in progress.", {}
-        return "failed", clean((result or {}).get("error") or (result or {}).get("reason") or "The call could not be started.", 300), {}
+            return moved(action, "call_active", "A call with this lead was already in progress. Trying again in 30 minutes.", now + timedelta(minutes=30),
+                         "A call with this lead was in progress each time, so this call was not placed.")
+        # The calling entry point refused (junk lead, plan limit, trial ended, no phone...): its own words are the reason.
+        return "failed", clean((result or {}).get("error") or (result or {}).get("reason") or "The call could not be started.", 300), {"skip_reason": "call_refused"}
     if action["kind"] == "email":
         from ai_ops_emails import lead_email
         if settings["lead_emails"] == "off":
-            return "cancelled", "AI emails are switched off for the daily run.", {}
+            return stopped("emails_off", "AI emails are switched off in Autonomy.", "cancelled")
         if not contact["email"] or lead.get("do_not_email"):
-            return "skipped", "The lead has no usable email address.", {}
+            return stopped("no_email", "The lead has no usable email address, or asked not to be emailed.")
         last = parse((lead.get("ai_ops") or {}).get("last_email_at"))
         if last and now - last < timedelta(hours=20):
-            return "skipped", "The lead was already emailed in the last day.", {}
+            return moved(action, "recently_emailed", "The lead was emailed in the last day. Moved so two emails do not arrive together.",
+                         email_hours(last + timedelta(hours=20), zone_of(settings)), "The lead kept being emailed by other steps, so this email was not sent.")
         if used >= settings["max_emails_per_day"]:
-            return "skipped", "Today's AI email limit was reached.", {}
+            limit = settings["max_emails_per_day"]
+            if not limit:
+                return stopped("email_limit", "The daily AI email limit is set to 0, so no email is sent.")
+            return moved(action, "email_limit", f"Today's limit of {limit} AI emails was reached. Moved to tomorrow.",
+                         email_hours(next_local_day(now, zone_of(settings)), zone_of(settings)),
+                         f"The daily limit of {limit} AI emails was reached {MAX_DEFERRALS + 1} days running, so this email was not sent. Raise the limit in Autonomy.")
         return await email_lead(db, ws, lead, action["payload"].get("subject"), action["payload"].get("body"), now)
-    return "skipped", "Nothing to run for this action.", {}
+    return stopped("nothing_to_run", "Nothing to run for this action.")
 
 
 async def email_lead(db, ws, lead, subject, body, now):
@@ -1109,22 +1163,31 @@ async def process_finished_calls(db, now, deadline, ws_ids):
             outcome = clean(call.get("summary") or lead.get("last_call_outcome") or "Call finished.", 500)
             await db.ai_ops_actions.update_many({"workspace_id": ws_id, "lead_id": lead_id, "kind": "call", "status": "in_progress"},
                                                 {"$set": {"status": "done", "result": outcome, "call_outcome": lead.get("last_call_outcome"), "completed_at": now.isoformat()}})
-            if lead.get("last_call_outcome") not in {"CONNECTED", "CALLBACK_REQUESTED"} or lead.get("deleted_at") or lead.get("is_test_lead"):
+            answered = lead.get("last_call_outcome") in {"CONNECTED", "CALLBACK_REQUESTED"}
+            # Not reached, and the calling workflow has no retry waiting: without a plan this lead would simply stop here.
+            gave_up = lead.get("last_call_outcome") in UNREACHED and call.get("status") not in ACTIVE_CALL
+            if not (answered or gave_up) or lead.get("deleted_at") or lead.get("is_test_lead"):
                 continue
             ws = await db.workspaces.find_one({"_id": ObjectId(ws_id)})
             stored, called_at = ws.get("ai_ops") or {}, parse(lead["last_call_at"]) or now
             since = parse(stored.get("calls_since"))
             if since and called_at < since:
                 continue
+            if gave_up:
+                if stored.get("lead_plans") != "off" and parse(stored.get("plans_since")) and parse(stored["plans_since"]) <= called_at:
+                    await db.crm_leads.update_one({"_id": lead["_id"]}, {"$set": {"ai_ops.plan_due": lead["last_call_at"]}})
+                continue
             settings = settings_of(ws)
             if not settings["enabled"]:
                 # The daily run is off here; this workspace is handled only because lead plans are on. Calls from before
-                # that existed are left alone, and a meeting is only ever proposed to the owner, never booked on its own.
+                # that existed are left alone.
                 plans_since = parse(stored.get("plans_since"))
                 if stored.get("lead_plans") == "off" or not plans_since or called_at < plans_since:
                     continue
-                ws = {**ws, "ai_ops": {**stored, "meeting_mode": "admin_first", "owner_first_only": True}}
-                settings = settings_of(ws)
+                if "meeting_mode" not in stored:
+                    # The owner never saved a meeting setting: a meeting is proposed to them, never booked or emailed on its own.
+                    ws = {**ws, "ai_ops": {**stored, "meeting_mode": "admin_first", "owner_first_only": True}}
+                    settings = settings_of(ws)
             if stored.get("lead_plans") != "off" and (parse(stored.get("plans_since")) or now) <= called_at:
                 # Orbit writes this lead's plan next (lead_plans.plans_tick), after the meeting handling below.
                 await db.crm_leads.update_one({"_id": lead["_id"]}, {"$set": {"ai_ops.plan_due": lead["last_call_at"]}})
@@ -1227,6 +1290,8 @@ async def tick(db, now=None, budget_seconds=20):
     summary["calls_processed"] = await process_finished_calls(db, now, deadline, list(dict.fromkeys([*ws_ids, *plan_ids])))
     try:
         summary["lead_plans"] = await lead_plans.plans_tick(db, now, deadline, plan_ids) if plan_ids else 0
+        if plan_ids:
+            summary["lead_plans_rewritten"] = await lead_plans.rewrite_template_plans(db, now, deadline, plan_ids)
     except Exception:
         logger.exception("lead plans tick failed")
     await sweep(db, now)

@@ -66,3 +66,10 @@
 .ljp-page .ljp-note[data-tone="ok"] { border-color: var(--sm-success); color: var(--sm-warm-ivory); }
 .ljp-page .ljp-note[data-tone="bad"] { border-color: var(--sm-error); }
 @media (max-width: 560px) { .sm.ljp { padding: 16px; } .ljp-page h1 { font-size: 24px; line-height: 31px; } }
+
+/* Why a step was left to the owner, moved or not carried out; also the "template plan" and "not reached" notes. */
+.ljp-reason { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 13px; line-height: 1.45; color: var(--sm-text-secondary); }
+.ljp-reason svg { flex: none; margin-top: 2px; }
+.ljp-reason[data-tone="wait"] svg { color: var(--sm-warning, #e0a13a); }
+.ljp-reason[data-tone="bad"] svg { color: var(--sm-danger, #e5484d); }
+.ljp-reason b { color: var(--sm-text); font-weight: 600; }

@@ -41,7 +41,7 @@ test("shows stages and fields, renames a stage and reorders it", async () => {
   expect(api.put.mock.calls[1][1].states.map((state) => [state.key, state.order])).toEqual([["new", 1], ["won", 2], ["ai_qualified", 3]]);
 });
 
-test("saves organisation details and lists the Plivo agents", async () => {
+test("saves organisation details; Plivo agents are not on this page", async () => {
   await act(async () => root.render(<SettingsCrm />));
   await flush();
   await act(async () => button("Edit details").click());
@@ -51,9 +51,8 @@ test("saves organisation details and lists the Plivo agents", async () => {
   await act(async () => button("Save details").click());
   await flush();
   expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/crm/settings/organization", { company_name: "Northlight Studio LLP" });
-  await act(async () => button("Manage agents").click());
-  await flush();
-  expect(container.textContent).toContain("Old flowf-1 · +9111Default");
+  expect(button("Manage agents")).toBeUndefined();
+  expect(container.textContent).not.toContain("Plivo");
 });
 
 test("picks a stage colour from six swatches and deletes a template", async () => {

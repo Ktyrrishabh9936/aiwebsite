@@ -5,7 +5,9 @@ import api from "../../lib/api";
 
 const mockRun = jest.fn();
 const mockShell = { zone: "UTC", reloadCounts: jest.fn(), analytics: { status_counts: { new: 14, ai_qualified: 9, won: 6, lost: 3 }, today_totals: { leads: 4 } } };
-jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: { id: "w1", name: "Website leads" }, shell: mockShell }), Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
+let mockParams = new URLSearchParams();
+const mockSetParams = jest.fn();
+jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: { id: "w1", name: "Website leads" }, shell: mockShell }), useSearchParams: () => [mockParams, mockSetParams], Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
 jest.mock("../../context/AuthContext", () => ({ useAuth: () => ({ user: { name: "Sarah Mitchell" } }) }));
 jest.mock("../../components/AiStatus", () => ({ useAiStatus: () => ({ state: "untested", run: mockRun }), aiErrorMessage: (error) => error.message }));
 jest.mock("../../components/ChatText", () => ({ ChatText: ({ text }) => <span>{text}</span> }));
@@ -72,4 +74,20 @@ test("a message goes to the AI Manager and its reply streams into the chat", asy
   expect(container.querySelector(".hm-user").textContent).toBe("How is this month going?");
   expect(container.textContent).toContain("3 leads went cold.");
   expect(mockShell.reloadCounts).toHaveBeenCalled();
+});
+
+test("a request handed over in the address is sent to the AI Manager once and then removed", async () => {
+  mockParams = new URLSearchParams("ask=Look at these 2 leads together");
+  mockSetParams.mockImplementation((change) => { mockParams = change(mockParams); });
+  mockRun.mockResolvedValue();
+  await act(async () => root.render(<Home />));
+  await flush();
+  expect(mockRun).toHaveBeenCalledTimes(1);
+  expect(mockRun.mock.calls[0][0]).toBe("Look at these 2 leads together");
+  expect(mockSetParams).toHaveBeenCalledWith(expect.any(Function), { replace: true });
+  expect(mockParams.get("ask")).toBeNull();
+  await act(async () => root.render(<Home />));
+  await flush();
+  expect(mockRun).toHaveBeenCalledTimes(1);
+  expect(container.textContent).toContain("Look at these 2 leads together");
 });

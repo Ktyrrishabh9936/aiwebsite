@@ -33,11 +33,8 @@ test("lists the real lead sources and the team with who sees what", async () => 
   await flush();
   expect(container.querySelector('[aria-label="Settings sections"] [aria-current="page"]').textContent).toBe("Lead sources & team");
   const sources = [...container.querySelectorAll(".st-list li")].map((row) => row.textContent);
-  expect(sources).toHaveLength(4);
-  expect(sources[0]).toBe("Meta lead adsVia Google Sheet · Spring campaignConnectedManage");
-  expect(sources[1]).toBe("Website form1 live form · northlight.studio · SalesMars formConnectedGet code");
-  expect(sources[2]).toBe("Google SheetSpring campaignConnectedChange sheet");
-  expect(sources[3]).toContain("3 fields mapped");
+  // Meta lead ads and any other sheet are one source with one state, so there is one row for it.
+  expect(sources).toEqual(["Website form1 live form · northlight.studio · SalesMars formConnectedGet code", "Google Sheet (Meta lead ads or any sheet)Spring campaign · 3 fields mappedConnectedManage"]);
   expect(container.querySelector(".sn-actions a").getAttribute("href")).toContain("mailto:");
   expect(container.querySelector('a[href="/app/w/w1/settings/sources/forms"]')).not.toBeNull();
   expect(container.textContent).toContain("2 of 3 seats used");
