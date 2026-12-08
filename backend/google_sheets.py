@@ -567,7 +567,7 @@ async def bind_sheet(ws_id: str, request: Request, body: dict):
             "drive_watch_resource_id": "", "drive_watch_expiration": "",
             "pending_drive_watch_channel_id": "", "pending_drive_watch_token": "",
             "import_start_row": "", "live_import_started_at": "",
-            "last_sheet_check_at": "", "last_sheet_import_at": "", "last_sheet_error": ""
+            "last_sheet_check_at": "", "last_sheet_import_at": "", "last_sheet_error": "", "sheet_error_count": "", "sheet_retry_at": ""
         }}
     )
     
@@ -728,7 +728,7 @@ async def poll_sheet_connection(db, ws_id, conn):
     if not rows:
         await db.google_sheet_connections.update_one(
             {"workspace_id": ws_id},
-            {"$set": {"last_sheet_check_at": now_iso(), "last_sheet_error": None}},
+            {"$set": {"last_sheet_check_at": now_iso(), "last_sheet_error": None, "sheet_error_count": 0, "sheet_retry_at": None}},
         )
         return {"created": 0, "reviewed": 0, "cursor": current_cursor}
 
@@ -749,7 +749,7 @@ async def poll_sheet_connection(db, ws_id, conn):
     new_cursor = max(current_cursor, start_row + len(rows) - 1)
     checked_at = now_iso()
     updates = {"cursor": new_cursor, "updated_at": checked_at,
-               "last_sheet_check_at": checked_at, "last_sheet_error": None}
+               "last_sheet_check_at": checked_at, "last_sheet_error": None, "sheet_error_count": 0, "sheet_retry_at": None}
     if created_count:
         updates["last_sheet_import_at"] = checked_at
     await db.google_sheet_connections.update_one(
@@ -863,6 +863,22 @@ def recovery_poll_can_wait(conn, now=None):
     return (now or datetime.now(timezone.utc)) - checked < timedelta(seconds=wait)
 
 
+def sheet_retry_delay(count):
+    """1, 2, 4 ... minutes after each failure in a row, at most one hour."""
+    return timedelta(minutes=min(60, 2 ** max(0, count - 1)))
+
+
+def sheet_retry_waits(conn, now=None):
+    """True while a failing connection is waiting before its next try."""
+    try:
+        at = datetime.fromisoformat(str(conn.get("sheet_retry_at") or "").replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if at.tzinfo is None:
+        at = at.replace(tzinfo=timezone.utc)
+    return (now or datetime.now(timezone.utc)) < at
+
+
 async def sync_active_sheet_connections(db, workspace_ids=None, max_connections=100):
     """Recover missed/coalesced Drive notifications and renew expiring watches."""
     query = {"kind": "ads_to_crm", "status": "published"}
@@ -881,7 +897,7 @@ async def sync_active_sheet_connections(db, workspace_ids=None, max_connections=
         conn = connections.get(ws_id)
         if not conn or not conn.get("spreadsheet_id") or not conn.get("sheet_name"):
             continue
-        if recovery_poll_can_wait(conn):
+        if recovery_poll_can_wait(conn) or sheet_retry_waits(conn):
             continue
         try:
             conn = await ensure_drive_watch(db, conn)
@@ -893,9 +909,12 @@ async def sync_active_sheet_connections(db, workspace_ids=None, max_connections=
             summary["reviewed"] += result["reviewed"]
         except Exception as error:
             summary["failed"] += 1
+            # A broken Sheet (tab renamed, access removed) fails the same way every time: wait longer after each failure.
+            count = int(conn.get("sheet_error_count") or 0) + 1
             await db.google_sheet_connections.update_one(
                 {"workspace_id": ws_id},
                 {"$set": {"last_sheet_error": "Google Sheet sync failed. It will retry automatically.",
+                          "sheet_error_count": count, "sheet_retry_at": (datetime.now(timezone.utc) + sheet_retry_delay(count)).isoformat(),
                           "updated_at": now_iso()}},
             )
             logging.getLogger(__name__).warning(
@@ -1036,7 +1055,8 @@ async def sync_lead_status(db, ws_id, lead_id):
         attempts = int(lead.get("google_sheet_sync_attempts") or 0) + 1
         outcome = {"google_sheet_sync_status": "failed", "google_sheet_sync_error": safe,
                    "google_sheet_sync_attempts": attempts,
-                   "google_sheet_sync_next_attempt_at": (now + timedelta(seconds=min(3600, 30 * 2 ** min(attempts, 7)))).isoformat()}
+                   # A missing or duplicated Meta Lead ID will not fix itself: after 6 tries, once a day.
+                   "google_sheet_sync_next_attempt_at": (now + (timedelta(days=1) if attempts >= 6 else timedelta(seconds=min(3600, 30 * 2 ** min(attempts, 7))))).isoformat()}
         logging.getLogger(__name__).warning("Sheet status sync failed workspace=%s lead=%s: %s", ws_id, lead_id, safe)
     finally:
         await db.crm_leads.update_one({**query, "status": status, "google_sheet_sync_lock": token}, {"$set": outcome})
