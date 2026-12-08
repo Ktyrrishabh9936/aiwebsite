@@ -110,6 +110,10 @@ class Cursor:
             self.docs.sort(key=lambda doc: (get_path(doc, name) is not MISSING and get_path(doc, name) is not None, str(get_path(doc, name))), reverse=order < 0)
         return self
 
+    def skip(self, count):
+        self.docs = self.docs[count:]
+        return self
+
     def limit(self, count):
         self.docs = self.docs[:count]
         return self

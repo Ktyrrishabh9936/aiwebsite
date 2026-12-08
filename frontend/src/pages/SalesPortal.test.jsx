@@ -20,6 +20,7 @@ const workspaces = [{ id: "own", name: "My agency", access_role: "owner" }, { id
 
 beforeEach(() => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
+  window.sessionStorage.clear();
   mockLocation.pathname = "/app/w/ws/leads"; mockLocation.search = "";
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
   api.get.mockImplementation(async (url) => ({ data:
@@ -66,23 +67,35 @@ test("follow-ups list the next step of each shared lead", async () => {
   expect(button("+ Add referral lead")).toBeUndefined();
 });
 
-test("members change the stage through the member API and cannot edit the phone", async () => {
+test("members change the stage through the member API and edit only editable fields", async () => {
   await show("/app/w/ws/leads/lead");
   const select = container.querySelector('select[aria-label="Stage"]');
   await act(async () => { select.value = "contacted"; select.dispatchEvent(new Event("change", { bubbles: true })); });
   expect(api.patch).toHaveBeenCalledWith("/workspaces/ws/sales-portal/leads/lead", { status: "contacted" });
-  await act(async () => button("Edit").click());
-  const labels = [...container.querySelectorAll('[aria-label="Details"] label')].map((item) => item.textContent);
-  expect(labels).toEqual(["Name"]);
+  const fields = [...container.querySelectorAll('[aria-label="Lead details"] input')].filter((input) => !input.disabled).map((input) => input.closest("label")?.textContent);
+  expect(fields.some((text) => /Phone/.test(text || ""))).toBe(false);
+});
+
+test("the lead page has the owner's eight tabs and calls only member endpoints", async () => {
+  await show("/app/w/ws/leads/lead");
+  const tabs = [...container.querySelectorAll('[aria-label="Lead sections"] [role="tab"]')].map((item) => item.textContent);
+  expect(tabs).toEqual(["AI Insights", "Details", "Qualification", "Follow-up", "Payments", "Receipts", "Invoice", "Notes"]);
+  for (const name of tabs) { await act(async () => button(name).click()); await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); }); }
+  expect(container.textContent).not.toContain("Configure profiles");
+  expect(container.querySelector('[aria-label="Test lead"]')).toBeNull();
+  expect(urls().every((url) => url.startsWith("/workspaces/ws/sales-portal"))).toBe(true);
+  expect(urls()).toContain("/workspaces/ws/sales-portal/leads/lead/insights");
 });
 
 test("members add notes, plan and finish follow-ups on the member API", async () => {
   await show("/app/w/ws/leads/lead");
-  await typeIn(container.querySelector('textarea[placeholder="Add a note…"]'), "Asked for brochure");
-  await act(async () => button("Add note").click());
+  await act(async () => button("Notes").click());
+  await typeIn(container.querySelector('textarea[aria-label="Add an internal lead note"]'), "Asked for brochure");
+  await act(async () => container.querySelector('button[aria-label="Send note"]').click());
   expect(api.post).toHaveBeenCalledWith("/workspaces/ws/sales-portal/leads/lead/notes", { body: "Asked for brochure" });
-  await typeIn(container.querySelector('input[placeholder="Call back about the quote"]'), "Discuss pricing");
-  await act(async () => button("Save follow-up").click());
+  await act(async () => button("Plan a follow-up").click());
+  await typeIn(document.querySelector('input[placeholder="Call back about the quote"]'), "Discuss pricing");
+  await act(async () => [...document.querySelectorAll("button")].find((item) => item.textContent.trim() === "Save follow-up").click());
   expect(api.post).toHaveBeenCalledWith("/workspaces/ws/sales-portal/leads/lead/reminders", expect.objectContaining({ title: "Discuss pricing", note: "" }));
   await act(async () => button("Mark done").click());
   expect(api.patch).toHaveBeenCalledWith("/workspaces/ws/sales-portal/reminders/reminder", { status: "done", outcome: "" });
@@ -91,10 +104,65 @@ test("members add notes, plan and finish follow-ups on the member API", async ()
 test("members convert their lead on the member API", async () => {
   window.confirm = jest.fn(() => true);
   await show("/app/w/ws/leads/lead");
-  const convert = [...container.querySelectorAll('[aria-label="Payments"] button')].find((item) => /convert/i.test(item.textContent));
+  const convert = [...container.querySelectorAll('[aria-label="Convert to customer"] button')].find((item) => /convert/i.test(item.textContent));
   await act(async () => convert.click());
   expect(api.post).toHaveBeenCalledWith("/workspaces/ws/sales-portal/leads/lead/convert", expect.objectContaining({ conversion_type: "single_payment" }));
   expect(urls().every((url) => url.startsWith("/workspaces/ws/sales-portal"))).toBe(true);
+});
+
+test("a lost lead takes an optional reason through the member API", async () => {
+  const lost = { ...lead, status: "lost" };
+  api.get.mockImplementation(async (url) => ({ data: url.endsWith("/sales-portal/settings") ? { ...settings, states: [...settings.states, { key: "lost", label: "Lost" }] } : url.endsWith("/leads/lead") ? { lead: lost, reminders } : { items: [] } }));
+  await show("/app/w/ws/leads/lead");
+  await typeIn(container.querySelector('input[placeholder^="For example"]'), "Chose a competitor");
+  await act(async () => container.querySelector("form.lt-lost").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  expect(api.patch).toHaveBeenCalledWith("/workspaces/ws/sales-portal/leads/lead", { lost_reason: "Chose a competitor" });
+});
+
+test("the list filters by tag and created date and shows tag badges", async () => {
+  const tagged = { ...lead, tags: ["VIP"] };
+  const base = api.get.getMockImplementation();
+  api.get.mockImplementation(async (url, config) => url.endsWith("/sales-portal/settings") ? { data: { ...settings, tag_library: [{ label: "VIP", color: "orange" }] } }
+    : url.includes("/sales-portal/leads?") ? { data: { items: [tagged], total: 1 } } : base(url, config));
+  await show();
+  expect(container.querySelector('[aria-label="Leads"]').textContent).toContain("VIP");
+  const tag = container.querySelector('select[aria-label="Tag"]');
+  await act(async () => { tag.value = "VIP"; tag.dispatchEvent(new Event("change", { bubbles: true })); });
+  const created = container.querySelector('select[aria-label="Created"]');
+  await act(async () => { created.value = "7"; created.dispatchEvent(new Event("change", { bubbles: true })); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  const last = api.get.mock.calls.map(([url]) => url).filter((url) => url.includes("/sales-portal/leads?")).at(-1);
+  const params = new URLSearchParams(last.split("?")[1]);
+  expect(params.get("tags")).toBe("VIP");
+  expect(params.get("created_from")).toBeTruthy();
+  expect(params.get("created_before")).toBeTruthy();
+});
+
+test("the pipeline shows value per stage and moves a lead through the member pipeline API", async () => {
+  const base = api.get.getMockImplementation();
+  api.get.mockImplementation(async (url, config) => url.endsWith("/sales-portal/pipeline") ? { data: { items: config.params.status === "new" ? [lead] : [], total: config.params.status === "new" ? 1 : 0, value_minor: config.params.status === "new" ? 500000 : 0, currency: "INR" } }
+    : url.endsWith("/sales-portal/pipeline-value") ? { data: { value_minor: 500000, currency: "INR" } } : base(url, config));
+  api.patch.mockResolvedValue({ data: { lead: { ...lead, status: "contacted" } } });
+  await show();
+  await act(async () => button("Pipeline").click());
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  expect(container.querySelector('[aria-label="Pipeline"]').textContent).toContain("Pipeline value");
+  const move = container.querySelector('select[aria-label="Move Diya to another stage"]');
+  await act(async () => { move.value = "contacted"; move.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(api.patch).toHaveBeenCalledWith("/workspaces/ws/sales-portal/pipeline/leads/lead", { status: "contacted" });
+  expect(urls().every((url) => url.startsWith("/workspaces/ws/sales-portal"))).toBe(true);
+});
+
+test("follow-ups show done ones from the member list and can reopen them", async () => {
+  const base = api.get.getMockImplementation();
+  api.get.mockImplementation(async (url, config) => url.endsWith("/sales-portal/follow-ups") ? { data: { items: [{ id: "r1", lead_id: "lead", lead_name: "Diya", lead_available: true, title: "Sent quote", outcome: "Liked it", status: "done", scheduled_time: "2026-10-02T10:00:00Z" }], total: 1 } } : base(url, config));
+  await show("/app/w/ws/follow-ups");
+  await act(async () => button("Done").click());
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  expect(api.get).toHaveBeenCalledWith("/workspaces/ws/sales-portal/follow-ups", { params: { status: "done", offset: 0, limit: 50 } });
+  expect(container.textContent).toContain("Liked it");
+  await act(async () => button("Reopen").click());
+  expect(api.patch).toHaveBeenCalledWith("/workspaces/ws/sales-portal/reminders/r1", { status: "pending" });
 });
 
 test("AI mode opens the AI manager for the shared workspace", async () => {

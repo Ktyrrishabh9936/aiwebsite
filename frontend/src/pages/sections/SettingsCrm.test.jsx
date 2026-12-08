@@ -4,7 +4,8 @@ import SettingsCrm from "./SettingsCrm";
 import api from "../../lib/api";
 
 const WS = { id: "w1", name: "Website leads" };
-jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: WS }), Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
+let mockSection = "stages";
+jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: WS }), useParams: () => ({ section: mockSection }), Navigate: () => null, Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
 jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), put: jest.fn(), post: jest.fn(), patch: jest.fn(), delete: jest.fn() } }));
 jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
 
@@ -17,6 +18,7 @@ const button = (text) => [...document.querySelectorAll("button")].find((node) =>
 const type = (input, value) => act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
 beforeEach(() => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
+  mockSection = "stages";
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
   api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/plivo/agents") ? { agents: [{ id: "a1", display_name: "Old flow", flow_id: "f-1", from_number: "+9111", is_default: true, readiness: { ready: true } }] } : SETTINGS }));
   api.put.mockImplementation((url, body) => Promise.resolve({ data: { ...SETTINGS, states: body.states } }));
@@ -24,12 +26,19 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMocks(); });
 
-test("shows stages and fields, renames a stage and reorders it", async () => {
+test("shows the lead fields section", async () => {
+  mockSection = "fields";
   await act(async () => root.render(<SettingsCrm />));
   await flush();
-  expect(document.querySelector('[aria-label="Settings sections"] [aria-current="page"]').textContent).toBe("CRM setup");
-  expect([...document.querySelectorAll(".st-stages li > span:nth-child(3)")].map((node) => node.textContent)).toEqual(["New", "Qualified", "Won"]);
+  expect(document.querySelector('[aria-label="CRM settings"] [aria-current="page"]').textContent).toBe("Lead fields");
   expect([...document.querySelectorAll(".st-fields tr")].map((row) => row.textContent)).toEqual(["NameTextRequiredEdit", "PhonePhone + country codeRequiredEdit", "BudgetNumberEdit"]);
+});
+
+test("shows stages, renames a stage and reorders it", async () => {
+  await act(async () => root.render(<SettingsCrm />));
+  await flush();
+  expect(document.querySelector('[aria-label="Settings sections"] [aria-current="page"]').textContent).toBe("CRM settings");
+  expect([...document.querySelectorAll(".st-stages li > span:nth-child(3)")].map((node) => node.textContent)).toEqual(["New", "Qualified", "Won"]);
   await act(async () => document.querySelector('[aria-label="Edit Qualified"]').click());
   await type(document.querySelector('[aria-label="Stage name"]'), "Hot lead");
   await act(async () => button("Save").click());
@@ -42,6 +51,7 @@ test("shows stages and fields, renames a stage and reorders it", async () => {
 });
 
 test("saves organisation details; Plivo agents are not on this page", async () => {
+  mockSection = "organisation";
   await act(async () => root.render(<SettingsCrm />));
   await flush();
   await act(async () => button("Edit details").click());
@@ -55,9 +65,7 @@ test("saves organisation details; Plivo agents are not on this page", async () =
   expect(container.textContent).not.toContain("Plivo");
 });
 
-test("picks a stage colour from six swatches and deletes a template", async () => {
-  api.delete.mockResolvedValue({ data: { ...SETTINGS, templates: [] } });
-  window.confirm = jest.fn(() => true);
+test("picks a stage colour from six swatches", async () => {
   await act(async () => root.render(<SettingsCrm />));
   await flush();
   await act(async () => document.querySelector('[aria-label="Edit New"]').click());
@@ -67,8 +75,16 @@ test("picks a stage colour from six swatches and deletes a template", async () =
   await act(async () => button("Save").click());
   await flush();
   expect(api.put.mock.calls[0][1].states[0]).toEqual({ ...STATES[0], color: "cyan" });
-  await act(async () => button("Edit templates").click());
-  await act(async () => button("Download Receipt").click());
+});
+
+test("lists templates on the page and deletes one from its dialog", async () => {
+  mockSection = "templates";
+  api.delete.mockResolvedValue({ data: { ...SETTINGS, templates: [] } });
+  window.confirm = jest.fn(() => true);
+  await act(async () => root.render(<SettingsCrm />));
+  await flush();
+  expect(container.querySelector(".st-fields").textContent).toContain("Button: Download Receipt");
+  await act(async () => document.querySelector('[aria-label="Edit Receipt"]').click());
   await act(async () => button("Delete template").click());
   await flush();
   expect(api.delete).toHaveBeenCalledWith("/workspaces/w1/crm/settings/templates/t1");

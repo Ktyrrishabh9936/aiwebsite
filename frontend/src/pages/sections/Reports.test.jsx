@@ -1,6 +1,6 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import Reports, { bottleneck, duration, periodRange, rangeLabel, sourceRows, trendBars } from "./Reports";
+import Reports, { bottleneck, customRange, duration, periodRange, rangeLabel, sourceRows, trendBars } from "./Reports";
 import api from "../../lib/api";
 
 jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: { id: "w1", currency: "INR" } }),
@@ -8,7 +8,7 @@ jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: { id: "w1"
 jest.mock("sonner", () => ({ toast: { success: jest.fn(), error: jest.fn(), message: jest.fn() } }));
 jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn() } }));
 
-const report = (leads, qualified) => ({ funnel: { total_leads: leads }, qualification: { qualified }, calling: { calls_attempted: 100, connected: 62, no_answer: 30, busy: 5, failed: 3 },
+const report = (leads, qualified) => ({ funnel: { total_leads: leads, eligible_leads: leads - 15, leads_attempted: leads - 28 }, qualification: { qualified, ai_results: 151, completed: 118, completion_rate: 78.1 }, calling: { calls_attempted: 100, connected: 62, no_answer: 30, busy: 5, failed: 3 },
   sources: [{ source: "meta", leads: 112, qualified: 43, won: 5 }, { source: "landing_form", leads: 44, qualified: 23, won: 4 }, { source: "website_form", leads: 6, qualified: 3, won: 1 }],
   outcomes: { qualified: 76, not_fit: 41, follow_up: 23, junk: 14, no_result: 32 },
   stage_days: leads === 186 ? [{ key: "proposal", days: 3.2, moves: 21 }, { key: "new", days: 0.4, moves: 90 }] : [],
@@ -71,7 +71,8 @@ test("the report shows the period tiles, the funnel, sources with won, AI roles,
   expect([...container.querySelectorAll(".fu-side .rp-sources tbody tr")].map((row) => row.textContent)).toEqual(["Meta ads11238%5", "Website5052%5"]);
   expect([...container.querySelectorAll(".rp-roles tbody tr")].map((row) => row.textContent)).toEqual(["First call1481424101 of 142–", "Customer care24222–22"]);
   const block = container.querySelector('[aria-label="Qualification and calls"]');
-  expect([...block.querySelectorAll(".rp-tiles > div")].map((tile) => tile.textContent)).toEqual(["CALLS PLACED10062 answered · 62%", "AVG CALL—0 full conversations", "AI ACCURACY—No results reviewed yet"]);
+  expect([...block.querySelectorAll(".rp-tiles > div")].map((tile) => tile.textContent)).toEqual(["CALLS PLACED10062 answered · 62%", "AVG CALL—0 full conversations", "QUALIFICATION COMPLETION78.1%118 of 151 AI results reached a decision", "AI ACCURACY—No results reviewed yet"]);
+  expect(block.querySelector(".rp-reach").textContent).toBe("Lead reach · 186 leads arrived · 171 could be called · 158 were called (the rest have no phone number, are marked do-not-call or are junk)");
   expect(block.textContent).toContain("Not answered: 30 no answer · 5 busy · 3 failed");
   expect([...block.querySelectorAll(".rp-sources tbody tr")].map((row) => row.textContent)).toEqual(["Qualified7641%", "Not a fit4122%", "Asked for a follow-up2312%", "Junk148%", "No result yet3217%"]);
   expect(block.querySelector("a").getAttribute("href")).toBe("/app/w/w1/agents/qualification");
@@ -93,7 +94,10 @@ test("the trend covers six months whatever the period, regroups by week and day,
   await flush(); await flush();
   expect(api.get).toHaveBeenCalledWith("/workspaces/w1/crm/performance", { params: { start: day(new Date(now.getFullYear(), now.getMonth() - 5, 1)), end: day(now) } });
   const block = container.querySelector('[aria-label="Qualification and calls"]');
-  expect([...block.querySelectorAll(".rp-tiles > div")].map((tile) => tile.textContent)).toEqual(["CALLS PLACED10062 answered · 62%", "AVG CALL1m 35s40 full conversations", "AI ACCURACY80%10 results you reviewed"]);
+  expect([...block.querySelectorAll(".rp-tiles > div")].map((tile) => tile.textContent)).toEqual(["CALLS PLACED10062 answered · 62%", "AVG CALL1m 35s40 full conversations", "QUALIFICATION COMPLETION—No AI results in this period", "AI ACCURACY80%8 correct of 10 you reviewed"]);
+  const quality = container.querySelector('[aria-label="AI qualification quality"]');
+  expect(quality.querySelector(".rp-quality-score").textContent).toBe("ACCURACY80%correct ÷ (correct + incorrect)");
+  expect([...quality.querySelectorAll(".rp-quality-rows > div")].map((row) => row.textContent)).toEqual(["Correct8", "Incorrect2", "Not reviewed86"]);
   expect([...container.querySelectorAll(".rp-profiles tbody tr")].map((row) => row.textContent)).toEqual(["Villas1861007620", "Plots403194"]);
   expect(container.querySelector('[aria-label="By agent role"]').textContent).toContain("The AI planned no work and placed no calls in this period.");
   const chart = () => [...container.querySelectorAll(".rp-chart > div")];
@@ -105,4 +109,30 @@ test("the trend covers six months whatever the period, regroups by week and day,
   await act(async () => group[2].click());
   expect(chart()).toHaveLength(30);
   expect(container.querySelector('[aria-label="Trend"] h2').textContent).toBe("Daily trend");
+});
+
+test("a custom period is compared with the days just before it, and the stage filter reaches every lead count", async () => {
+  expect(customRange("2026-11-10", "2026-11-19")).toEqual({ start: "2026-11-10", end: "2026-11-19", previousStart: "2026-10-31", previousEnd: "2026-11-09" });
+  expect(customRange("2026-12-01", "2026-12-01")).toMatchObject({ previousStart: "2026-11-30", previousEnd: "2026-11-30" });
+  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/performance/roles") ? { roles: [] } : url.endsWith("/profiles") ? { profiles: [] } : url.endsWith("/sales-team") ? { items: [] }
+    : url.endsWith("/crm/settings") ? { states: [{ key: "new", label: "New" }, { key: "ai_qualified", label: "Qualified" }] } : { ...report(20, 5), reviews: { reviewed: 4, correct: 3, incorrect: 1, not_reviewed: 9, accuracy: 75 } } }));
+  await act(async () => root.render(<Reports />));
+  await flush(); await flush();
+  // Fewer than ten reviewed results: accuracy is not shown as a number.
+  expect(container.querySelector('[aria-label="AI qualification quality"] .rp-quality-score').textContent).toBe("ACCURACY—Not enough reviewed yet");
+  const select = container.querySelector(".rp-stage select");
+  await act(async () => { select.value = "ai_qualified"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  await flush();
+  expect(api.get).toHaveBeenCalledWith("/workspaces/w1/crm/performance", { params: expect.objectContaining({ status: "ai_qualified" }) });
+  expect(container.textContent).toContain("Showing leads now in Qualified.");
+  const custom = [...container.querySelectorAll('[aria-label="Period"] [role="tab"]')].find((tab) => tab.textContent === "Custom");
+  await act(async () => custom.click());
+  const [from, to] = container.querySelectorAll(".rp-dates input");
+  const set = (input, value) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); };
+  await act(async () => set(from, "2026-11-10"));
+  await act(async () => set(to, "2026-11-19"));
+  await flush();
+  expect(api.get).toHaveBeenCalledWith("/workspaces/w1/crm/performance", { params: { start: "2026-11-10", end: "2026-11-19", status: "ai_qualified" } });
+  expect(api.get).toHaveBeenCalledWith("/workspaces/w1/crm/performance", { params: { start: "2026-10-31", end: "2026-11-09", status: "ai_qualified" } });
+  expect(container.querySelector(".cu-stats > div").textContent).toMatch(/^LEADS IN 10–19 NOV/);
 });

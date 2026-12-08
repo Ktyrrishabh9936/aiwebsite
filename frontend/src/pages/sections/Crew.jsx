@@ -56,31 +56,6 @@ function AgentDialog({ agent, stages, busy, onSave, onDelete, onClose }) {
   </div>;
 }
 
-/** The questions Rova asks on a first call. Saved as one list. */
-function QuestionsModal({ wsId, onClose }) {
-  const [saved, setSaved] = useState(null);
-  const [list, setList] = useState([]);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { api.get(`/workspaces/${wsId}/onboarding/quick-start`).then(({ data }) => { setSaved(data.questions || []); setList(data.questions || []); }).catch(() => { setSaved([]); setList([]); }); }, [wsId]);
-  const cleaned = list.map((item) => item.trim()).filter(Boolean);
-  const save = async (event) => {
-    event.preventDefault(); setBusy(true);
-    try { await api.put(`/workspaces/${wsId}/onboarding/quick-start`, { questions: cleaned }); toast.success("Questions saved"); onClose(); }
-    catch (e) { fail(e); }
-    finally { setBusy(false); }
-  };
-  return <Modal as="form" title="Qualification questions" subtitle="Rova asks these on the first call with a lead. Up to 8." onClose={onClose} locked={busy} onSubmit={save}
-    footer={<><button type="button" className="cw-btn" onClick={onClose} disabled={busy}>Cancel</button><button type="submit" className="cw-btn" data-kind="primary" disabled={busy || !saved || same(cleaned, saved)}>{busy ? "Saving…" : "Save questions"}</button></>}>
-    {!saved ? <p className="cw-muted">Loading questions…</p> : <>
-      {list.length === 0 && <p className="cw-muted">No questions saved yet.</p>}
-      <ol className="cw-questions">{list.map((question, index) => <li key={index}><span>{index + 1}</span>
-        <input className="cw-input" data-size="sm" aria-label={`Question ${index + 1}`} maxLength={200} value={question} onChange={(event) => setList(list.map((item, i) => (i === index ? event.target.value : item)))} />
-        <button type="button" className="cw-text" aria-label={`Remove question ${index + 1}`} onClick={() => setList(list.filter((_, i) => i !== index))}>Remove</button></li>)}</ol>
-      {list.length < 8 && <button type="button" className="cw-add" style={{ alignSelf: "flex-start" }} onClick={() => setList([...list, ""])}>+ Add question</button>}
-    </>}
-  </Modal>;
-}
-
 function NewRoleModal({ stages, busy, onCreate, onClose }) {
   const [draft, setDraft] = useState({ name: "", stage: stages[0]?.key || "", actions: CAN_DO[0][0], instructions: "" });
   return <Modal as="form" title="Add a role" subtitle="A role is Rova working one stage with its own permissions and your instructions." onClose={onClose} locked={busy}
@@ -229,8 +204,7 @@ export default function Crew() {
         {!voice.connected && voice.provider && voice.reason && <p className="cw-small" data-tone="warn">{voice.reason}</p>}
         {last && <p className="cw-line">Last call: {last.lead_id ? <Link to={`${base}/leads?lead=${last.lead_id}`}>{last.lead_name || "a lead"}</Link> : "a lead"}, {when(last.at)}, {last.answered ? "answered" : "not answered"}{length(last.duration_seconds) ? `, ${length(last.duration_seconds)}` : ""}</p>}
         {noContext > 0 && <p className="cw-small">For {plural(noContext, "call")} the lead’s context was not prepared by AI; Rova called with the standard brief.</p>}
-        <div className="cw-links"><Link to={`${base}/agents/voice`}>Voice agent</Link><Link to={`${base}/qualification`}>Qualification rules and calling</Link>
-          <button type="button" className="cw-add" onClick={() => setDialog("questions")}>Qualification questions</button></div>
+        <div className="cw-links"><Link to={`${base}/agents/voice`}>Voice agent</Link><Link to={`${base}/settings/crm/qualification`}>Qualification</Link><Link to={`${base}/settings/crm/calling`}>Calling</Link></div>
       </section>
     </div>
 
@@ -252,8 +226,6 @@ export default function Crew() {
         <Chip tone={flow.mode === "auto" ? "good" : ""}>{flow.mode === "auto" ? "On its own" : flow.mode === "off" ? "Off" : "Review"}</Chip>
         <Link className="cw-btn" to={`${base}/agents/autonomy`}>Change in Autonomy</Link></div>
     </section>
-
-    {dialog === "questions" && <QuestionsModal wsId={ws.id} onClose={() => setDialog("")} />}
     {dialog === "role" && <NewRoleModal stages={team.stages} busy={busy === "new"} onClose={() => setDialog("")}
       onCreate={async (body) => { if (await send("new", () => api.post(`/workspaces/${ws.id}/ai-agents`, body), "Role created")) setDialog(""); }} />}
     {open && <AgentDialog agent={open} stages={team.stages} busy={busy === "save"} onClose={() => setEditing("")}

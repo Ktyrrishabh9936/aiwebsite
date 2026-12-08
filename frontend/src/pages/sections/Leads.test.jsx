@@ -34,6 +34,8 @@ const serve = () => api.get.mockImplementation((url, options) => Promise.resolve
   : url.endsWith("/follow-ups/snapshots") ? SNAPSHOTS
   : url.endsWith("/insights") ? { next_action: "Lead with the 6-week launch plan.", signals: [] }
   : url.endsWith("/ai-ops/today") ? aiToday
+  : url.endsWith("/qualification/profiles") ? { calling_settings: { call_mode: "scheduled", calling_window: { start: "09:30", end: "19:00" } } }
+  : url.endsWith("/pipeline-value") ? { value_minor: 1250000, currency: "INR" }
   : url.endsWith("/leads/l1") ? PRIYA
   : options?.params?.status ? { items: options.params.status === "new" ? [MEERA] : options.params.status === "ai_qualified" ? [PRIYA] : [], total: options.params.status === "new" ? 14 : options.params.status === "ai_qualified" ? 1 : 0 }
   : { items: [PRIYA, MEERA], total: 38, page: 1, limit: 20 } }));
@@ -84,6 +86,12 @@ test("the pipeline shows a column per open stage with a few leads and a way to s
   expect(container.querySelector("h1").textContent).toBe("Pipeline");
   expect(container.querySelector(".ld-head p").textContent).toBe("Sales Superintelligence Pipeline · Northwind Studio");
   expect(container.querySelector(".ld-hint").textContent).toBe("Drag a card to change its stage");
+  expect(container.querySelector(".ld-value").textContent).toMatch(/^Pipeline value .*12,500/);
+  // The Calling button sits in the header row beside Add lead and opens Settings › CRM settings › Calling.
+  const calling = container.querySelector(".ld-head-actions .ld-calling");
+  expect(calling.getAttribute("href")).toBe("/app/w/w1/settings/crm/calling");
+  expect(calling.textContent).toBe("Calling · Scheduled · 09:30");
+  expect(button("Filters")).toBeTruthy();
   expect(button("Import CSV")).toBeUndefined();
   // A card opens the full lead page.
   await act(async () => columns[0].querySelector(".ld-card-open").click());
@@ -155,7 +163,7 @@ test("filters are sent to the list and several leads are changed together", asyn
   await act(async () => junk.click());
   await flush();
   expect(api.get).toHaveBeenCalledWith("/workspaces/w1/crm/leads", { params: { page: 1, limit: 20, junk: "only" } });
-  expect([...container.querySelectorAll(".ld-filters .sm-field")].map((label) => label.firstChild.textContent)).toEqual(["Lead source", "Campaign", "Acquisition channel", "Sales agent", "Channel partner", "Tag", "Created from", "Created until"]);
+  expect([...container.querySelectorAll(".ld-filters .sm-field")].map((label) => label.firstChild.textContent)).toEqual(["Lead source", "Campaign", "Acquisition channel", "Sales agent", "Lead brought by", "Channel partner", "Tag", "Created from", "Created until"]);
 
   expect(container.querySelector(".ld-bulk")).toBeNull();
   await act(async () => container.querySelector('input[aria-label="Select all leads on this page"]').click());

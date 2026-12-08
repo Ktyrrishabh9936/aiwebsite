@@ -108,12 +108,11 @@ test("AI crew shows two agents, Rova's roles and the real journey, and nothing i
   expect(button("Delete role")).toBeTruthy();
   await act(async () => button("Cancel").click());
 
-  await act(async () => button("Qualification questions").click());
-  await flush();
-  const dialog = document.querySelector(".md-box");
-  expect([...dialog.querySelectorAll(".cw-questions input")].map((node) => node.value)).toEqual(["What is your budget?", "When do you want to start?"]);
-  expect(container.querySelector(".cw-questions")).toBeNull();
-  await act(async () => [...dialog.querySelectorAll("button")].find((node) => node.textContent === "Cancel").click());
+  // Qualification (questions, rules) and calling live in Settings › CRM settings now.
+  const hrefs = [...container.querySelectorAll(".cw-links a")].map((node) => node.getAttribute("href"));
+  expect(hrefs.some((href) => href.endsWith("/settings/crm/qualification"))).toBe(true);
+  expect(hrefs.some((href) => href.endsWith("/settings/crm/calling"))).toBe(true);
+  expect(button("Qualification questions")).toBeUndefined();
 
   await act(async () => button("+ Add a role").click());
   expect(document.querySelector(".md-box h2").textContent).toBe("Add a role");

@@ -20,7 +20,7 @@ WORKSPACE_KEYS = ("website_url", "model_id", "ai_qualification_config", "modules
                   "sales_profile", "sales_strategy", "strategy_summary", "sales_review_day", "quick_start",
                   "qualification_voice_provider", "allowed_blog_origins")
 AI_OPS_SKIP = {"memory", "last_run_at", "last_run_id", "enabled"}        # run history stays with the original
-CALLING_KEYS = ("initial_delay_seconds", "timezone", "calling_window", "retry_delay_minutes", "max_attempts")
+CALLING_KEYS = ("initial_delay_seconds", "timezone", "calling_window", "retry_delay_minutes", "max_attempts", "max_attempts_set")
 AGENT_SKIP = {"_id", "workspace_id", "created_at", "updated_at", "stats", "last_at", "last_run_at"}
 
 

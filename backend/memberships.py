@@ -152,7 +152,7 @@ def safe_lead(lead):
     values = lead.get("field_values") or {}
     assignment = lead.get("sales_assignment") or {}
     notes = visible_notes(lead)
-    out = {key: lead.get(key) for key in ("status", "customer_status", "created_at", "updated_at", "lead_status", "call_outcome", "qualification_score", "lead_temperature", "call_attempt_count", "do_not_call", "auto_qualification_enabled", "qualification_processing", "utm", "utm_last_touch", "form_id", "form_name", "landing_page_url", "phone_country_code", *DEAL_KEYS)}
+    out = {key: lead.get(key) for key in ("status", "customer_status", "created_at", "updated_at", "lead_status", "call_outcome", "qualification_score", "lead_temperature", "call_attempt_count", "do_not_call", "auto_qualification_enabled", "qualification_processing", "utm", "utm_last_touch", "form_id", "form_name", "landing_page_url", "phone_country_code", "lost_reason", *DEAL_KEYS)}
     out.update({"id": str(lead["_id"]), "sales_assignment": assignment, "property_name": (lead.get("opportunity") or {}).get("name") or (lead.get("referral_property") or {}).get("name"), "notes": notes, "lead_notes": notes})
     for key in ("full_name", "phone", "email", "address", "source", "assigned_salesperson"):
         out[key] = values.get(key) or lead.get(key)
@@ -193,11 +193,12 @@ def member_values(lead, settings):
 
 @portal_router.get("/leads")
 async def portal_leads(ws_id: str, request: Request, search: str = Query(default="", max_length=200), page: int = Query(default=1, ge=1), limit: int = Query(default=20, ge=1, le=100),
-                       status: str = Query(default="", max_length=100), created_from: datetime | None = None, created_before: datetime | None = None):
+                       status: str = Query(default="", max_length=100), created_from: datetime | None = None, created_before: datetime | None = None,
+                       tags: str = Query(default="", max_length=500)):
     from crm import apply_lead_filters, ensure_crm_settings
     db = db_from(request)
     _, _, membership = await member_context(request, db, ws_id)
-    query = apply_lead_filters(permitted_leads(ws_id, membership), search=search, created_from=created_from, created_before=created_before)
+    query = apply_lead_filters(permitted_leads(ws_id, membership), search=search, created_from=created_from, created_before=created_before, tags=tags)
     if status:
         query["status"] = status
     settings = await ensure_crm_settings(db, ws_id)
@@ -261,6 +262,17 @@ async def member_reminders(ws_id: str, lead_id: str, request: Request, start: da
     from crm_workspace import reminder_page
     db, _, _, _, _ = await portal_lead(request, ws_id, lead_id)
     return await reminder_page(db, ws_id, lead_id, start, end, status, overdue, offset, limit)
+
+
+@portal_router.get("/follow-ups")
+async def member_follow_ups(ws_id: str, request: Request, status: Literal["pending", "done", "cancelled", "all"] = "done",
+                            offset: int = Query(default=0, ge=0), limit: int = Query(default=50, ge=1, le=100)):
+    """Follow-ups on the member's permitted leads only. Finished ones come newest first."""
+    from crm_workspace import reminder_page
+    db = db_from(request)
+    _, _, membership = await member_context(request, db, ws_id)
+    lead_ids = [str(doc["_id"]) for doc in await db.crm_leads.find(permitted_leads(ws_id, membership), {"_id": 1}).to_list(5000)]
+    return await reminder_page(db, ws_id, "", None, None, status, False, offset, limit, lead_ids=lead_ids, newest_first=status in {"done", "cancelled"})
 
 
 @portal_router.patch("/reminders/{reminder_id}")
@@ -329,9 +341,11 @@ def changed_by(user, at):
 
 async def apply_member_update(db, ws_id, user, lead, body):
     """Stage and contact-field changes by a shared member. Marking won books the deal exactly as the owner CRM does."""
-    from crm import default_field_values, ensure_crm_settings, status_side_effects, validate_field_values, won_side_effects
-    if not isinstance(body, dict) or not body or set(body) - {"status", "field_values"}:
-        raise HTTPException(422, "Only the stage and contact fields can be updated")
+    from crm import default_field_values, ensure_crm_settings, lost_reason_update, status_side_effects, validate_field_values, won_side_effects
+    if not isinstance(body, dict) or not body or set(body) - {"status", "field_values", "lost_reason"}:
+        raise HTTPException(422, "Only the stage, contact fields and lost reason can be updated")
+    if "lost_reason" in body and not isinstance(body["lost_reason"], str):
+        raise HTTPException(422, "Enter the reason as text")
     settings = await ensure_crm_settings(db, ws_id)
     updates = {"updated_at": now_iso()}
     if "status" in body:
@@ -351,6 +365,7 @@ async def apply_member_update(db, ws_id, user, lead, body):
         values = validate_field_values({**default_field_values(lead, settings), **incoming}, settings)
         updates["field_values"] = values
         updates.update({key: values.get(key) for key in incoming if key in {"full_name", "email", "address"}})
+    updates.update(lost_reason_update(lead, body, updates.get("status", lead.get("status"))))
     await db.crm_leads.update_one({"_id": lead["_id"], "workspace_id": ws_id}, {"$set": updates})
     if updates.get("google_sheet_sync_status") == "pending":
         from google_sheets import sync_lead_status
@@ -366,24 +381,24 @@ async def member_update_lead(ws_id: str, lead_id: str, request: Request, body: d
 
 @portal_router.get("/pipeline")
 async def member_pipeline(ws_id: str, request: Request, status: str = Query(max_length=100), search: str = Query(default="", max_length=200),
-                          created_from: datetime | None = None, created_before: datetime | None = None,
+                          created_from: datetime | None = None, created_before: datetime | None = None, tags: str = Query(default="", max_length=500),
                           offset: int = Query(default=0, ge=0), limit: int = Query(default=30, ge=1, le=100)):
     from crm import apply_lead_filters
     from crm_workspace import pipeline_stage
     db = db_from(request)
     _, workspace, membership = await member_context(request, db, ws_id)
-    query = apply_lead_filters(permitted_leads(ws_id, membership), search=search, created_from=created_from, created_before=created_before)
+    query = apply_lead_filters(permitted_leads(ws_id, membership), search=search, created_from=created_from, created_before=created_before, tags=tags)
     return await pipeline_stage(db, workspace, {**query, "status": status}, offset, limit)
 
 
 @portal_router.get("/pipeline-value")
 async def member_pipeline_value(ws_id: str, request: Request, search: str = Query(default="", max_length=200), created_from: datetime | None = None,
-                                created_before: datetime | None = None, status: str = Query(default="all", max_length=100)):
+                                created_before: datetime | None = None, status: str = Query(default="all", max_length=100), tags: str = Query(default="", max_length=500)):
     from crm import apply_lead_filters
     from crm_workspace import pipeline_total
     db = db_from(request)
     _, workspace, membership = await member_context(request, db, ws_id)
-    return await pipeline_total(db, workspace, apply_lead_filters(permitted_leads(ws_id, membership), search=search, created_from=created_from, created_before=created_before), status)
+    return await pipeline_total(db, workspace, apply_lead_filters(permitted_leads(ws_id, membership), search=search, created_from=created_from, created_before=created_before, tags=tags), status)
 
 
 @portal_router.patch("/pipeline/leads/{lead_id}")

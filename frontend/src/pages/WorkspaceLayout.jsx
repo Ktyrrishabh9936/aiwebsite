@@ -65,14 +65,13 @@ const HOME_OF = { "": "manager", "daily-plan": "manager", brain: "brain", leads:
   agents: "crew", ai: "crew", qualification: "crew", properties: "catalog", "products-services": "catalog", reports: "reports",
   settings: "settings" };
 // Pages that still use the shell's title bar, with the page they are opened from.
-const TITLES = { crm: "Lead", embed: "Blogs", ai: "AI control", qualification: "Qualification questions",
+const TITLES = { crm: "Lead", embed: "Blogs", ai: "AI control",
   tasks: "Content tasks", blogs: "Blogs", projects: "Code projects" };
-const PARENTS = { crm: ["leads", "Leads"], ai: ["agents", "AI crew"],
-  qualification: ["agents", "AI crew"] };
+const PARENTS = { crm: ["leads", "Leads"], ai: ["agents", "AI crew"] };
 // Screens that bring their own page header in the new design: the top bar shows where they sit, not a second title.
 const SUB_PAGES = { "daily-plan": "Today’s plan", customers: "Customers", "agents/autonomy": "Autonomy and daily run", "agents/voice": "Voice agent", "agents/automations": "Automations",
   "brain/history": "Version history", "brain/strategy": "Sales strategy", "settings/usage": "Plan and usage", "settings/workspace": "Workspaces",
-  "settings/voice": "Voice and channels", "settings/crm": "CRM setup", "settings/app": "App and alerts",
+  "settings/voice": "Voice and channels", "settings/crm": "CRM settings", "settings/app": "App and alerts",
   "settings/sources/add": "Add source", "settings/sources/meta-sheet": "Meta ads and Google Sheet", "settings/sources/forms": "Landing page forms" };
 const OWN_HEADER = ["daily-plan", "leads", "follow-ups", "customers", "reports", "settings", "agents", "brain", "properties", "products-services"];
 

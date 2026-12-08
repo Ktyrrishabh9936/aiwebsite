@@ -4,7 +4,7 @@ import "./SettingsNav.css";
 
 // The six settings sections of the design, each on its own route under /settings.
 export const SETTINGS_SECTIONS = [
-  ["sources", "Lead sources & team", "settings"], ["voice", "Voice & channels", "settings/voice"], ["crm", "CRM setup", "settings/crm"],
+  ["sources", "Lead sources & team", "settings"], ["voice", "Voice & channels", "settings/voice"], ["crm", "CRM settings", "settings/crm"],
   ["usage", "Plan & usage", "settings/usage"], ["workspace", "Workspace", "settings/workspace"], ["app", "App & alerts", "settings/app"],
 ];
 // Older links such as settings#voice or settings#sms open the tab that now holds that section.

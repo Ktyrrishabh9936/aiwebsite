@@ -187,3 +187,14 @@
   .ld-phone-card > span:first-child span[data-tone] { margin-top: 6px; font-weight: 600; }
   .ld-two, .ld-fields { grid-template-columns: 1fr; }
 }
+
+/* Calling button beside Add lead: shows the new-lead calling mode; icon only on narrow screens so the header keeps one row. */
+.sm .ld-calling { color: var(--sm-text-secondary); }
+.sm .ld-calling svg { flex: none; color: var(--sm-solar-amber); }
+.ld-board-info { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; }
+.ld-value { margin: 0; font-size: 14px; color: var(--sm-text-secondary); }
+.ld-value b { color: var(--sm-warm-ivory); font-weight: 600; }
+@media (max-width: 1100px) {
+  .sm .ld-calling { width: 40px; padding: 0; }
+  .ld-calling span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}

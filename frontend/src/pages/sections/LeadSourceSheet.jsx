@@ -278,7 +278,7 @@ export default function LeadSourceSheet() {
               </div></>}
           </Step>
           <Step number={3} title="Map columns" done={mapped}>
-            <p className="ls-text">Match each lead field to a column header in your sheet. For custom form questions, add a field in <Link to={`${base}/settings/crm`}>CRM setup</Link> first, then come back to map its column.</p>
+            <p className="ls-text">Match each lead field to a column header in your sheet. For custom form questions, add a field in <Link to={`${base}/settings/crm/fields`}>CRM settings › Lead fields</Link> first, then come back to map its column.</p>
             {mappingNotice && <p className="ls-notice" role="status">{mappingNotice}</p>}
             {!canMap && <p className="ls-text" style={{ marginTop: 8 }}>Connect Google and choose a sheet to pick headers for these fields.</p>}
             <div className="st-scroll" style={{ marginTop: 10 }}><table className="ls-map"><thead><tr><th scope="col">Lead field</th><th scope="col">Google Sheet header</th></tr></thead>

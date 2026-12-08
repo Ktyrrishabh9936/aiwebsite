@@ -82,7 +82,10 @@ DEFAULT_CALLING_WORKFLOW_CONFIG = {
     "initial_delay_minutes": 5,
     "initial_delay_seconds": 300,
     "retry_delay_minutes": 30,
-    "max_attempts": 3,
+    "max_attempts": 5,
+    # True once the workspace has its own maximum (new workspaces, or saved in Settings > CRM setup > Calling).
+    # Until then retries follow the qualification profile's own maximum, as before.
+    "max_attempts_set": True,
     "concurrency_limit": 1,
     "hot_followup_task": True,
     "warm_followup_task": True,
@@ -849,6 +852,8 @@ def normalize_time_text(value, fallback):
 
 def normalize_workflow_config(body, existing=None):
     body = body or {}
+    # A stored config without the flag predates the single workspace maximum: keep following the profile.
+    max_attempts_set = bool(body["max_attempts_set"]) if "max_attempts_set" in body else bool((existing or {}).get("max_attempts_set"))
     existing = {**deepcopy(DEFAULT_CALLING_WORKFLOW_CONFIG), **(existing or {})}
     window = {**(existing.get("calling_window") or {}), **(body.get("calling_window") or {})}
     legacy_mode = "automatic" if existing.get("lead_created_trigger_enabled", True) else "manual"
@@ -873,7 +878,8 @@ def normalize_workflow_config(body, existing=None):
         "initial_delay_minutes": initial_delay_seconds // 60,
         "initial_delay_seconds": initial_delay_seconds,
         "retry_delay_minutes": _int_between(body.get("retry_delay_minutes", existing.get("retry_delay_minutes")), 30, 1, 1440),
-        "max_attempts": _int_between(body.get("max_attempts", existing.get("max_attempts")), 3, 1, 10),
+        "max_attempts": _int_between(body.get("max_attempts", existing.get("max_attempts")), 5, 1, 10),
+        "max_attempts_set": max_attempts_set,
         "concurrency_limit": _int_between(body.get("concurrency_limit", existing.get("concurrency_limit")), 1, 1, 20),
         "hot_followup_task": bool(body.get("hot_followup_task", existing.get("hot_followup_task", True))),
         "warm_followup_task": bool(body.get("warm_followup_task", existing.get("warm_followup_task", True))),

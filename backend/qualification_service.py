@@ -38,6 +38,16 @@ def profile_body(doc):
 
 
 async def resolve_profile(db, ws_id, lead, workspace):
+    """The profile for this lead, with the workspace's maximum attempts applied once the owner has set one."""
+    profile, profile_id = await _resolve_profile(db, ws_id, lead, workspace)
+    from plivo_calls import ensure_calling_workflow_config
+    workflow = await ensure_calling_workflow_config(db, ws_id)
+    if workflow.get("max_attempts_set") and workflow.get("max_attempts"):
+        profile = profile.model_copy(update={"retry": profile.retry.model_copy(update={"max_attempts": int(workflow["max_attempts"])})})
+    return profile, profile_id
+
+
+async def _resolve_profile(db, ws_id, lead, workspace):
     # Selection belongs to the application, never to an untrusted callback field.
     selected = lead.get("qualification_profile_id")
     if selected:

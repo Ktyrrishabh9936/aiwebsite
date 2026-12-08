@@ -35,7 +35,9 @@ async def profiles(ws_id: str, request: Request):
     template = QualificationProfile(voice_provider=default_voice_provider, retry={"max_attempts": workflow.get("max_attempts", 4), "retry_rules": [{"outcome": o.value, "delay_minutes": workflow.get("retry_delay_minutes", 30)} for o in sorted(RETRYABLE)]})
     return {"profiles": [public(doc) for doc in docs], "default_profile_id": ws.get("qualification_profile_id"),
         "default_voice_provider": default_voice_provider, "legacy_config": ws.get("ai_qualification_config"),
-        "calling_settings": {key: workflow.get(key) for key in ("call_mode", "initial_delay_seconds", "timezone", "calling_window", "retry_delay_minutes")},
+        "calling_settings": {**{key: workflow.get(key) for key in ("call_mode", "initial_delay_seconds", "timezone", "calling_window", "retry_delay_minutes", "max_attempts_set")},
+                             # What retries use today: the workspace maximum once set, otherwise the default profile's.
+                             "max_attempts": workflow.get("max_attempts") if workflow.get("max_attempts_set") else (((default_profile or {}).get("retry") or {}).get("max_attempts") or workflow.get("max_attempts", 4))},
         "template": template.model_dump(mode="json"), "callback_authentication": "Workspace provider authentication; see Settings > Voice Providers"}
 
 
@@ -44,6 +46,7 @@ class CallingSettings(BaseModel):
     initial_delay_seconds: int = Field(default=300, ge=0, le=86400)
     timezone: str = "Asia/Kolkata"
     calling_window: dict = Field(default_factory=lambda: {"start": "09:30", "end": "19:00"})
+    max_attempts: int | None = Field(default=None, ge=1, le=10)
 
 
 @router.put("/calling-settings")
@@ -52,7 +55,12 @@ async def update_calling_settings(ws_id: str, request: Request, body: CallingSet
     db = db_from(request)
     from plivo_calls import ensure_calling_workflow_config, normalize_workflow_config, public_workflow_config
     old = await ensure_calling_workflow_config(db, ws_id)
-    normalized = normalize_workflow_config(body.model_dump(), old)
+    values = body.model_dump()
+    if values.get("max_attempts") is None:
+        values.pop("max_attempts", None)
+    else:
+        values["max_attempts_set"] = True
+    normalized = normalize_workflow_config(values, old)
     await db.plivo_workflow_configs.update_one({"workspace_id": ws_id}, {"$set": {**normalized, "updated_at": now_iso()}})
     if normalized["call_mode"] == "manual":
         await db.crm_leads.update_many({"workspace_id": ws_id, "qualification_call.status": "scheduled"}, {"$set": {

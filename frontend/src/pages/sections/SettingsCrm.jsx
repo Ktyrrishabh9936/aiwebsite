@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useState } from "react";
-import { useOutletContext } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, Navigate, useOutletContext, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
 import SettingsNav from "../../components/SettingsNav";
 import { moveLeadStateToPosition } from "../../lib/leadStates";
 import Modal from "../../components/Modal";
+import CrmCalling from "./crm/CrmCalling";
+import CrmQualification from "./crm/CrmQualification";
+import CrmTags from "./crm/CrmTags";
+import "./crm/CrmSettings.css";
 
 const FIELD_TYPES = { text: "Text", long_text: "Long text", email: "Email", phone: "Phone + country code", number: "Number", currency: "Amount", date: "Date", datetime: "Date and time", boolean: "Yes / no", select: "One choice", multi_select: "Several choices", url: "Link", json: "Data" };
 const COLOURS = { blue: "Blue", cyan: "Teal", amber: "Amber", emerald: "Green", red: "Red", slate: "Grey" };
@@ -33,7 +37,7 @@ function Stages({ states, save }) {
     footer={<><button type="button" className="st-btn" onClick={() => setEdit(null)}>Cancel</button><button type="submit" className="st-btn" data-kind="primary" disabled={busy || !edit.label.trim()}>{busy ? "Saving…" : "Save"}</button></>}>
     <label className="sm-field">Stage name<input className="sm-input" aria-label="Stage name" required value={edit.label || ""} onChange={(event) => setEdit({ ...edit, label: event.target.value })} placeholder="Stage name" /></label>
     <div className="sm-field">Colour<span className="st-swatches" role="radiogroup" aria-label="Stage colour">{Object.entries(COLOURS).map(([key, name]) => <button key={key} type="button" role="radio" aria-checked={(edit.color || "blue") === key} aria-label={name} title={name} className="st-dot" data-color={key} onClick={() => setEdit({ ...edit, color: key })} />)}</span></div></Modal>;
-  return <section className="st-card"><div className="st-head"><h2>Lead stages</h2><button type="button" className="sm-link" onClick={() => setEdit({ key: "", label: "", color: "blue" })}>+ Add stage</button></div>
+  return <section className="st-card"><div className="st-head"><h2>Pipeline stages</h2><button type="button" className="sm-link" onClick={() => setEdit({ key: "", label: "", color: "blue" })}>+ Add stage</button></div>
     <p className="st-muted">New SalesMars workspaces start with six stages. Rename, recolour, drag to reorder or add your own — existing workspaces keep the stages they already have.</p>
     <ol className="st-stages">{states.map((state, index) => <li key={state.key} data-drag={drag === state.key || undefined} data-drop={(drag && drag !== state.key) || undefined}
       onDragOver={(event) => { if (drag) event.preventDefault(); }} onDrop={(event) => { event.preventDefault(); const key = drag; setDrag(""); if (key) move(key, index); }}>
@@ -72,53 +76,86 @@ function Fields({ base, fields, onSettings }) {
         <td><button type="button" className="st-mini" aria-label={`Edit ${field.label}`} onClick={() => setEdit({ key: field.key, label: field.label || "", type: field.type || "text", required: Boolean(field.required) })}>Edit</button></td></tr>)}</tbody></table>{form}</section>;
 }
 
-export default function SettingsCrm() {
-  const { ws } = useOutletContext();
-  const base = `/workspaces/${ws.id}/crm`;
-  const [settings, setSettings] = useState(null);
-  const [error, setError] = useState("");
-  const [open, setOpen] = useState(""); // "org" | "templates" | "plivo"
-  const [org, setOrg] = useState({});
-  const [template, setTemplate] = useState(NEW_TEMPLATE);
+export const CRM_SECTIONS = [["calling", "Calling"], ["qualification", "Qualification"], ["stages", "Pipeline stages"], ["fields", "Lead fields"], ["tags", "Lead tags"],
+  ["organisation", "Organisation details"], ["templates", "Receipt and invoice templates"]];
+
+function Organisation({ base, organization, onSettings }) {
+  const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
-  const apply = useCallback((data) => { setSettings((current) => ({ templates: [], organization: {}, ...current, ...data })); if (data.organization) setOrg(data.organization); }, []);
-  useEffect(() => { api.get(`${base}/settings`).then(({ data }) => apply(data)).catch((e) => setError(formatError(e.response?.data?.detail || e.message))); }, [base, apply]);
-
-  const saveStates = async (states) => { const { data } = await api.put(`${base}/settings/states`, { states }); apply(data); window.dispatchEvent(new Event("arevei:manager-changed")); };
-  const save = async (request, message) => {
-    setBusy(true);
-    try { const { data } = await request(); apply(data); toast.success(message); } catch (e) { failed(e); } finally { setBusy(false); }
+  const filled = ORG_FIELDS.filter(([key]) => organization[key]);
+  const submit = async (event) => {
+    event.preventDefault(); setBusy(true);
+    try { const { data } = await api.patch(`${base}/settings/organization`, form); onSettings(data); toast.success("Organisation details saved"); setForm(null); } catch (e) { failed(e); } finally { setBusy(false); }
   };
+  return <section className="st-card"><div className="st-head"><h2>Organisation details</h2><button type="button" className="sm-link" aria-haspopup="dialog" onClick={() => setForm({ ...organization })}>Edit details</button></div>
+    <p className="st-muted">Shown on receipts and invoices.</p>
+    {filled.length ? <dl className="cs-details">{filled.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{organization[key]}</dd></div>)}</dl>
+      : <p className="st-muted">Nothing saved yet. Add your legal name, address and GSTIN before sending a receipt.</p>}
+    {form && <Modal as="form" size="lg" bodyClassName="st" title="Organisation details" subtitle="Shown on receipts and invoices." onClose={() => setForm(null)} locked={busy} onSubmit={submit}
+      footer={<><button type="button" className="st-btn" onClick={() => setForm(null)}>Cancel</button><button type="submit" className="st-btn" data-kind="primary" disabled={busy}>{busy ? "Saving…" : "Save details"}</button></>}>
+      <div className="st-formgrid" style={{ marginTop: 0 }}>{ORG_FIELDS.map(([key, label]) => <Text key={key} label={label} wide={["address", "bank_details"].includes(key)} value={form[key] || ""} onChange={(value) => setForm({ ...form, [key]: value })} />)}</div></Modal>}
+  </section>;
+}
 
-  if (!settings) return <div className="sm st"><SettingsNav ws={ws} current="crm" />{error ? <p role="alert" className="sm-alert">{error}</p> : <p className="st-muted">Loading your CRM setup…</p>}</div>;
-  const fields = (settings.fields || []).filter((field) => field.active !== false);
-  const templates = settings.templates || [];
-  return <div className="sm st">
-    <SettingsNav ws={ws} current="crm" />
-    <div className="st-two">
-      <Stages states={settings.states || []} save={saveStates} />
-      <div className="st-col">
-        <Fields base={base} fields={fields} onSettings={apply} />
-        <section className="st-card"><h2>Organisation details</h2><p className="st-muted">Shown on receipts and invoices: legal name, address, GSTIN, logo.</p>
-          <button type="button" className="st-btn" aria-haspopup="dialog" onClick={() => setOpen("org")}>Edit details</button></section>
-        <section className="st-card"><h2>Receipt and invoice templates</h2><p className="st-muted">HTML templates for payment receipts and the final invoice.</p>
-          <button type="button" className="st-btn" aria-haspopup="dialog" onClick={() => setOpen("templates")}>Edit templates</button></section>
-      </div>
-    </div>
-    {open === "org" && <Modal as="form" size="lg" bodyClassName="st" title="Organisation details" subtitle="Shown on receipts and invoices." onClose={() => setOpen("")} locked={busy}
-      onSubmit={(event) => { event.preventDefault(); save(() => api.patch(`${base}/settings/organization`, org), "Organisation details saved"); }}
-      footer={<><button type="button" className="st-btn" onClick={() => setOpen("")}>Close</button><button type="submit" className="st-btn" data-kind="primary" disabled={busy}>Save details</button></>}>
-      <div className="st-formgrid" style={{ marginTop: 0 }}>{ORG_FIELDS.map(([key, label]) => <Text key={key} label={label} wide={["address", "bank_details"].includes(key)} value={org[key] || ""} onChange={(value) => setOrg({ ...org, [key]: value })} />)}</div></Modal>}
-    {open === "templates" && <Modal as="form" size="lg" bodyClassName="st" title="Receipt and invoice templates" subtitle="HTML templates for payment receipts and the final invoice." onClose={() => setOpen("")} locked={busy}
-      onSubmit={(event) => { event.preventDefault(); save(() => api.post(`${base}/settings/templates`, template), "Template saved"); }}
-      footer={<><button type="button" className="st-btn" onClick={() => setOpen("")}>Close</button>
-        {template.id && <button type="button" className="st-btn" disabled={busy} onClick={() => { if (window.confirm(`Delete the “${template.name}” template? Leads will no longer show its button.`)) save(() => api.delete(`${base}/settings/templates/${template.id}`), "Template deleted").then(() => setTemplate(NEW_TEMPLATE)); }}>Delete template</button>}
-        <button type="submit" className="st-btn" data-kind="primary" disabled={busy}>Save template</button></>}>
-      {templates.length > 0 && <div className="st-actions">{templates.map((item) => <button key={item.id} type="button" className="st-btn" aria-pressed={template.id === item.id} onClick={() => setTemplate(item)}>{item.button_label || item.name}</button>)}
-        <button type="button" className="st-btn" onClick={() => setTemplate(NEW_TEMPLATE)}>+ New template</button></div>}
+function Templates({ base, templates, fields, onSettings }) {
+  const [template, setTemplate] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (request, message) => {
+    setBusy(true);
+    try { const { data } = await request(); onSettings(data); toast.success(message); setTemplate(null); } catch (e) { failed(e); } finally { setBusy(false); }
+  };
+  const remove = () => { if (window.confirm(`Delete the “${template.name}” template? Leads will no longer show its button.`)) run(() => api.delete(`${base}/settings/templates/${template.id}`), "Template deleted"); };
+  return <section className="st-card"><div className="st-head"><h2>Receipt and invoice templates</h2><button type="button" className="sm-link" aria-haspopup="dialog" onClick={() => setTemplate(NEW_TEMPLATE)}>+ New template</button></div>
+    <p className="st-muted">HTML templates for payment receipts and the final invoice. Each one adds a button on the lead.</p>
+    {templates.length ? <table className="st-fields"><tbody>{templates.map((item) => <tr key={item.id}><td>{item.name}</td><td>{TEMPLATE_TYPES[item.type] || item.type}</td>
+      <td>{item.button_label ? `Button: ${item.button_label}` : ""}{item.active === false ? " · Off" : ""}</td>
+      <td><button type="button" className="st-mini" aria-label={`Edit ${item.name}`} onClick={() => setTemplate(item)}>Edit</button></td></tr>)}</tbody></table>
+      : <p className="st-muted">No templates yet.</p>}
+    {template && <Modal as="form" size="lg" bodyClassName="st" title={template.id ? "Edit template" : "New template"} subtitle="HTML for a payment receipt or invoice." onClose={() => setTemplate(null)} locked={busy}
+      onSubmit={(event) => { event.preventDefault(); run(() => api.post(`${base}/settings/templates`, template), "Template saved"); }}
+      footer={<><button type="button" className="st-btn" onClick={() => setTemplate(null)}>Cancel</button>
+        {template.id && <button type="button" className="st-btn" disabled={busy} onClick={remove}>Delete template</button>}
+        <button type="submit" className="st-btn" data-kind="primary" disabled={busy}>{busy ? "Saving…" : "Save template"}</button></>}>
       <div className="st-formgrid" style={{ marginTop: 0 }}><Text label="Template name" value={template.name || ""} onChange={(value) => setTemplate({ ...template, name: value })} required /><Text label="Button label" value={template.button_label || ""} onChange={(value) => setTemplate({ ...template, button_label: value })} />
         <label className="sm-field">Template type<select className="sm-input" value={template.type || "document"} onChange={(event) => setTemplate({ ...template, type: event.target.value })}>{Object.entries({ ...TEMPLATE_TYPES, ...(template.type && !TEMPLATE_TYPES[template.type] ? { [template.type]: template.type } : {}) }).map(([key, name]) => <option key={key} value={key} label={name} />)}</select></label>
         <label className="sm-field st-wide">HTML<textarea className="sm-input" rows={8} value={template.html || ""} onChange={(event) => setTemplate({ ...template, html: event.target.value })} /></label></div>
       <p className="st-muted">Placeholders: {fields.slice(0, 8).map((field) => `{{${field.key}}}`).join(" ")} {"{{payment_plan.stages}}"}</p></Modal>}
+  </section>;
+}
+
+/** Settings › CRM settings: one section at a time, each at settings/crm/<section>. */
+export default function SettingsCrm() {
+  const { ws, refresh } = useOutletContext();
+  const { section = "calling" } = useParams();
+  const base = `/workspaces/${ws.id}/crm`;
+  const [settings, setSettings] = useState(null);
+  const [error, setError] = useState("");
+  const nav = useRef(null);
+  // On phone the sections are a scrolling chip row: keep the open one in view.
+  useEffect(() => { nav.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" }); }, [section]);
+  const apply = useCallback((data) => setSettings((current) => ({ templates: [], organization: {}, ...current, ...data })), []);
+  const needsSettings = ["stages", "fields", "organisation", "templates"].includes(section);
+  useEffect(() => { if (needsSettings && !settings) api.get(`${base}/settings`).then(({ data }) => apply(data)).catch((e) => setError(formatError(e.response?.data?.detail || e.message))); }, [base, apply, needsSettings, settings]);
+  if (!CRM_SECTIONS.some(([key]) => key === section)) return <Navigate to={`/app/w/${ws.id}/settings/crm/calling`} replace />;
+
+  const saveStates = async (states) => { const { data } = await api.put(`${base}/settings/states`, { states }); apply(data); window.dispatchEvent(new Event("arevei:manager-changed")); };
+  const fields = (settings?.fields || []).filter((field) => field.active !== false);
+  let content;
+  if (section === "calling") content = <CrmCalling base={base} />;
+  else if (section === "qualification") content = <CrmQualification ws={ws} refresh={refresh} />;
+  else if (section === "tags") content = <CrmTags base={base} />;
+  else if (!settings) content = error ? <p role="alert" className="sm-alert">{error}</p> : <p className="st-muted">Loading your CRM setup…</p>;
+  else if (section === "stages") content = <Stages states={settings.states || []} save={saveStates} />;
+  else if (section === "fields") content = <Fields base={base} fields={fields} onSettings={apply} />;
+  else if (section === "organisation") content = <Organisation base={base} organization={settings.organization || {}} onSettings={apply} />;
+  else content = <Templates base={base} templates={settings.templates || []} fields={fields} onSettings={apply} />;
+
+  return <div className="sm st">
+    <SettingsNav ws={ws} current="crm" />
+    <div className="cs-layout">
+      <nav ref={nav} className="cs-nav" aria-label="CRM settings">{CRM_SECTIONS.map(([key, label]) =>
+        <Link key={key} to={`/app/w/${ws.id}/settings/crm/${key}`} aria-current={key === section ? "page" : undefined}>{label}</Link>)}</nav>
+      <div className="cs-main">{content}</div>
+    </div>
   </div>;
 }

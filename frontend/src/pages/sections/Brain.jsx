@@ -194,7 +194,7 @@ export default function Brain() {
             <details className="bn-details bn-wide" data-testid="brain-domain-organization"><summary>Company details for receipts and invoices</summary>
               {/* Read-only here: these details have one home, Settings › CRM setup. */}
               <dl className="bn-facts">{[...DOCUMENT_FIELDS, ["address", "Address"], ["bank_details", "Bank details"]].filter(([key]) => String(organization[key] || "").trim()).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{organization[key]}</dd></div>)}</dl>
-              <p className="bn-muted">Edit these in <Link to={`${base}/settings/crm`}>Settings › CRM setup</Link>, under Organisation details.</p></details>
+              <p className="bn-muted">Edit these in <Link to={`${base}/settings/crm/organisation`}>Settings › CRM settings › Organisation details</Link>.</p></details>
           </section>
 
           <section id="bn-brand" className="bn-card" data-testid="brain-domain-brand_identity"><div className="bn-card-head"><h2>Brand identity</h2></div>

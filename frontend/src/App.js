@@ -52,7 +52,6 @@ const SettingsUsage = lazy(() => import("./pages/sections/SettingsUsage"));
 const Workspaces = lazy(() => import("./pages/sections/Workspaces"));
 const FollowUps = lazy(() => import("./pages/sections/FollowUps"));
 const Brain = lazy(() => import("./pages/sections/Brain"));
-const Qualification = lazy(() => import("./pages/sections/Qualification"));
 const Tasks = lazy(() => import("./pages/sections/Tasks"));
 const Blogs = lazy(() => import("./pages/sections/Blogs"));
 const BlogEditor = lazy(() => import("./pages/sections/BlogEditor"));
@@ -72,7 +71,7 @@ function CrmRoute() {
   if (params.get("lead") && !params.get("tab")) return <Navigate to={`../leads/${params.get("lead")}`} replace />;
   if (params.get("tab") === "reminders") return <Navigate to="../follow-ups" replace />;
   if (params.get("tab") === "sales-team") return <Navigate to="../settings" replace />;
-  if (params.get("tab") === "settings") return <Navigate to="../settings/crm" replace />;
+  if (params.get("tab") === "settings") return <Navigate to="../settings/crm/stages" replace />;
   if (params.get("tab") === "performance") return <Navigate to="../reports" replace />;
   return <Navigate to="../leads" replace />;
 }
@@ -140,7 +139,8 @@ function App() {
                   <Route path="daily-plan" element={<DailyPlan />} />
                   <Route path="ai" element={<Navigate to="../agents" replace />} />
                   <Route path="agents/directory" element={<Navigate to="../agents" replace />} />
-                  <Route path="qualification" element={<Qualification />} />
+                  <Route path="qualification" element={<Navigate to="../settings/crm/qualification" replace />} />
+                  <Route path="agents/qualification" element={<Navigate to="../settings/crm/qualification" replace />} />
                   <Route path="tasks" element={<Tasks />} />
                   <Route path="blogs" element={<Blogs />} />
                   <Route path="blogs/:blogId" element={<BlogEditor />} />
@@ -155,6 +155,7 @@ function App() {
                   <Route path="settings" element={<SettingsSources />} />
                   <Route path="settings/voice" element={<SettingsVoice />} />
                   <Route path="settings/crm" element={<SettingsCrm />} />
+                  <Route path="settings/crm/:section" element={<SettingsCrm />} />
                   <Route path="settings/app" element={<SettingsApp />} />
                   <Route path="settings/developer" element={<Navigate to="../settings/usage" replace />} />
                   <Route path="agents" element={<Crew />} />

@@ -14,6 +14,18 @@ const clock = (value) => new Date(value).toLocaleTimeString("en-GB", { hour: "2-
 /** Pill colour of a person's follow-up: won and onboarding work is green, the rest are tasks. */
 export const taskKind = (title = "") => (/\b(won|onboard|welcome|kick-?off|handover)/i.test(title) ? "won" : "task");
 const startOfDay = (offset = 0) => { const date = new Date(); date.setHours(0, 0, 0, 0); date.setDate(date.getDate() + offset); return date; };
+const pad = (value) => String(value).padStart(2, "0");
+/** Local calendar day of a time, "YYYY-MM-DD". */
+export const dayKey = (value) => { const date = new Date(value); return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`; };
+/** Cells of a month calendar, weeks starting Monday: blanks before the 1st, then one cell per day. */
+export function monthCells(month) {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1);
+  const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const blanks = (first.getDay() + 6) % 7;
+  return [...Array.from({ length: blanks }, (_, index) => ({ key: `blank-${index}` })),
+    ...Array.from({ length: days }, (_, index) => ({ key: `${first.getFullYear()}-${pad(first.getMonth() + 1)}-${pad(index + 1)}`, day: index + 1 }))];
+}
+const monthName = (month) => month.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 
 /** Pick a lead and plan a follow-up for it. */
 function AddFollowUp({ base, onClose, onSaved }) {
@@ -59,7 +71,12 @@ export default function FollowUps() {
   const base = `/workspaces/${ws.id}/crm`;
   const [tab, setTab] = useState("today");
   const [who, setWho] = useState("everyone");
-  const [mine, setMine] = useState(null); // { week, overdue, done }
+  const [mine, setMine] = useState(null); // { week, overdue }
+  const [month, setMonth] = useState(() => { const date = startOfDay(); date.setDate(1); return date; });
+  const [monthItems, setMonthItems] = useState(null); // every follow-up due in the chosen month, any status
+  const [picked, setPicked] = useState(() => dayKey(new Date()));
+  const [finished, setFinished] = useState("done"); // Done tab: done or cancelled
+  const [reopening, setReopening] = useState("");
   const [ai, setAi] = useState([]);
   const [meetings, setMeetings] = useState([]);
   const [agent, setAgent] = useState("");
@@ -76,10 +93,9 @@ export default function FollowUps() {
     // The three lists show what they last held at once, then the fresh answers replace them together.
     const held = {};
     const page = (name, params) => cachedGet(`${base}/reminders`, { params: { offset: 0, limit: 100, ...params } }, (data, remembered) => { if (remembered) held[name] = data; });
-    const asked = Promise.all([page("week", { status: "pending", start: today, end: startOfDay(7).toISOString() }), page("overdue", { status: "pending", end: today }),
-      page("done", { status: "done", start: startOfDay(-14).toISOString() })]);
-    if (held.week && held.overdue && held.done) setMine(held);
-    asked.then(([week, overdue, done]) => { setMine({ week, overdue, done }); setError(""); })
+    const asked = Promise.all([page("week", { status: "pending", start: today, end: startOfDay(7).toISOString() }), page("overdue", { status: "pending", end: today })]);
+    if (held.week && held.overdue) setMine(held);
+    asked.then(([week, overdue]) => { setMine({ week, overdue }); setError(""); })
       .catch((e) => setError(formatError(e.response?.data?.detail || e.message)));
     cachedGet(`/workspaces/${ws.id}/ai-ops/today`, undefined, (data) => {
       setDaily(data.settings || null);
@@ -90,6 +106,23 @@ export default function FollowUps() {
     }).catch(() => {});
   }, [base, ws.id]);
   useEffect(() => { load(); }, [load, revision]);
+  // The calendar and the Done tab read one month at a time, every status, page by page.
+  const monthly = tab === "calendar" || tab === "done";
+  useEffect(() => {
+    if (!monthly) return undefined;
+    let live = true; setMonthItems(null);
+    const start = new Date(month.getFullYear(), month.getMonth(), 1), end = new Date(month.getFullYear(), month.getMonth() + 1, 1);
+    (async () => {
+      const items = [];
+      for (let offset = 0; offset < 1000; offset += 100) {
+        const { data } = await api.get(`${base}/reminders`, { params: { status: "all", start: start.toISOString(), end: end.toISOString(), offset, limit: 100 } });
+        items.push(...(data.items || []));
+        if (items.length >= (data.total || 0) || !(data.items || []).length) break;
+      }
+      if (live) setMonthItems(items);
+    })().catch((e) => { if (live) { setMonthItems([]); setError(formatError(e.response?.data?.detail || e.message)); } });
+    return () => { live = false; };
+  }, [base, month, monthly, revision]);
   useEffect(() => {
     const changed = () => setRevision((value) => value + 1);
     window.addEventListener("arevei:follow-up-changed", changed); window.addEventListener("arevei:manager-changed", changed);
@@ -97,7 +130,7 @@ export default function FollowUps() {
   }, []);
 
   const rows = useMemo(() => {
-    const human = (item, done) => ({ key: `r-${item.id}`, id: item.id, at: item.scheduled_time, leadId: item.lead_id, lead: item.lead_name, text: done && item.outcome ? `${item.title} — ${item.outcome}` : item.title, by: "you", pill: "You", kind: taskKind(item.title), open: item.lead_available !== false });
+    const human = (item, done) => ({ key: `r-${item.id}`, id: item.id, at: item.scheduled_time, leadId: item.lead_id, lead: item.lead_name, text: done && item.outcome ? `${item.title} — ${item.outcome}` : item.title, by: "you", pill: "You", kind: taskKind(item.title), open: item.lead_available !== false, status: item.status || "pending" });
     const meet = (meeting) => ({ key: `m-${meeting.id}`, at: meeting.start, leadId: meeting.lead_id, lead: meeting.lead_name || meeting.name || "Meeting", by: "you", pill: "You", kind: "meeting", meeting: true, open: Boolean(meeting.lead_id),
       text: `Meeting${meeting.title ? `: ${meeting.title}` : ""}${meeting.status === "proposed" ? " · time proposed, not confirmed yet" : ""}` });
     const robot = (action) => ({ key: `a-${action.id}`, at: action.scheduled_for, leadId: action.lead_id, lead: action.lead_name, by: "ai", open: true,
@@ -107,14 +140,28 @@ export default function FollowUps() {
     const week = [...(mine?.week.items || []).map((item) => human(item)), ...meetings.map(meet).filter((row) => row.at >= startOfDay().toISOString() && row.at < weekEnd)];
     const aiToday = ai.map(robot).filter((row) => row.at < tomorrow);
     const sort = (list) => [...list].sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    const ofMonth = monthItems || [];
+    const newest = (list) => [...list].sort((a, b) => String(b.scheduled_time).localeCompare(String(a.scheduled_time)));
     return {
       today: sort([...week.filter((row) => row.at < tomorrow), ...aiToday]),
       overdue: sort((mine?.overdue.items || []).map((item) => human(item))),
       week: sort([...week, ...aiToday]),
-      done: [...(mine?.done.items || [])].sort((a, b) => String(b.scheduled_time).localeCompare(String(a.scheduled_time))).map((item) => human(item, true)),
+      done: newest(ofMonth.filter((item) => item.status === "done")).map((item) => human(item, true)),
+      cancelled: newest(ofMonth.filter((item) => item.status === "cancelled")).map((item) => human(item, true)),
+      // The calendar counts what was due on each day: your follow-ups still open or done, meetings, and today's AI work (the AI plans one day at a time).
+      calendar: sort([...ofMonth.filter((item) => item.status !== "cancelled").map((item) => human(item, item.status === "done")), ...meetings.map(meet), ...aiToday]),
     };
-  }, [mine, ai, meetings]);
-  const shown = rows[tab].filter((row) => who === "everyone" || (who === "mine" ? row.by === "you" : row.by === "ai"));
+  }, [mine, ai, meetings, monthItems]);
+  const mineOnly = (row) => who === "everyone" || (who === "mine" ? row.by === "you" : row.by === "ai");
+  const shown = (tab === "done" ? rows[finished] : tab === "calendar" ? rows.calendar.filter((row) => dayKey(row.at) === picked) : rows[tab]).filter(mineOnly);
+  const perDay = rows.calendar.filter(mineOnly).reduce((counts, row) => { const key = dayKey(row.at); counts[key] = (counts[key] || 0) + 1; return counts; }, {});
+  const moveMonth = (step) => { const next = new Date(month.getFullYear(), month.getMonth() + step, 1); setMonth(next); setPicked(dayKey(next.getMonth() === new Date().getMonth() && next.getFullYear() === new Date().getFullYear() ? new Date() : next)); };
+  const reopen = async (row) => {
+    setReopening(row.key);
+    try { await api.patch(`${base}/reminders/${row.id}`, { status: "pending" }); toast.success("Follow-up reopened"); setRevision((value) => value + 1); shell?.reloadCounts?.(); }
+    catch (e) { toast.error(formatError(e.response?.data?.detail || e.message)); }
+    finally { setReopening(""); }
+  };
   const firstOverdue = rows.overdue[0];
   const finish = async (event) => {
     event.preventDefault();
@@ -134,7 +181,11 @@ export default function FollowUps() {
   };
   const silent = (row) => { const days = Math.floor((Date.now() - new Date(row.at).getTime()) / 86400000); return days >= 1 ? `${days} day${days === 1 ? "" : "s"} overdue` : `due ${dayLabel(row.at).toLowerCase()}`; };
   const leadLink = (id) => `/app/w/${ws.id}/leads/${id}`;
-  const TABS = [["today", "Today", rows.today.length], ["overdue", "Overdue", mine?.overdue.total ?? rows.overdue.length], ["week", "This week", rows.week.length], ["done", "Done", null]];
+  const TABS = [["today", "Today", rows.today.length], ["overdue", "Overdue", mine?.overdue.total ?? rows.overdue.length], ["week", "This week", rows.week.length], ["calendar", "Calendar", null], ["done", "Done", null]];
+  const monthBar = <div className="fu-month"><button type="button" className="ld-mini" aria-label="Previous month" onClick={() => moveMonth(-1)}>‹</button><b>{monthName(month)}</b><button type="button" className="ld-mini" aria-label="Next month" onClick={() => moveMonth(1)}>›</button></div>;
+  const loadingList = tab === "calendar" || tab === "done" ? !monthItems : !mine && !error;
+  const emptyText = tab === "done" ? `Nothing was ${finished === "done" ? "marked done" : "cancelled"} in ${monthName(month)}.` : tab === "calendar" ? "Nothing is due on this day."
+    : tab === "overdue" ? "Nothing is overdue." : "Nothing is due. New follow-ups appear here when you or your AI Manager plan them.";
 
   return <div className="sm ld fu">
     <header className="ld-head"><div><h1>Follow-ups</h1><p>Calls, meetings and tasks due — yours and the AI’s.</p></div>
@@ -145,13 +196,21 @@ export default function FollowUps() {
     </div>
     {error && <p role="alert" className="sm-alert">{error}</p>}
     <div className="fu-split">
-      <section className="fu-list" aria-label={{ today: "Due today", overdue: "Overdue", week: "Due this week", done: "Done" }[tab]}>
-        {!mine && !error ? <p className="fu-empty"><Loader2 size={16} className="sm-spin" /> Loading follow-ups…</p> : shown.length === 0 ? <p className="fu-empty">{tab === "done" ? "Nothing has been marked done in the last two weeks." : tab === "overdue" ? "Nothing is overdue." : "Nothing is due. New follow-ups appear here when you or your AI Manager plan them."}</p> : <ol>
+      <section className="fu-list" aria-label={{ today: "Due today", overdue: "Overdue", week: "Due this week", calendar: "Calendar", done: finished === "done" ? "Done" : "Cancelled" }[tab]}>
+        {tab === "calendar" && <div className="fu-cal">{monthBar}
+          <div className="fu-cal-grid" role="grid" aria-label={monthName(month)}>{["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((day) => <span key={day} className="fu-cal-head">{day}</span>)}
+            {monthCells(month).map((cell) => !cell.day ? <span key={cell.key} /> : <button key={cell.key} type="button" aria-pressed={picked === cell.key} data-today={cell.key === dayKey(new Date()) || undefined}
+              aria-label={`${cell.day} ${monthName(month)}: ${perDay[cell.key] || 0} due`} onClick={() => setPicked(cell.key)}><span>{cell.day}</span><b>{perDay[cell.key] || ""}</b></button>)}</div>
+          <p className="fu-note">The number under a day is how many follow-ups are due. AI calls and emails show for today only: the AI plans one day at a time.</p>
+          <h2 className="fu-day">{new Date(`${picked}T12:00:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}{monthItems ? ` · ${shown.length} due` : ""}</h2></div>}
+        {tab === "done" && <div className="fu-done-bar"><div role="tablist" aria-label="Finished" className="ld-tabs">{[["done", "Done"], ["cancelled", "Cancelled"]].map(([key, label]) => <button key={key} role="tab" type="button" aria-selected={finished === key} onClick={() => setFinished(key)}>{label}</button>)}</div>{monthBar}</div>}
+        {loadingList ? <p className="fu-empty"><Loader2 size={16} className="sm-spin" /> Loading follow-ups…</p> : shown.length === 0 ? <p className="fu-empty">{emptyText}</p> : <ol>
           {shown.map((row) => <li key={row.key}>
-            <span className="fu-time" data-late={tab === "overdue" || undefined}>{tab === "today" ? clock(row.at) : dayLabel(row.at, true)}</span>
-            <span>{row.open ? <Link to={leadLink(row.leadId)}>{row.lead}</Link> : <b>{row.lead}</b>}<span>{row.text}</span></span>
+            <span className="fu-time" data-late={tab === "overdue" || undefined}>{tab === "today" || tab === "calendar" ? clock(row.at) : dayLabel(row.at, true)}</span>
+            <span>{row.open ? <Link to={leadLink(row.leadId)}>{row.lead}</Link> : <b>{row.lead}</b>}<span>{row.status === "cancelled" ? `${row.text} · Cancelled` : row.text}</span></span>
             <span className="fu-end">{row.waiting && <span className="ld-pill" data-tone="proposal">Needs approval</span>}<span className="fu-pill" data-by={row.by} data-kind={row.kind}>{row.pill}</span>
-              {row.by === "you" && !row.meeting && tab !== "done" && <button type="button" className="ld-mini" onClick={() => { setClosing(row); setOutcome(""); }}>Done</button>}</span>
+              {row.by === "you" && !row.meeting && row.status === "pending" && <button type="button" className="ld-mini" onClick={() => { setClosing(row); setOutcome(""); }}>Done</button>}
+              {row.by === "you" && !row.meeting && (row.status === "done" || row.status === "cancelled") && <button type="button" className="ld-mini" disabled={reopening === row.key} onClick={() => reopen(row)}>{reopening === row.key ? "Reopening…" : "Reopen"}</button>}</span>
           </li>)}
         </ol>}
         {tab === "week" && mine && <p className="fu-note">AI calls and emails are shown for today only. The AI plans one day at a time, so the rest of the week fills in day by day.</p>}

@@ -1716,6 +1716,64 @@ async def save_tag_library(ws_id: str, request: Request, body: dict = Body(...))
     return {"tags": library}
 
 
+@router.get("/tag-library/usage")
+async def tag_library_usage(ws_id: str, request: Request):
+    """The reusable tags with how many live leads carry each (Settings > CRM setup > Lead tags)."""
+    db = db_from(request)
+    settings = await ensure_crm_settings(db, ws_id)
+    library = settings.get("tag_library") or deepcopy(DEFAULT_TAG_LIBRARY)
+    counts = {}
+    docs = await db.crm_leads.find({**lead_query(ws_id), "tags": {"$exists": True, "$ne": []}}, {"tags": 1}).to_list(None)
+    for doc in docs:
+        for tag in doc.get("tags") or []:
+            if isinstance(tag, str):
+                counts[tag.casefold()] = counts.get(tag.casefold(), 0) + 1
+    return {"tags": [{**tag, "leads": counts.get(tag["label"].casefold(), 0)} for tag in library],
+            "colors": sorted(TAG_COLORS)}
+
+
+@router.patch("/tag-library/{label}")
+async def rename_tag(ws_id: str, label: str, request: Request, body: dict = Body(...)):
+    """Rename a reusable tag and the same tag on every lead of this workspace."""
+    db = db_from(request)
+    settings = await ensure_crm_settings(db, ws_id)
+    library = deepcopy(settings.get("tag_library") or DEFAULT_TAG_LIBRARY)
+    tag = next((item for item in library if item["label"].casefold() == label.casefold()), None)
+    if not tag:
+        raise HTTPException(404, "Tag not found")
+    new_label = normalize_lead_tags([body.get("label", "")])[0]
+    if new_label.casefold() != tag["label"].casefold() and any(item["label"].casefold() == new_label.casefold() for item in library):
+        raise HTTPException(409, "A tag with this name already exists")
+    color = body.get("color", tag.get("color"))
+    if color not in TAG_COLORS:
+        raise HTTPException(422, "Choose a supported tag color")
+    old_label = tag["label"]
+    tag.update({"label": new_label, "color": color})
+    await db.crm_settings.update_one({"workspace_id": ws_id}, {"$set": {"tag_library": library, "updated_at": now_iso()}})
+    changed = 0
+    if new_label != old_label:
+        # Two passes: MongoDB cannot add and remove on the same array field in one update.
+        await db.crm_leads.update_many({"workspace_id": ws_id, "tags": old_label}, {"$addToSet": {"tags": new_label}})
+        result = await db.crm_leads.update_many({"workspace_id": ws_id, "tags": old_label}, {"$pull": {"tags": old_label}, "$set": {"updated_at": now_iso()}})
+        changed = result.modified_count
+    return {"tags": library, "leads_changed": changed}
+
+
+@router.delete("/tag-library/{label}")
+async def delete_tag(ws_id: str, label: str, request: Request):
+    """Remove a reusable tag and take it off every lead of this workspace."""
+    db = db_from(request)
+    settings = await ensure_crm_settings(db, ws_id)
+    library = deepcopy(settings.get("tag_library") or DEFAULT_TAG_LIBRARY)
+    tag = next((item for item in library if item["label"].casefold() == label.casefold()), None)
+    if not tag:
+        raise HTTPException(404, "Tag not found")
+    library = [item for item in library if item is not tag]
+    await db.crm_settings.update_one({"workspace_id": ws_id}, {"$set": {"tag_library": library, "updated_at": now_iso()}})
+    result = await db.crm_leads.update_many({"workspace_id": ws_id, "tags": tag["label"]}, {"$pull": {"tags": tag["label"]}, "$set": {"updated_at": now_iso()}})
+    return {"tags": library, "leads_changed": result.modified_count}
+
+
 def normalize_lead_tags(tags):
     if not isinstance(tags, list) or len(tags) > 50:
         raise HTTPException(422, "Provide up to 50 tags")

@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useOutletContext } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import api from "../../lib/api";
-import "../../styles/salesmars.css";
-import "./Crew.css";
+import api from "../../../lib/api";
+import "../Crew.css";
 
 const inputClass = "cw-input";
 const buttonClass = "cw-btn";
 const ruleGroups = { mandatory_qualification_criteria: "Mandatory rules (all must pass)", disqualification_criteria: "Disqualifying rules (any match stops qualification)", qualification_criteria: "Product fit criteria", special_rules: "Additional mandatory rules" };
 const sample = { product_fit: true, eligibility: true, buying_intent: "high", purchase_timeline: "immediate", decision_maker_status: "decision_maker" };
 const profileDraft = (catalog, profile) => Object.fromEntries(Object.keys(catalog.template).map((key) => [key, profile?.[key] ?? catalog.template[key]]));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export function qualificationError(error) {
   const detail = error.response?.data?.detail;
   return Array.isArray(detail) ? detail.map((e) => `${e.loc?.slice(1).join(".")}: ${e.msg}`).join("; ") : typeof detail === "string" ? detail : error.message || "Request failed";
@@ -25,13 +25,37 @@ function RuleList({ title, rules, onChange }) {
   </div>)}<button type="button" className={buttonClass} onClick={() => onChange([...rules, { field: "product_fit", operator: "eq", value: true, reason: "" }])}>Add rule</button></section>;
 }
 
-export default function Qualification() {
-  const { ws, refresh } = useOutletContext();
+/** The questions Rova asks on a first call. Saved as one list (onboarding quick-start). */
+function Questions({ wsId }) {
+  const [saved, setSaved] = useState(null);
+  const [list, setList] = useState([]);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.get(`/workspaces/${wsId}/onboarding/quick-start`).then(({ data }) => { setSaved(data.questions || []); setList(data.questions || []); }).catch(() => { setSaved([]); setList([]); }); }, [wsId]);
+  const cleaned = list.map((item) => item.trim()).filter(Boolean);
+  const save = async (event) => {
+    event.preventDefault(); setBusy(true);
+    try { await api.put(`/workspaces/${wsId}/onboarding/quick-start`, { questions: cleaned }); setSaved(cleaned); setList(cleaned); toast.success("Questions saved"); }
+    catch (e) { toast.error(qualificationError(e)); }
+    finally { setBusy(false); }
+  };
+  return <form className="cw-card ql-stack" onSubmit={save} aria-label="Qualification questions">
+    <div><h2 className="ql-h2">Questions on the first call</h2><p className="cw-small">Rova asks these on the first call with a lead. Up to 8.</p></div>
+    {!saved ? <p className="cw-muted">Loading questions…</p> : <>
+      {list.length === 0 && <p className="cw-muted">No questions saved yet.</p>}
+      <ol className="cw-questions">{list.map((question, index) => <li key={index}><span>{index + 1}</span>
+        <input className="cw-input" data-size="sm" aria-label={`Question ${index + 1}`} maxLength={200} value={question} onChange={(event) => setList(list.map((item, i) => (i === index ? event.target.value : item)))} />
+        <button type="button" className="cw-text" aria-label={`Remove question ${index + 1}`} onClick={() => setList(list.filter((_, i) => i !== index))}>Remove</button></li>)}</ol>
+      <div className="cw-actions">{list.length < 8 && <button type="button" className="cw-add" onClick={() => setList([...list, ""])}>+ Add question</button>}
+        <button type="submit" className="cw-btn" data-kind="primary" disabled={busy || same(cleaned, saved)}>{busy ? "Saving…" : "Save questions"}</button></div>
+    </>}
+  </form>;
+}
+
+export default function CrmQualification({ ws, refresh }) {
   const base = `/workspaces/${ws.id}/crm/qualification`;
   const [catalog, setCatalog] = useState(null);
   const [draft, setDraft] = useState(null);
   const [selected, setSelected] = useState("");
-  const [callingSettings, setCallingSettings] = useState({ call_mode: "manual", initial_delay_seconds: 300, timezone: "Asia/Kolkata", calling_window: { start: "09:30", end: "19:00" } });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [facts, setFacts] = useState(JSON.stringify(sample, null, 2));
@@ -46,20 +70,10 @@ export default function Qualification() {
     load().then((data) => {
       if (!data) return;
       const savedDefault = data.profiles.find((profile) => profile.id === data.default_profile_id);
-      if (data.calling_settings) setCallingSettings(data.calling_settings);
       setSelected(savedDefault?.id || "");
       setDraft(profileDraft(data, savedDefault));
     });
   }, [load]);
-  const saveCallingSettings = async () => {
-    setBusy(true); setError("");
-    try {
-      const { data } = await api.put(`${base}/calling-settings`, callingSettings);
-      setCallingSettings(data);
-      toast.success("Qualification call mode saved");
-    } catch (e) { setError(qualificationError(e)); }
-    finally { setBusy(false); }
-  };
   const set = (key, value) => { setDraft((d) => ({ ...d, [key]: value })); setPreview(null); };
   const choose = (id) => {
     const source = catalog.profiles.find((p) => p.id === id) || catalog.template;
@@ -74,7 +88,7 @@ export default function Qualification() {
       setCatalog((current) => ({ ...current, profiles: [data, ...current.profiles.filter((p) => p.id !== data.id)] }));
       setDraft(profileDraft(catalog, data));
       if (makeDefault) await api.post(`${base}/profiles/${data.id}/default`);
-      await load(); await refresh(); toast.success(makeDefault ? "Profile saved as workspace default" : "Qualification profile saved");
+      await load(); await refresh?.(); toast.success(makeDefault ? "Profile saved as workspace default" : "Qualification profile saved");
     } catch (e) { setError(qualificationError(e)); }
     finally { setBusy(false); }
   };
@@ -83,22 +97,18 @@ export default function Qualification() {
     try { const { data } = await api.post(`${base}/preview`, { profile: draft, call: { provider: "preview", provider_call_id: "preview", lead_id: "preview", outcome_hint: outcome, extracted_data: JSON.parse(facts) } }); setPreview(data); }
     catch (e) { setError(qualificationError(e)); } finally { setBusy(false); }
   };
-  return <div className="sm cw ql">
-    <header className="cw-head"><div><h1>Lead qualification</h1><p>Your selected voice provider runs the call. Arevei evaluates the facts, applies your rules, and updates the CRM.</p></div><div className="cw-actions"><Link className="cw-btn" data-size="lg" to={`/app/w/${ws.id}/agents`}>← AI crew</Link></div></header>
+  return <div className="cw ql cs-stack">
+    <Questions wsId={ws.id} />
     {error && <p role="alert" className="sm-alert">{error}</p>}
-    {!catalog && <button className={buttonClass} onClick={() => load().then((data) => { if (data) setDraft(profileDraft(data)); })}>Load qualification profiles</button>}
+    {!catalog && !error && <p className="st-muted">Loading qualification profiles…</p>}
     {catalog && draft && <>
       <section className="cw-card ql-stack">
-        <div><h2 className="ql-h2">New lead calling</h2><p className="cw-small">Choose what happens after a lead is created. This setting is saved for the workspace.</p></div>
-        <div className="cw-g3">
-          {["automatic", "scheduled", "manual"].map((mode) => <label key={mode} className="ql-mode" data-on={callingSettings.call_mode === mode || undefined}><input type="radio" className="ql-radio" name="call-mode" value={mode} checked={callingSettings.call_mode === mode} onChange={() => setCallingSettings({ ...callingSettings, call_mode: mode })} /><span className="ql-cap">{mode}</span><p className="cw-small">{mode === "automatic" ? "Call every new lead after the selected delay." : mode === "scheduled" ? "Queue new leads for the next daily calling time." : "Only call when a user clicks the call button."}</p></label>)}
-        </div>
-        {callingSettings.call_mode === "automatic" && <Field label="Call after lead creation"><select aria-label="Automatic call delay" className={inputClass} value={callingSettings.initial_delay_seconds} onChange={(e) => setCallingSettings({ ...callingSettings, initial_delay_seconds: Number(e.target.value) })}><option value={0}>Instant</option><option value={30}>30 seconds</option><option value={60}>1 minute</option><option value={300}>5 minutes</option></select></Field>}
-        {callingSettings.call_mode === "scheduled" && <div className="cw-g2"><Field label="Daily calling time"><input aria-label="Daily calling time" type="time" className={inputClass} value={callingSettings.calling_window?.start || "09:30"} onChange={(e) => setCallingSettings({ ...callingSettings, calling_window: { ...(callingSettings.calling_window || {}), start: e.target.value } })} /></Field><Field label="Timezone"><input className={inputClass} value={callingSettings.timezone || "Asia/Kolkata"} onChange={(e) => setCallingSettings({ ...callingSettings, timezone: e.target.value })} /></Field></div>}
-        <button type="button" disabled={busy} className={buttonClass} onClick={saveCallingSettings}>Save call mode</button>
+        <div><h2 className="ql-h2">Qualification profile</h2><p className="cw-small">After each call, SalesMars checks the facts against these rules and moves the lead to the right stage. Calling, hours and retries are under <Link className="ql-link" to={`/app/w/${ws.id}/settings/crm/calling`}>Calling</Link>.</p></div>
+        <Field label="Product / campaign profile"><select className={inputClass} disabled={busy} value={selected} onChange={(e) => choose(e.target.value)}><option value="">New profile</option>{catalog.profiles.map((p) => <option key={p.id} value={p.id}>{p.product_name}{catalog.default_profile_id === p.id ? " (workspace default)" : ""}</option>)}</select></Field>
+        <p className="cw-small">Selection order: lead override, campaign profile, workspace default. Calls keep a snapshot of the profile used.</p>
+        {!catalog.default_profile_id && <p className="cw-note">Set a default profile to enable automatic qualification for leads without an assigned campaign profile. Until then, connected calls require review.</p>}
+        {catalog.legacy_config?.criteria?.length > 0 && <details className="ql-stack"><summary className="ql-sum">Previous rules to review</summary><p className="cw-muted">Your previous text rules are preserved here. Recreate them as explicit comparisons below, then save a default profile. They are not applied by the new engine.</p><pre className="ql-pre">{JSON.stringify(catalog.legacy_config, null, 2)}</pre></details>}
       </section>
-      <section className="cw-card ql-stack"><Field label="Product / campaign profile"><select className={inputClass} disabled={busy} value={selected} onChange={(e) => choose(e.target.value)}><option value="">New profile</option>{catalog.profiles.map((p) => <option key={p.id} value={p.id}>{p.product_name}{catalog.default_profile_id === p.id ? " (workspace default)" : ""}</option>)}</select></Field><p className="cw-small">Selection order: lead override, campaign profile, workspace default. Calls keep a snapshot of the profile used.</p><p className="cw-small">Webhook authentication: {catalog.callback_authentication}. This indicates configuration, not a successful live call.</p>{!catalog.default_profile_id && <p className="cw-note">Set a default profile to enable automatic qualification for leads without an assigned campaign profile. Until then, connected calls require review.</p>}
-      {catalog.legacy_config?.criteria?.length > 0 && <details className="ql-stack"><summary className="ql-sum">Previous rules to review</summary><p className="cw-muted">Your previous text rules are preserved here. Recreate them as explicit comparisons below, then save a default profile. They are not applied by the new engine.</p><pre className="ql-pre">{JSON.stringify(catalog.legacy_config, null, 2)}</pre></details>}</section>
       <div className="cw-split ql-split">
         <fieldset disabled={busy} className="cw-card ql-stack">
           <h2 className="ql-h2">Product and rules</h2>
@@ -114,8 +124,8 @@ export default function Qualification() {
           <div className="cw-actions"><button type="button" className={buttonClass} onClick={() => save(false)}>Save profile</button><button type="button" className="cw-btn" data-kind="primary" onClick={() => save(true)}>Save as workspace default</button></div>
         </fieldset>
         <div className="cw-col">
-          <fieldset disabled={busy} className="cw-card ql-stack"><h2 className="ql-h2">Actions and retries</h2><Field label="Action when qualified"><select className={inputClass} value={draft.desired_next_action} onChange={(e) => set("desired_next_action", e.target.value)}>{draft.available_next_actions.map((action) => <option key={action}>{action}</option>)}</select></Field><Field label="Available actions (comma separated)"><input className={inputClass} value={draft.available_next_actions.join(",")} onChange={(e) => set("available_next_actions", e.target.value.split(","))} /></Field><Field label="Maximum call attempts"><input className={inputClass} type="number" min="1" max="20" value={draft.retry.max_attempts} onChange={(e) => set("retry", { ...draft.retry, max_attempts: Number(e.target.value) })} /></Field>{["NO_ANSWER", "BUSY", "SWITCHED_OFF", "UNREACHABLE", "TECHNICAL_ISSUE", "DROPPED_CALL"].map((outcome) => <Field key={outcome} label={`${outcome.replaceAll("_", " ")} delay (minutes)`}><input className={inputClass} type="number" min="1" placeholder="No automatic retry" value={draft.retry.retry_rules.find((r) => r.outcome === outcome)?.delay_minutes ?? ""} onChange={(e) => set("retry", { ...draft.retry, retry_rules: [...draft.retry.retry_rules.filter((r) => r.outcome !== outcome), ...(e.target.value ? [{ outcome, delay_minutes: Number(e.target.value) }] : [])] })} /></Field>)}<p className="cw-small">Retries use the CRM calling window and workflow switch. Sales actions create reviewable tasks. DND always blocks future calls.</p></fieldset>
-          <section className="cw-card ql-stack"><h2 className="ql-h2">Test your rules</h2><p className="cw-small">Preview only. No call, AI request, task, or CRM update.</p><Field label="Call outcome"><select className={inputClass} value={outcome} onChange={(e) => setOutcome(e.target.value)}>{["CONNECTED", "NO_ANSWER", "BUSY", "INVALID_NUMBER", "CALLBACK_REQUESTED", "DND_REQUESTED"].map((v) => <option key={v}>{v}</option>)}</select></Field><Field label="Sample facts (JSON)"><textarea className="cw-input ql-mono" rows={10} value={facts} onChange={(e) => setFacts(e.target.value)} /></Field><button disabled={busy} className={buttonClass} onClick={test}>Preview decision</button>{preview && <div role="status" className="ql-stack"><strong>{preview.lead_status.replaceAll("_", " ")}</strong><p>Score: {preview.qualification_score ?? "Not scored"} · {preview.lead_temperature || "No temperature"}</p><p>{preview.disqualification_reason || preview.qualification_reason}</p><p>Next: {preview.next_action}</p>{preview.missing_information.length > 0 && <p>Missing: {preview.missing_information.join(", ")}</p>}</div>}</section>
+          <fieldset disabled={busy} className="cw-card ql-stack"><h2 className="ql-h2">Action when qualified</h2><Field label="Action when qualified"><select className={inputClass} value={draft.desired_next_action} onChange={(e) => set("desired_next_action", e.target.value)}>{draft.available_next_actions.map((action) => <option key={action}>{action}</option>)}</select></Field><Field label="Available actions (comma separated)"><input className={inputClass} value={draft.available_next_actions.join(",")} onChange={(e) => set("available_next_actions", e.target.value.split(","))} /></Field><p className="cw-small">Sales actions create reviewable tasks. DND always blocks future calls. Saved with the profile.</p></fieldset>
+          <section className="cw-card ql-stack"><h2 className="ql-h2">Test your rules</h2><p className="cw-small">Preview only. No call, AI request, task, or CRM update.</p><Field label="Call outcome"><select className={inputClass} value={outcome} onChange={(e) => setOutcome(e.target.value)}>{["CONNECTED", "NO_ANSWER", "BUSY", "INVALID_NUMBER", "CALLBACK_REQUESTED", "DND_REQUESTED"].map((v) => <option key={v}>{v}</option>)}</select></Field><Field label="Sample facts (JSON)"><textarea className="cw-input ql-mono" rows={10} value={facts} onChange={(e) => setFacts(e.target.value)} /></Field><button type="button" disabled={busy} className={buttonClass} onClick={test}>Preview decision</button>{preview && <div role="status" className="ql-stack"><strong>{preview.lead_status.replaceAll("_", " ")}</strong><p>Score: {preview.qualification_score ?? "Not scored"} · {preview.lead_temperature || "No temperature"}</p><p>{preview.disqualification_reason || preview.qualification_reason}</p><p>Next: {preview.next_action}</p>{preview.missing_information.length > 0 && <p>Missing: {preview.missing_information.join(", ")}</p>}</div>}</section>
         </div>
       </div>
     </>}

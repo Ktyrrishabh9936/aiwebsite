@@ -60,7 +60,7 @@ test("the brain shows every section with its status, and saves edits without los
   // Company details have one home: read-only here, edited in Settings › CRM setup.
   expect(container.querySelector('[data-testid="brain-domain-organization"]').textContent).toContain("Bank detailsHDFC 1234");
   expect(container.querySelector('[data-testid="brain-domain-organization"] input, [data-testid="brain-domain-organization"] textarea')).toBeNull();
-  expect(container.querySelector('[data-testid="brain-domain-organization"] a').getAttribute("href")).toBe("/app/w/w1/settings/crm");
+  expect(container.querySelector('[data-testid="brain-domain-organization"] a').getAttribute("href")).toBe("/app/w/w1/settings/crm/organisation");
   expect(text).toContain("Proposals before 11 AMNoteRemove");
   expect(text).toContain("Version history (v3)");
   expect(container.querySelector('a[href="/app/w/w1/brain/history"]')).toBeTruthy();

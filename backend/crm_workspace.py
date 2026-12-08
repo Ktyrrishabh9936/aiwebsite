@@ -245,7 +245,7 @@ async def reminders(ws_id: str, request: Request, lead_id: str | None = None, st
     return await reminder_page(db_from(request), ws_id, lead_id, start, end, status, overdue, offset, limit)
 
 
-async def reminder_page(db, ws_id, lead_id, start, end, status, overdue, offset, limit, lead_ids=None):
+async def reminder_page(db, ws_id, lead_id, start, end, status, overdue, offset, limit, lead_ids=None, newest_first=False):
     """lead_ids limits an unfiltered listing to a member's permitted leads."""
     query = {"workspace_id": ws_id, "source": "crm_reminder"}
     if lead_id:
@@ -264,7 +264,7 @@ async def reminder_page(db, ws_id, lead_id, start, end, status, overdue, offset,
         query["scheduled_time"] = {"$lt": now_iso()}
     elif start or end:
         query["scheduled_time"] = {**({"$gte": start.astimezone(timezone.utc).isoformat()} if start else {}), **({"$lt": end.astimezone(timezone.utc).isoformat()} if end else {})}
-    sort_fields = [("updated_at", -1), ("_id", -1)] if lead_id and status == "all" and not start and not end and not overdue else [("scheduled_time", 1), ("_id", 1)]
+    sort_fields = [("updated_at", -1), ("_id", -1)] if (newest_first or (lead_id and status == "all")) and not start and not end and not overdue else [("scheduled_time", 1), ("_id", 1)]
     total, docs = await asyncio.gather(db.tasks.count_documents(query),
                                        db.tasks.find(query).sort(sort_fields).skip(offset).limit(limit).to_list(limit))
     ids = [oid(doc["lead_id"]) for doc in docs]

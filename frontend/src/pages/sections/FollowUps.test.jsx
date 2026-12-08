@@ -1,6 +1,6 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import FollowUps, { taskKind } from "./FollowUps";
+import FollowUps, { dayKey, monthCells, taskKind } from "./FollowUps";
 import api from "../../lib/api";
 
 const mockShell = { reloadCounts: jest.fn() };
@@ -26,7 +26,8 @@ beforeEach(() => {
       { id: "a2", kind: "task", status: "suggested", lead_id: "x", lead_name: "Ignored", scheduled_for: at(0, 9) }],
       meetings: [{ id: "m1", lead_id: "lead-m1", lead_name: "Kavya Nair", start: at(1, 15), status: "confirmed" }, { id: "m2", lead_id: "lead-m2", lead_name: "No time yet", status: "needs_time" }],
       agents: [{ id: "g1", name: "Rova", enabled: true, actions: ["call"] }] } });
-    if (params.status === "done") return Promise.resolve({ data: { items: [reminder("d1", "Tom Becker", "Send invoice", at(-1, 10), { outcome: "Sent" })], total: 1 } });
+    if (params.status === "all") return Promise.resolve({ data: { items: [reminder("d1", "Tom Becker", "Send invoice", at(0, 8), { status: "done", outcome: "Sent" }),
+      reminder("c1", "Imran Sheikh", "Payment reminder", at(0, 9), { status: "cancelled" }), reminder("r1", "Priya Sharma", "Send the proposal", at(0, 11), { status: "pending" })], total: 3 } });
     if (!params.start) return Promise.resolve({ data: { items: [reminder("o1", "Rahul Kapoor", "Chase the proposal", at(-4, 11))], total: 1 } });
     return Promise.resolve({ data: { items: [reminder("r1", "Priya Sharma", "Send the proposal", at(0, 11)), reminder("r2", "Dev Rao", "Rebook meeting", at(2, 11))], total: 2 } });
   });
@@ -37,7 +38,7 @@ afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMo
 test("today mixes your follow-ups with the AI's, and the other tabs split them by time and owner", async () => {
   await act(async () => root.render(<FollowUps />));
   await flush();
-  expect([...container.querySelectorAll('[aria-label="When"] button')].map((tab) => tab.textContent)).toEqual(["Today 2", "Overdue 1", "This week 4", "Done"]);
+  expect([...container.querySelectorAll('[aria-label="When"] button')].map((tab) => tab.textContent)).toEqual(["Today 2", "Overdue 1", "This week 4", "Calendar", "Done"]);
   const rows = () => [...container.querySelectorAll(".fu-list li")].map((row) => row.textContent);
   expect(rows()).toEqual(["11:00Priya SharmaSend the proposalYouDone", "16:00Ananya MehtaAI call: answer her question on timelinesAI · Ping"]);
   expect(container.querySelector(".fu-list a").getAttribute("href")).toBe("/app/w/w1/leads/lead-r1");
@@ -71,7 +72,31 @@ test("today mixes your follow-ups with the AI's, and the other tabs split them b
   expect(rows()).toEqual(["16:00Ananya MehtaAI call: answer her question on timelinesAI · Ping"]);
   await act(async () => button("Everyone").click());
   await act(async () => button("Done").click());
-  expect(rows()[0]).toContain("Tom BeckerSend invoice — Sent");
+  await flush();
+  expect(rows()).toEqual([expect.stringContaining("Tom BeckerSend invoice — SentYouReopen")]);
+  expect(api.get).toHaveBeenCalledWith("/workspaces/w1/crm/reminders", { params: expect.objectContaining({ status: "all", offset: 0, limit: 100 }) });
+  await act(async () => button("Cancelled").click());
+  expect(rows()).toEqual([expect.stringContaining("Imran SheikhPayment reminder · CancelledYouReopen")]);
+  await act(async () => button("Reopen").click());
+  await flush();
+  expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/crm/reminders/c1", { status: "pending" });
+
+  // The calendar counts what is due each day (cancelled left out, today's AI work in) and lists the chosen day.
+  await act(async () => button("Calendar").click());
+  await flush();
+  const today = dayKey(new Date());
+  const cell = container.querySelector(`.fu-cal-grid button[aria-pressed="true"]`);
+  expect(cell.getAttribute("aria-label")).toMatch(/: 3 due$/);
+  expect(rows().map((row) => row.slice(0, 5))).toEqual(["08:00", "11:00", "16:00"]);
+  expect(container.querySelector(".fu-day").textContent).toContain("· 3 due");
+  expect(today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+});
+
+test("a month calendar starts on Monday", () => {
+  const cells = monthCells(new Date(2026, 11, 1));   // 1 December 2026 is a Tuesday
+  expect(cells[0].day).toBeUndefined();
+  expect(cells[1]).toEqual({ key: "2026-12-01", day: 1 });
+  expect(cells).toHaveLength(1 + 31);
 });
 
 test("marking a follow-up done records what happened", async () => {

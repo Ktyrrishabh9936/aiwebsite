@@ -80,3 +80,23 @@
 .rp-chart[data-dense], .rp-chart-x[data-dense] { gap: 3px; min-width: 760px; }
 .rp-two > .fu-card:only-child { grid-column: 1 / -1; }
 @media (max-width: 760px) { .rp .rp-bar-row { flex-direction: column; align-items: stretch; } .rp .ld-tabs { max-width: 100%; overflow-x: auto; } }
+
+/* Old Performance parts: custom period, stage filter, lead reach, AI qualification quality. */
+.rp-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.rp-dates { display: flex; gap: 8px; }
+.rp-dates label, .rp-stage { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--sm-text-secondary); }
+.rp .rp-dates .sm-input, .rp .rp-stage .sm-input { height: 40px; min-width: 150px; color-scheme: dark; }
+.rp .rp-reach b { font-weight: 600; color: var(--sm-warm-ivory); }
+.rp-quality-body { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; align-items: center; }
+.rp-quality-score { padding: 16px; border-radius: 14px; background: var(--sm-bg-secondary); border: 1px solid var(--sm-border); }
+.rp .rp-quality-score p { margin: 0; font-size: 12px; line-height: 18px; color: var(--sm-text-secondary); }
+.rp .rp-quality-score p:nth-child(2) { margin: 4px 0 2px; font-size: 32px; line-height: 38px; font-weight: 700; color: var(--sm-warm-ivory); font-variant-numeric: tabular-nums; }
+.rp-quality-rows { display: flex; flex-direction: column; gap: 12px; }
+.rp-quality-rows > div { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+.rp-quality-rows > div > span:first-child { display: inline-flex; align-items: center; gap: 8px; width: 120px; color: var(--sm-text-secondary); }
+.rp-quality-rows i { width: 10px; height: 10px; border-radius: 999px; background: var(--sm-text-secondary); }
+.rp-quality-rows [data-kind="correct"] i, .rp-quality-rows [data-kind="correct"] .rp-bar span { background: var(--sm-success); }
+.rp-quality-rows [data-kind="incorrect"] i, .rp-quality-rows [data-kind="incorrect"] .rp-bar span { background: var(--sm-error); }
+.rp-quality-rows [data-kind="not_reviewed"] .rp-bar span { background: var(--sm-text-secondary); }
+.rp-quality-rows b { min-width: 36px; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) { .rp-filters { flex-direction: column; align-items: stretch; } .rp-dates { flex-wrap: wrap; } .rp-quality-body { grid-template-columns: 1fr; } }

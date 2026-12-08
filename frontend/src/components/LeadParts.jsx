@@ -35,8 +35,9 @@ export function factRows(result) {
   return rows.slice(0, 12);
 }
 
-export function QualificationCard({ wsId, lead, disabled, onUpdated }) {
-  const base = `/workspaces/${wsId}/crm`;
+/** `member` with `memberBase`: a shared team member reads the result and call history only; profile and do-not-call stay with the owner. */
+export function QualificationCard({ wsId, lead, disabled, onUpdated, member = false, memberBase }) {
+  const base = member && memberBase ? memberBase : `/workspaces/${wsId}/crm`;
   const [profiles, setProfiles] = useState([]);
   const [selected, setSelected] = useState(lead.qualification_profile_id || "");
   const [calls, setCalls] = useState([]);
@@ -46,10 +47,11 @@ export function QualificationCard({ wsId, lead, disabled, onUpdated }) {
   const result = call.engine_result;
   useEffect(() => { setSelected(lead.qualification_profile_id || ""); }, [lead.id, lead.qualification_profile_id]);
   useEffect(() => {
+    if (member) return undefined;
     let live = true;
     api.get(`${base}/qualification/profiles`).then(({ data }) => { if (live) setProfiles(data.profiles || []); }).catch(() => {});
     return () => { live = false; };
-  }, [base]);
+  }, [base, member]);
   useEffect(() => {
     let live = true;
     api.get(`${base}/qualification/leads/${lead.id}/history`).then(({ data }) => { if (live) setCalls(Array.isArray(data) ? data : []); }).catch(() => {});
@@ -78,7 +80,7 @@ export function QualificationCard({ wsId, lead, disabled, onUpdated }) {
     catch (error) { fail(error); } finally { setBusy(false); }
   };
 
-  return <section className="lx-card" aria-label="Qualification"><div className="lx-card-head"><h2>Qualification</h2><Link to={`/app/w/${wsId}/qualification`}>Configure profiles</Link></div>
+  return <section className="lx-card" aria-label="Qualification"><div className="lx-card-head"><h2>Qualification</h2>{!member && <Link to={`/app/w/${wsId}/settings/crm/qualification`}>Configure profiles</Link>}</div>
     {lead.qualification_processing?.status === "processing" && <p role="status" className="ld-muted">Reading the latest call…</p>}
     {lead.qualification_processing?.status === "failed" && <p role="alert" className="sm-alert">The last call could not be read. What you see below may be from an earlier call.</p>}
     <div className="lx-qual">
@@ -98,10 +100,10 @@ export function QualificationCard({ wsId, lead, disabled, onUpdated }) {
     </div>
     {open === "recording" && recording && <audio className="lx-audio" controls src={recording}><a href={recording} target="_blank" rel="noreferrer">Open the recording</a></audio>}
     {open === "transcript" && transcript && <pre className="lx-transcript" tabIndex={0}>{transcript}</pre>}
-    <div className="lx-qual lx-qual-foot">
+    {!member && <div className="lx-qual lx-qual-foot">
       <label className="sm-field">Profile for the next call<select className="sm-input" aria-label="Lead qualification profile" disabled={disabled || busy} value={selected} onChange={(event) => assign(event.target.value)}><option value="">Use campaign / workspace default</option>{profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.product_name}</option>)}</select></label>
       <label className="lx-check"><input type="checkbox" checked={blocked} disabled={disabled || busy} onChange={(event) => block(event.target.checked)} />Do not call — block future AI calls</label>
-    </div>
+    </div>}
     {contactPreference(lead) === "no_contact" && <p className="ld-muted">This lead is marked “Completed · no contact”: the AI neither calls nor emails. Untick the box to allow contact again.</p>}
     {calls.length > 0 && <details className="lx-fold" open={open === "calls"} onToggle={(event) => setOpen(event.currentTarget.open ? "calls" : open === "calls" ? "" : open)}><summary>Earlier call decisions ({calls.length})</summary>
       <ul className="lx-calls">{calls.map((item) => <li key={item.id}><b>{new Date(item.created_at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</b> · {item.result?.call_outcome ? words(item.result.call_outcome) : "processing"}

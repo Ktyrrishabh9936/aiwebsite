@@ -52,17 +52,17 @@ export function historyRows(lead, reminders = [], states = []) {
 }
 
 /** AI Manager's reading of the lead: what to do next, every signal behind it, and the customer's lifetime value. */
-function Insights({ wsId, leadId }) {
+function Insights({ wsId, leadId, url }) {
   const [insight, setInsight] = useState(null);
   const [error, setError] = useState("");
   useEffect(() => {
     let live = true; setInsight(null); setError("");
-    const load = () => cachedGet(`/workspaces/${wsId}/sales/leads/${leadId}/insights`, undefined, (data) => { if (live) { setInsight(data || {}); setError(""); } })
+    const load = () => cachedGet(url || `/workspaces/${wsId}/sales/leads/${leadId}/insights`, undefined, (data) => { if (live) { setInsight(data || {}); setError(""); } })
       .catch(() => { if (live) setError("Lead insights are unavailable. Your CRM actions remain available."); });
     load();
     const timer = setInterval(() => { if (!document.hidden) load(); }, 60000);
     return () => { live = false; clearInterval(timer); };
-  }, [wsId, leadId]);
+  }, [wsId, leadId, url]);
   const customer = insight?.customer;
   return <section className="ld-box" data-tone="hot" aria-label="AI Manager lead insights"><div className="lx-card-head"><h2>AI Manager insights</h2></div>
     {error ? <p role="status" className="ld-muted">{error}</p> : !insight ? <p className="ld-muted">Reviewing recorded activity…</p> : <>
@@ -137,7 +137,11 @@ function LostReason({ saved, disabled, onSave }) {
   </form>;
 }
 
-export default function LeadTabs({ wsId, base, lead, settings = {}, currency = "INR", revision = 0, onLead, onSettings = () => {}, onChanged = () => {}, onCopyLink }) {
+/**
+ * `member`: a shared team member's view. Only the member endpoints under `base` are called; owner-only parts
+ * (lead plan, profile choice, tags editing, ownership, do-not-call switch, test lead, review, note removal) are not shown.
+ */
+export default function LeadTabs({ wsId, base, lead, settings = {}, currency = "INR", revision = 0, onLead, onSettings = () => {}, onChanged = () => {}, onCopyLink, member = false }) {
   const [tab, setTab] = useState(rememberedTab);
   const [busy, setBusy] = useState("");
   const [reminders, setReminders] = useState([]);
@@ -205,30 +209,37 @@ export default function LeadTabs({ wsId, base, lead, settings = {}, currency = "
     </div>
     <div className="lt-panel" role="tabpanel" id="lt-panel" aria-labelledby={`lt-tab-${LEAD_TABS.indexOf(tab)}`} tabIndex={0}>
       {tab === "AI Insights" && (trashed ? <p className="ld-muted">Restore this lead to see AI insights.</p> : <>
-        <LeadPlanCard wsId={wsId} leadId={lead.id} />
-        <Insights wsId={wsId} leadId={lead.id} />
+        {!member && <LeadPlanCard wsId={wsId} leadId={lead.id} />}
+        <Insights wsId={wsId} leadId={lead.id} url={member ? `${url}/insights` : undefined} />
       </>)}
 
       {tab === "Details" && <>
-        {(lead.customer_id || customer || lead.status === "won") && <section className="ld-box"><p><Link className="sm-link" to={`/app/w/${wsId}/customers`}>View customer lifecycle &amp; LTV</Link></p>
+        {!member && (lead.customer_id || customer || lead.status === "won") && <section className="ld-box"><p><Link className="sm-link" to={`/app/w/${wsId}/customers`}>View customer lifecycle &amp; LTV</Link></p>
           {lead.customer_id && <p className="ld-muted">Linked {lead.opportunity_kind || "repeat"} opportunity · {lead.repeat_request}</p>}</section>}
         {!customer && <section className="lx-card" aria-label="Convert to customer"><div className="lx-card-head"><h2>Convert to customer</h2></div>
           <LeadPayments base={base} lead={lead} currency={currency} disabled={trashed} onUpdated={(updated) => { onLead(updated); onChanged(); }} part="convert" /></section>}
         <section className="lx-card" aria-label="Lead details"><div className="lx-card-head"><h2>Details</h2></div>
           <div className="lt-grid">
             <label className="sm-field">Stage<select className="sm-input" aria-label="Stage" value={lead.status || "new"} disabled={trashed || busy === "stage"} onChange={(event) => setStage(event.target.value)}>{states.map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}</select></label>
-            <OpportunityField wsId={wsId} lead={lead} disabled={trashed} onUpdated={onLead} />
+            {member ? <ReadOnly label="Property or product" value={lead.property_name} /> : <OpportunityField wsId={wsId} lead={lead} disabled={trashed} onUpdated={onLead} />}
           </div>
           {lead.status === "lost" && <LostReason key={`${lead.id}-${lead.lost_reason || ""}`} saved={lead.lost_reason || ""} disabled={trashed || busy === "lost"} onSave={saveLostReason} />}
           <Fields key={lead.id} base={base} lead={lead} fields={settings.fields || []} disabled={trashed} onLead={onLead} />
-          <div><p className="lt-sub">Tags</p><TagChips wsId={wsId} lead={lead} library={settings.tag_library} disabled={trashed} onLibraryUpdated={(library) => onSettings({ ...settings, tag_library: library })} onUpdated={(updated) => onLead({ tags: unwrap(updated).tags })} /></div>
+          <div><p className="lt-sub">Tags</p>{member && !(lead.tags || []).length ? <p className="ld-muted">No tags. The owner adds tags.</p> : <TagChips wsId={wsId} lead={lead} library={settings.tag_library} disabled={trashed || member} onLibraryUpdated={(library) => onSettings({ ...settings, tag_library: library })} onUpdated={(updated) => onLead({ tags: unwrap(updated).tags })} />}</div>
         </section>
         <LeadAttribution lead={lead} />
+        {member ? <section className="lx-card" aria-label="Assignment"><div className="lt-grid">
+          <ReadOnly label="Assigned salesperson" value={lead.assigned_salesperson || "Unassigned"} />
+          {lead.sales_assignment?.channel_partner_name && <ReadOnly label="Channel partner" value={lead.sales_assignment.channel_partner_name} />}
+          <ReadOnly label="Source" value={lead.source} /></div>
+          {lead.do_not_call && <p className="lt-err"><b>Do not call: the owner blocked calls to this lead.</b></p>}
+          <p className="lt-sub">Phone, source, assignment and tags are managed by the workspace owner.</p></section>
+          : <>
         <MetaAttribution lead={lead} wsId={wsId} onUpdate={onLead} />
         <Ownership wsId={wsId} lead={lead} disabled={trashed} onUpdated={onLead} onCopyLink={copyLink} />
         <LeadContactSetting wsId={wsId} lead={lead} disabled={trashed} onUpdated={onLead} />
         <section className="lx-card" aria-label="Test lead"><label className="lt-check"><input type="checkbox" checked={Boolean(lead.is_test_lead)} disabled={busy === "test"} onChange={(event) => setTest(event.target.checked)} />
-          <span><b>Test lead</b><span>{busy === "test" ? "Saving..." : lead.is_test_lead ? "Saved as a test lead. Excluded from performance reports, sales metrics and pipeline value." : "Select to exclude this lead from performance reports, sales metrics and pipeline value. Saves automatically."} Uncheck to include it again.</span></span></label></section>
+          <span><b>Test lead</b><span>{busy === "test" ? "Saving..." : lead.is_test_lead ? "Saved as a test lead. Excluded from performance reports, sales metrics and pipeline value." : "Select to exclude this lead from performance reports, sales metrics and pipeline value. Saves automatically."} Uncheck to include it again.</span></span></label></section></>}
         <section className="lx-card" aria-label="History"><div className="lx-card-head"><h2>History</h2></div>
           {history.length === 0 ? <p className="ld-muted">Calls, messages, notes and stage changes appear here.</p> : <ol className="lx-history">{history.map((item) => <li key={item.key} data-tone={item.tone}><span />
             <div><p>{item.title}<span>{stamp(item.at)}</span></p><p>{item.text}</p></div></li>)}</ol>}</section>
@@ -236,22 +247,22 @@ export default function LeadTabs({ wsId, base, lead, settings = {}, currency = "
 
       {tab === "Qualification" && <>
         {lead.auto_qualification_enabled === false && <p className="ld-box ld-muted">Automatic AI call was skipped when this lead was added. You can still use Call with AI when needed.</p>}
-        <QualificationCard wsId={wsId} lead={lead} disabled={trashed} onUpdated={onLead} />
+        <QualificationCard wsId={wsId} lead={lead} disabled={trashed} onUpdated={onLead} member={member} memberBase={member ? base : undefined} />
         <section className="lx-card" aria-label="Call reading"><dl className="lt-dl">
           <div><dt>Lead status</dt><dd>{words(result?.lead_status || lead.lead_status || "NEW")}</dd></div>
           <div><dt>Temperature</dt><dd>{words(result?.lead_temperature || "Not assigned")}</dd></div>
           <div><dt>Extraction confidence</dt><dd>{result && result.confidence_score != null ? `${result.confidence_score}%` : "Not assessed"}</dd></div>
           {lead.qualification_call?.scheduled_for && <div><dt>Scheduled</dt><dd>{stamp(lead.qualification_call.scheduled_for)}</dd></div>}</dl>
           {lead.do_not_call && <p className="lt-err"><b>Do not call: future calls are blocked.</b></p>}</section>
-        <QualificationSummary communication={lead.communication_summary || {}} qualification={lead.qualification_call || {}} saving={busy === "cancel"} onCancel={trashed ? undefined : cancelCall} />
-        <QualificationReview lead={lead} wsId={wsId} />
+        <QualificationSummary communication={lead.communication_summary || {}} qualification={lead.qualification_call || {}} saving={busy === "cancel"} onCancel={trashed || member ? undefined : cancelCall} />
+        {!member && <QualificationReview lead={lead} wsId={wsId} />}
       </>}
 
-      {tab === "Follow-up" && (trashed ? <p className="ld-muted">Restore this lead to plan follow-ups.</p> : <CrmReminders key={lead.id} wsId={wsId} leadId={lead.id} apiBase={base} />)}
+      {tab === "Follow-up" && (trashed ? <p className="ld-muted">Restore this lead to plan follow-ups.</p> : <CrmReminders key={lead.id} wsId={wsId} leadId={lead.id} apiBase={base} notifications={!member} />)}
       {tab === "Payments" && payments("payments")}
       {tab === "Receipts" && payments("receipts")}
       {tab === "Invoice" && payments("invoice")}
-      {tab === "Notes" && <LeadNotes notes={lead.lead_notes} saving={busy === "note"} onAdd={trashed ? async () => { toast.error("Restore this lead to add notes."); return null; } : addNote} onDelete={trashed ? undefined : removeNote} />}
+      {tab === "Notes" && <LeadNotes notes={lead.lead_notes} saving={busy === "note"} onAdd={trashed ? async () => { toast.error("Restore this lead to add notes."); return null; } : addNote} onDelete={trashed || member ? undefined : removeNote} />}
     </div>
   </div>;
 }

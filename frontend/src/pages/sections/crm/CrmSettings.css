@@ -1,0 +1,44 @@
+/* Settings › CRM settings: a section list on the left, one section on the right. On phone the list becomes a scrolling chip row. */
+.cs-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; align-items: start; }
+.cs-nav { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: var(--sm-radius-card); background: var(--sm-bg-secondary); border: 1px solid var(--sm-border); }
+.sm .cs-nav a { display: flex; align-items: center; min-height: 36px; padding: 6px 12px; border-radius: var(--sm-radius-button); color: var(--sm-text-secondary); text-decoration: none; font: 500 13px/18px var(--sm-font); }
+.sm .cs-nav a:hover { color: var(--sm-warm-ivory); background: var(--sm-surface); }
+.sm .cs-nav a[aria-current="page"] { background: var(--sm-surface-hover); color: var(--sm-warm-ivory); font-weight: 600; }
+.cs-main { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.cs-stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+/* Calling */
+.cs-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.cs-mode { display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: var(--sm-radius-card); border: 1px solid var(--sm-border); background: var(--sm-bg-secondary); cursor: pointer; }
+.cs-mode > span:nth-of-type(1) { font: 600 14px/20px var(--sm-font); color: var(--sm-warm-ivory); }
+.cs-mode > span:nth-of-type(2) { font-size: 13px; line-height: 19px; color: var(--sm-text-secondary); }
+.cs-mode[data-on] { border-color: var(--sm-mars-orange); background: var(--sm-surface-hover); }
+.cs-mode:focus-within { outline: 2px solid var(--sm-mars-orange); outline-offset: 2px; }
+.cs-narrow { max-width: 320px; margin-top: 14px; }
+.cs-note { margin: 12px 0 0; padding: 10px 12px; border-radius: var(--sm-radius-card); border: 1px solid var(--sm-warning); color: var(--sm-text-secondary); font-size: 13px; line-height: 19px; }
+.cs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 160px)) minmax(0, 320px); gap: 12px; margin-top: 14px; }
+.cs-gap { margin-top: 12px; }
+.cs-h3 { margin: 18px 0 8px; font: 600 14px/20px var(--sm-font); color: var(--sm-warm-ivory); }
+.cs-rules { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 20px; color: var(--sm-text-secondary); }
+.cs-save { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 12px 16px; border-radius: var(--sm-radius-panel); background: var(--sm-surface); border: 1px solid var(--sm-border); }
+.cs-save > span { margin-right: auto; }
+
+/* Tags and organisation */
+.cs-tag { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: var(--sm-radius-pill); border: 1px solid; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.cs-details { margin: 14px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; }
+.cs-details div { min-width: 0; }
+.cs-details dt { font-size: 12px; color: var(--sm-text-secondary); }
+.cs-details dd { margin: 2px 0 0; font-size: 14px; line-height: 20px; color: var(--sm-warm-ivory); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (max-width: 1180px) { .cs-modes { grid-template-columns: 1fr; } }
+@media (max-width: 760px) {
+  .cs-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .cs-nav { position: static; flex-direction: row; gap: 6px; padding: 0; border: 0; background: none; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+  .cs-nav::-webkit-scrollbar { display: none; }
+  .sm .cs-nav a { flex: none; min-height: 34px; padding: 0 14px; border-radius: var(--sm-radius-pill); border: 1px solid var(--sm-border); background: var(--sm-surface); white-space: nowrap; }
+  .sm .cs-nav a[aria-current="page"] { border-color: var(--sm-mars-orange); }
+  .cs-grid, .cs-details { grid-template-columns: 1fr; }
+  .cs-narrow { max-width: none; }
+  .cs-save { flex-wrap: wrap; }
+  .cs-save > span { flex-basis: 100%; }
+}
