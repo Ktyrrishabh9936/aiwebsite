@@ -133,4 +133,13 @@
 .sm .va-sum { font-size: 14px; font-weight: 600; cursor: pointer; }
 .sm .va-slot:empty { display: none; }
 
-@media (max-width: 760px) { .sm .va-g2, .sm .va-tiles { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .sm .va-g2, .sm .va-tiles { grid-template-columns: minmax(0, 1fr); } }
+
+.sm .va-g2 > *, .sm .va-tiles > * { min-width: 0; }
+.sm.va-menu { max-width: calc(100vw - 24px); }
+@media (max-width: 760px) {
+  .sm.va-banner > div:first-child { min-width: 0; flex-basis: 100%; }
+  .sm .va-actions { flex-wrap: wrap; }
+  .sm .va-actions > .va-input { min-width: 0 !important; flex-basis: 100% !important; }
+  .sm.va-model-btn > span:nth-child(2) > span { max-width: 60vw; }
+}

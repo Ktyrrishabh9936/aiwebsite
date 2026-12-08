@@ -21,3 +21,9 @@
 .mp .mp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .mp .mp-chips li { display: inline-flex; padding: 4px 10px; border: 1px solid var(--sm-border); border-radius: var(--sm-radius-pill); background: var(--sm-surface-hover); font-size: 13px; line-height: 18px; color: var(--sm-warm-ivory); }
 .mp .mp-chips li span { color: var(--sm-text-secondary); white-space: pre; }
+
+/* Long names or values wrap inside the card instead of widening it on a phone. */
+.mp li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.mp .mp-chips li { max-width: 100%; overflow-wrap: anywhere; }
+.mp .mp-chips li span { white-space: pre-wrap; }
+@media (max-width: 760px) { .mp-pills span { white-space: normal; } .mp-actions button { height: auto; min-height: 40px; padding: 8px 14px; } }

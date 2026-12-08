@@ -137,3 +137,16 @@ button.lx-tag { cursor: pointer; }
   .lx .ld-box { padding: 16px; }
   .lx-menu { max-width: calc(100vw - 32px); }
 }
+
+/* Phone pass 2: two- and three-column forms stack, menus and headers stay inside the screen. */
+@media (max-width: 760px) {
+  .lx-pair, .lx-stage-edit, .lx-choice { grid-template-columns: minmax(0, 1fr); }
+  .lx-stages li { grid-template-columns: minmax(0, 1fr) auto; }
+  .lx-stages li > :nth-child(n+3) { grid-column: 1 / -1; justify-self: start; }
+  .lx-card { padding: 16px; }
+  .lx-card-head { flex-wrap: wrap; }
+  .lx-doc-links { flex-wrap: wrap; }
+  .lx-phone-top > * { min-width: 0; }
+  .lx-phone h2, .lx-phone-sub { overflow-wrap: anywhere; }
+  .lx-facts td:last-child { white-space: normal; }
+}

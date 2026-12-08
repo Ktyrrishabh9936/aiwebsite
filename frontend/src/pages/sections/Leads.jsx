@@ -296,7 +296,6 @@ function LeadPanel({ base, wsId, leadId, settings, currency, revision, snapshot,
         <p className="ld-muted">This lead is in trash{lead.delete_after ? ` and can be restored until ${new Date(lead.delete_after).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}.</p></div>
         : <div className="ld-panel-actions">
           <label><span className="ld-hidden">Stage</span><select value={lead.status || "new"} onChange={(event) => setStage(event.target.value)}>{states.map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}</select></label>
-          {phone && <a className="ld-btn" href={`tel:${phone}`}>Call</a>}
           <button type="button" className="ld-btn" disabled={!phone} title={phone ? "Send a WhatsApp message" : "Phone number required"} onClick={() => setCompose("whatsapp")}>WhatsApp</button>
           <button type="button" className="ld-btn" disabled={!phone} title={phone ? "Send an SMS" : "Phone number required"} onClick={() => setCompose("sms")}>SMS</button>
           <button type="button" className="ld-btn" disabled={!phone || junk || busy === "call"} title={callTitle} onClick={callWithAi}>{busy === "call" ? "Calling…" : "Call with AI"}</button>
@@ -486,7 +485,7 @@ export default function Leads() {
       <nav aria-label="Leads and customers" className="ld-switch"><Link to={`/app/w/${ws.id}/leads`} aria-current="page">Leads</Link><Link to={`/app/w/${ws.id}/customers`}>Customers</Link></nav>
       <div className="ld-bar">{pipeline ? <div className="ld-board-info">{pipelineValue && <p className="ld-value">Pipeline value <b>{formatMoneyMinor(pipelineValue.value_minor, pipelineValue.currency)}</b></p>}<p className="ld-hint">Drag a card to change its stage</p></div> : stageTabs(false)}
         <div className="ld-tools">{searchBox("Search name, phone or campaign")}
-          {!pipeline && !filters.trashed && <button type="button" className="ld-btn" data-size="lg" aria-pressed={selecting} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>{selecting ? "Cancel" : "Select"}</button>}
+          {!pipeline && !filters.trashed && <button type="button" className="ld-btn ld-select" data-size="lg" aria-pressed={selecting} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>{selecting ? "Cancel" : "Select"}</button>}
           <button type="button" className="ld-btn" data-size="lg" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>Filters{activeFilters ? ` · ${activeFilters}` : ""}</button>
           <div role="group" aria-label="View" className="ld-view"><button type="button" aria-pressed={view === "list"} onClick={() => patch({ view: "" })}>List</button><button type="button" aria-pressed={view === "pipeline"} onClick={() => patch({ view: "pipeline" })}>Pipeline</button></div></div></div>
       {showFilters && <section className="ld-filters" aria-label="Filters">

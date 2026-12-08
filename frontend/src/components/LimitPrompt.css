@@ -28,3 +28,4 @@
 .lp-btn[data-kind="primary"] { border: 0; background: var(--sm-mars-orange); color: var(--sm-on-primary); font-weight: 600; }
 .lp-btn[data-kind="primary"]:hover { background: var(--sm-mars-orange-hover); }
 @media (max-width: 560px) { .lp { padding: 24px; } }
+@media (max-width: 560px) { .lp-veil { padding: 12px; align-items: flex-start; } .lp h2 { font-size: 20px; line-height: 28px; } .lp-opt > span { min-width: 0; } .lp-actions > * { flex: 1 1 auto; justify-content: center; } }

@@ -125,7 +125,6 @@ export default function LeadDetail() {
     <header className="ld-head lx-desk"><div><h1>{leadName(lead)}</h1><p>{[company, stage, junk ? "Junk" : "", lead.is_test_lead ? "Test lead" : "", trashed ? "In Trash" : ""].filter(Boolean).join(" · ")}</p></div>
       <div className="ld-head-actions lx-actions"><Link className="ld-btn" data-size="lg" to={`/app/w/${wsId}/leads`}>← Leads</Link>
         {trashed && <button type="button" className="ld-btn" data-size="lg" data-kind="primary" disabled={busy === "restore"} onClick={restore}>{busy === "restore" ? "Restoring…" : "Restore"}</button>}
-        {phone && <a className="ld-btn" data-size="lg" href={`tel:${phone}`}>Call</a>}
         {phone && <button type="button" className="ld-btn" data-size="lg" onClick={() => setWhatsapp(true)}>WhatsApp</button>}
         {phone && <button type="button" className="ld-btn" data-size="lg" onClick={() => setSms(true)}>SMS</button>}
         {values.email && <a className="ld-btn" data-size="lg" href={`mailto:${values.email}`}>Email</a>}

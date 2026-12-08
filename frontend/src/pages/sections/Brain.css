@@ -184,3 +184,23 @@
   .bn-facts { grid-template-columns: minmax(0, 1fr); }
   .bn-diff-head .bn-field { flex-wrap: wrap; }
 }
+
+/* Phone audit: single columns that cannot widen past the screen, buttons that wrap their words. */
+@media (max-width: 760px) {
+  .bn-grid, .bn-hgrid, .bn-g2, .bn-g3, .bn-split { grid-template-columns: minmax(0, 1fr); }
+  .bn-head h1 { font-size: 22px; line-height: 30px; }
+  .sm .bn-btn { white-space: normal; text-align: center; height: auto; min-height: 36px; padding: 6px 14px; }
+  .bn-head .bn-btn { min-height: 40px; }
+  .bn-head .bn-actions { width: 100%; }
+  .bn-head .bn-actions > .bn-btn { flex: 1 1 auto; }
+  .bn-card-head, .bn-version-top, .bn-list li p + p, .bn-months li p.bn-month-top, .bn-brief li p:first-child { flex-wrap: wrap; }
+  .bn-card-head > * { min-width: 0; }
+  .bn-radios { grid-template-columns: minmax(0, 1fr); }
+  .bn-chat-head, .bn-log, .bn-compose { padding-left: 14px; padding-right: 14px; }
+  .bn-msg > div { max-width: calc(100% - 42px); }
+  .bn-diff-head, .bn-diff-foot { padding-left: 14px; padding-right: 14px; }
+  .bn-diff-group { margin-left: 14px; margin-right: 14px; }
+  .bn-plan { padding: 16px; }
+  .bn-dialog { padding: 18px; }
+  .sm .bn-json { min-height: 240px; }
+}

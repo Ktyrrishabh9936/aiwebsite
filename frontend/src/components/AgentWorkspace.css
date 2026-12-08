@@ -91,3 +91,24 @@
   .am-chat { min-height: 60dvh; }
 }
 @media (prefers-reduced-motion: reduce) { .am-core.is-thinking, .am-planet.is-working i { animation: none; } }
+
+/* Phone (360-400px): one column that cannot widen, roomier messages, a composer that fits beside its buttons. */
+@media (max-width: 760px) {
+  .am-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .am-grid > * { min-width: 0; }
+  .am-title h1 { font-size: 19px; line-height: 26px; }
+  .am-feed { padding: 14px; gap: 16px; }
+  .am-user { max-width: 88%; font-size: 14px; line-height: 21px; }
+  .am-ai { gap: 10px; }
+  .am-ai-mark { width: 28px; height: 28px; }
+  .am-ai-body { font-size: 14px; line-height: 22px; }
+  .am-ai-body :is(pre, table) { max-width: 100%; overflow-x: auto; }
+  .am-composer { padding: 12px; }
+  .am-input { gap: 8px; }
+  .am-input label { min-width: 0; }
+  .am-mic, .am-send { width: 44px; height: 44px; }
+  .am-chips button { height: auto; min-height: 32px; padding: 4px 12px; text-align: left; }
+  .am-galaxy, .am.show-workspace .am-galaxy { overflow: hidden; max-width: none; }
+  .am-activity-head { flex-wrap: wrap; }
+  .am-activity-sub { overflow-wrap: anywhere; }
+}

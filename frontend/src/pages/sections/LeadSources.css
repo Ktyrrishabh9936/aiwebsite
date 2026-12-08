@@ -133,8 +133,8 @@
 .ls-key p { margin: 0; font-size: 12px; color: var(--sm-text-secondary); }
 .ls-key p + p { font-family: ui-monospace, Menlo, monospace; color: var(--sm-warm-ivory); word-break: break-all; }
 
-@media (max-width: 1180px) { .ls-split, .ls-tri, .ls-first { grid-template-columns: 1fr; } .ls-g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .ls-g2, .ls-g3, .ls-row-extra, .ls-row-extra[data-cols="3"] { grid-template-columns: 1fr; } }
+@media (max-width: 1180px) { .ls-split, .ls-tri, .ls-first { grid-template-columns: minmax(0, 1fr); } .ls-g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .ls-g2, .ls-g3, .ls-row-extra, .ls-row-extra[data-cols="3"] { grid-template-columns: minmax(0, 1fr); } }
 
 .sm.st .sn-actions { align-items: center; flex-wrap: wrap; }
 .ls .sr-only { position: fixed; top: 0; left: 0; width: 1px; height: 1px; margin: 0; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); pointer-events: none; white-space: nowrap; }
@@ -153,7 +153,7 @@
 .sm .ls-src > .st-btn { flex: none; height: 40px; align-self: center; white-space: nowrap; }
 .ls-sub-head { margin: 22px 0 0; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--sm-text-secondary); }
 .st .sr-only { position: fixed; top: 0; left: 0; width: 1px; height: 1px; margin: 0; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); pointer-events: none; white-space: nowrap; }
-@media (max-width: 1180px) { .ls-main { grid-template-columns: 1fr; } }
+@media (max-width: 1180px) { .ls-main { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 640px) { .ls-src { flex-wrap: wrap; } .ls-src-main { flex-basis: calc(100% - 54px); } .sm .ls-src > .st-btn { margin-left: 54px; } }
 
 /* Set-ups inside the dialog */
@@ -163,3 +163,20 @@
 .ls-copy p { margin: 0 0 6px; font-size: 12px; color: var(--sm-text-secondary); }
 .ls-copy > div { display: flex; align-items: flex-start; gap: 10px; }
 .ls-copy code { flex: 1; min-width: 0; padding: 10px 12px; border-radius: var(--sm-radius-button); border: 1px solid var(--sm-border); background: var(--sm-bg-secondary); font-size: 12px; line-height: 18px; color: var(--sm-warm-ivory); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Grid children never grow to their content (the Team & access table made the whole column wider than a phone). */
+.ls-main > *, .ls-split > *, .ls-tri > *, .ls-first > *, .ls-g2 > *, .ls-g3 > *, .ls-row-extra > * { min-width: 0; }
+@media (max-width: 760px) {
+  .ls-row > div:first-child, .ls-line > p { min-width: 0; flex-basis: 100%; }
+  .ls-add { flex-wrap: wrap; }
+  .ls-add > * { flex: 1 1 160px; min-width: 0; }
+  .ls-code-head { flex-wrap: wrap; }
+  .ls-step-head { flex-wrap: wrap; }
+  .sm.st .ls .ls-name { min-width: 0; flex-basis: 100%; }
+  .ls-status .ls-mini { margin-left: 0; }
+  .ls-copy > div { flex-wrap: wrap; }
+  .ls-copy > div > .st-btn { flex: 1 1 auto; }
+  .ls-src-main p { overflow-wrap: anywhere; }
+  .ls-first form { padding: 14px; }
+}
+@media (max-width: 640px) { .sm .ls-src > .st-btn { margin-left: 54px; max-width: calc(100% - 54px); } }

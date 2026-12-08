@@ -7,7 +7,7 @@
 /* Sidebar */
 .sm.sh-side { background: var(--sm-bg-secondary); border-right: 1px solid var(--sm-border); padding: 20px 14px; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; }
 .sh-logo { padding: 4px 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.sh-drawer-only, .sh-drawer-close, .sh-drawer-veil { display: none; }
+.sh-drawer-only, .sh-logo .sh-drawer-close, .sh-drawer-veil { display: none; }
 .sh-switch { position: relative; }
 .sm .sh-ws {
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--sm-border);
@@ -121,7 +121,7 @@
   .sm.sh-side { position: fixed; top: 0; bottom: 0; left: 0; z-index: 80; width: min(300px, 86vw); padding: calc(16px + env(safe-area-inset-top)) 14px calc(16px + env(safe-area-inset-bottom)); box-shadow: 24px 0 60px rgba(0, 0, 0, 0.5); transform: translateX(-102%); visibility: hidden; transition: transform 0.2s ease-out, visibility 0s linear 0.2s; }
   .sm.sh-side[data-open] { transform: none; visibility: visible; transition: transform 0.2s ease-out; }
   .sh-drawer-veil { display: block; position: fixed; inset: 0; z-index: 79; background: rgba(16, 8, 6, 0.6); }
-  .sh-drawer-close { display: inline-flex; }
+  .sh-logo .sh-drawer-close { display: inline-flex; }
   .sh-drawer-only { display: flex; flex-direction: column; gap: 10px; }
   .sh-drawer-tools .sh-mode button { flex: 1; justify-content: center; }
   .sh-drawer-tools .sm.va-model-chip { max-width: none; width: 100%; }
@@ -157,7 +157,15 @@
 .sh-mode-ai button[aria-pressed="true"] { background: var(--sm-mars-orange); color: var(--sm-on-primary); font-weight: 600; }
 .sh-mode-ai svg { width: 14px; height: 14px; }
 .sh-aitop-end { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--sm-text-secondary); }
-@media (max-width: 760px) { .sm.sh-aitop { padding: calc(12px + env(safe-area-inset-top)) 16px 12px; } .sh-aitop-end > span:first-child, .sh-aitop-brand > span { display: none; } .sh-aitop-end { gap: 8px; margin-left: auto; } }
+@media (max-width: 760px) {
+  /* Phone AI mode: brand and alerts on one line, the mode switch full width under them. */
+  .sm.sh-aitop { flex-wrap: wrap; gap: 10px; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; }
+  .sh-aitop-end > span:first-child, .sh-aitop-brand > span, .sh-aitop-end .va-model-chip { display: none; }
+  .sh-aitop-brand { order: 1; min-width: 0; }
+  .sh-aitop-end { order: 2; gap: 8px; margin-left: auto; }
+  .sh-mode-ai { order: 3; flex: 1 1 100%; }
+  .sh-mode-ai button { flex: 1; justify-content: center; }
+}
 .sh-page-wait { min-height: 40vh; display: grid; place-items: center; color: var(--sm-text-secondary); }
 
 /* The AI model list opens above the phone drawer. */

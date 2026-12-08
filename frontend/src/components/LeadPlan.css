@@ -66,6 +66,13 @@
 .ljp-page .ljp-note[data-tone="ok"] { border-color: var(--sm-success); color: var(--sm-warm-ivory); }
 .ljp-page .ljp-note[data-tone="bad"] { border-color: var(--sm-error); }
 @media (max-width: 560px) { .sm.ljp { padding: 16px; } .ljp-page h1 { font-size: 24px; line-height: 31px; } }
+/* Phone: the owner-call row and its inputs take the full width instead of a 220px minimum. */
+@media (max-width: 760px) {
+  .ljp-row > div { min-width: 0; flex-basis: 100%; }
+  .ljp-row select, .ljp-row input[type="tel"] { min-width: 0; max-width: none; width: 100%; }
+  .ljp-step { padding: 12px; gap: 10px; }
+  .ljp-actions .ljp-btn { flex: 1 1 auto; }
+}
 
 /* Why a step was left to the owner, moved or not carried out; also the "template plan" and "not reached" notes. */
 .ljp-reason { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 13px; line-height: 1.45; color: var(--sm-text-secondary); }

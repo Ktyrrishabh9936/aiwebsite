@@ -22,3 +22,12 @@
   .md-box { max-width: none; max-height: 92vh; border-radius: var(--sm-radius-feature) var(--sm-radius-feature) 0 0; }
   .md-head, .md-body, .md-foot { padding-left: 18px; padding-right: 18px; }
 }
+
+/* Nothing inside a dialog may push it wider than the screen. */
+.md-box, .md-body > * { min-width: 0; }
+.md-body { overflow-x: hidden; overflow-wrap: break-word; }
+.md-head > div { min-width: 0; }
+@media (max-width: 640px) {
+  .md-head h2 { font-size: 19px; line-height: 26px; }
+  .md-foot > * { flex: 1 1 auto; }
+}

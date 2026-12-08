@@ -120,7 +120,7 @@ test("a selected lead opens beside the list with stage, contact actions and a fo
   const panel = container.querySelector('[aria-label="Lead: Priya Sharma"]');
   expect(panel.textContent).toContain("Lumen Labs · +919820144518 · priya@lumenlabs.io");
   expect(panel.querySelector('a[href="/app/w/w1/leads/l1"]').textContent).toBe("Open full view");
-  expect([...panel.querySelectorAll(".ld-panel-actions a")].map((link) => link.getAttribute("href"))).toEqual(["tel:+919820144518", "mailto:priya@lumenlabs.io"]);
+  expect([...panel.querySelectorAll(".ld-panel-actions a")].map((link) => link.getAttribute("href"))).toEqual(["mailto:priya@lumenlabs.io"]);
   expect([...panel.querySelectorAll(".ld-panel-actions button")].map((node) => node.textContent)).toEqual(["WhatsApp", "SMS", "Call with AI", "Trash"]);
   const tabs = [...panel.querySelectorAll('[role="tab"]')];
   expect(tabs.map((tab) => tab.textContent)).toEqual(["AI Insights", "Details", "Qualification", "Follow-up", "Payments", "Receipts", "Invoice", "Notes"]);

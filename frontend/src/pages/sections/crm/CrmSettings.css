@@ -30,15 +30,24 @@
 .cs-details dt { font-size: 12px; color: var(--sm-text-secondary); }
 .cs-details dd { margin: 2px 0 0; font-size: 14px; line-height: 20px; color: var(--sm-warm-ivory); white-space: pre-wrap; overflow-wrap: anywhere; }
 
-@media (max-width: 1180px) { .cs-modes { grid-template-columns: 1fr; } }
+@media (max-width: 1180px) { .cs-modes { grid-template-columns: minmax(0, 1fr); } .sm .cw-split.ql-split { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
   .cs-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .cs-nav { position: static; flex-direction: row; gap: 6px; padding: 0; border: 0; background: none; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
   .cs-nav::-webkit-scrollbar { display: none; }
   .sm .cs-nav a { flex: none; min-height: 34px; padding: 0 14px; border-radius: var(--sm-radius-pill); border: 1px solid var(--sm-border); background: var(--sm-surface); white-space: nowrap; }
   .sm .cs-nav a[aria-current="page"] { border-color: var(--sm-mars-orange); }
-  .cs-grid, .cs-details { grid-template-columns: 1fr; }
+  .cs-grid, .cs-details { grid-template-columns: minmax(0, 1fr); }
+  .cs-save > .st-btn { flex: 1 1 auto; }
+  .cs-tags td { overflow-wrap: anywhere; }
+  .cs-tags tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--sm-surface-hover); }
+  .cs-tags tr:last-child { border-bottom: 0; }
+  .cs-tags td { padding: 0; border-bottom: 0; }
+  .cs-tags td:last-child { margin-left: auto; }
   .cs-narrow { max-width: none; }
   .cs-save { flex-wrap: wrap; }
   .cs-save > span { flex-basis: 100%; }
 }
+
+/* CRM qualification uses Crew's grids: their children must be allowed to shrink on a phone. */
+.cs-layout > *, .cs-modes > *, .cs-grid > *, .sm .ql-split > *, .sm .cw-split > * { min-width: 0; }

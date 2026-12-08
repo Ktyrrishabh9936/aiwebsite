@@ -70,3 +70,15 @@
 .tp-done { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
 .sm .tp-bar .sm-input[type="date"] { min-width: 150px; color-scheme: dark; }
 @media (max-width: 760px) { .tp-done { grid-template-columns: 1fr; } }
+
+/* Phone pass 2 (team member view): search, selects and tiles shrink to the screen. */
+@media (max-width: 760px) {
+  .tp-search { flex-basis: 100%; max-width: none; min-width: 0; }
+  .sm .tp-actions select.sm-input, .sm .tp-bar .sm-input, .sm .tp-bar .sm-input[type="date"] { min-width: 0; flex: 1 1 140px; }
+  .tp-tiles { gap: 10px; }
+  .tp-tiles > div { min-width: 0; padding: 14px; }
+  .tp-tiles p + p { font-size: 22px; }
+  .tp-shared span { overflow-wrap: anywhere; }
+  .tp-head > * { min-width: 0; }
+  .tp-h1 { font-size: 22px; line-height: 30px; overflow-wrap: anywhere; }
+}

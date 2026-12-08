@@ -201,3 +201,25 @@
   .sm .cw-hero h1 { font-size: 26px; line-height: 32px; }
   .sm .cw-char-art { height: 200px; }
 }
+
+/* Phone audit: Rova's roles become stacked cards instead of an 860px table; buttons wrap their words. */
+@media (max-width: 760px) {
+  .sm .cw-split, .sm .cw-voice, .sm .ql-split, .sm .cw-g3, .sm .cw-g2, .sm .cw-chars { grid-template-columns: minmax(0, 1fr); }
+  .sm .cw-head h1 { font-size: 22px; line-height: 30px; }
+  .sm .cw-btn { white-space: normal; text-align: center; height: auto; min-height: 36px; padding: 6px 14px; }
+  .sm .cw-btn[data-size="lg"] { min-height: 40px; }
+  .sm .cw-scroll { overflow-x: visible; }
+  .sm .cw-table, .sm .cw-table tbody, .sm .cw-table tr, .sm .cw-table td { display: block; width: auto; min-width: 0; max-width: none; }
+  .sm .cw-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .sm .cw-table tr { padding: 12px 0; border-bottom: 1px solid var(--sm-surface-hover); }
+  .sm .cw-table tr:last-child { border-bottom: 0; }
+  .sm .cw-table td, .sm .cw-table tr:last-child td { padding: 4px 0; border-bottom: 0; text-align: left; white-space: normal; }
+  .sm .cw-table td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: var(--sm-text-secondary); }
+  .sm .cw-table .cw-row-end { display: flex; align-items: center; justify-content: space-between; padding-top: 8px; }
+  .sm .cw-may span { white-space: normal; }
+  .sm .cw-facts { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .sm .cw-facts dd { margin: 0 0 8px; overflow-wrap: anywhere; }
+  .sm .cw-stage-list li > span:first-child { min-width: 0; }
+  .sm .cw-chip { white-space: normal; }
+}
+@media (max-width: 760px) { .sm .cw-table td.cw-num { text-align: left; } .sm .cw-facts dd { text-align: left; } }

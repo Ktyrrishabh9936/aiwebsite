@@ -72,7 +72,7 @@ export function AreveiBlog() {
   if (error) return <p>Unable to load blogs: {error}.</p>;
   if (posts.length === 0) return <p>No published blogs yet.</p>;
   return (
-    <div style={{display:"grid",gap:20,gridTemplateColumns:"repeat(auto-fill,minmax(280px,1fr))"}}>
+    <div style={{display:"grid",gap:20,gridTemplateColumns:"repeat(auto-fill,minmax(min(280px,100%),1fr))"}}>
       {posts.map(p => (
         <a key={p.slug} href={\`${origin}/blog/\${p.slug}\`} target="_blank" rel="noreferrer">
           <img src={p.hero_image} alt="" style={{width:"100%",height:160,objectFit:"cover",borderRadius:10}} />

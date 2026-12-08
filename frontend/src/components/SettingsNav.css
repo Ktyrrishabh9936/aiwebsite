@@ -12,7 +12,7 @@
 .st-split { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; align-items: start; }
 .st-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .st-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.st-card { padding: 20px; border-radius: var(--sm-radius-panel); background: var(--sm-surface); border: 1px solid var(--sm-border); }
+.st-card { min-width: 0; padding: 20px; border-radius: var(--sm-radius-panel); background: var(--sm-surface); border: 1px solid var(--sm-border); }
 .st-card h2 { margin: 0 0 14px; font-size: 16px; font-weight: 600; }
 .st-muted { margin: 0; font-size: 13px; line-height: 20px; color: var(--sm-text-secondary); }
 .st-plan { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; background: linear-gradient(135deg, #24120D, #1D1411); border-color: rgba(255, 90, 31, 0.45); }
@@ -60,8 +60,8 @@
 .st-form { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
 .st-form .sm-field { width: 100%; }
 
-@media (max-width: 1180px) { .st-split, .st-two { grid-template-columns: 1fr; } .st-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .sm.st { padding: 16px; } .st-grid { grid-template-columns: 1fr; } }
+@media (max-width: 1180px) { .st-split, .st-two { grid-template-columns: minmax(0, 1fr); } .st-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .sm.st { padding: 16px; } .st-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* Tabs built from the Settings, SettingsVoice and SettingsCrm boards. */
 .st-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 14px; }
@@ -128,7 +128,7 @@
 .st-info span { display: block; font-size: 12px; color: var(--sm-text-secondary); }
 .st-info b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
 .st-steps { margin: 0; padding-left: 18px; font-size: 13px; line-height: 20px; color: var(--sm-text-secondary); }
-@media (max-width: 760px) { .st-choice, .st-formgrid, .st-info { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .st-choice, .st-formgrid, .st-info { grid-template-columns: minmax(0, 1fr); } }
 
 /* Workspace cards */
 .st-ws[data-current] { border: 2px solid var(--sm-mars-orange); }
@@ -172,4 +172,26 @@
   .st-list li > span:first-child { min-width: 0; flex-basis: 100%; overflow-wrap: anywhere; }
   .sm .st-link .sm-input { min-width: 0; }
   .sm .st-pick { max-width: 100%; }
+}
+
+/* A grid or flex child may not grow to its content's width: a table with a min-width inside a scroll box
+   used to widen the whole column, so every card in it was cut off at the right of a phone. */
+.st-split > *, .st-two > *, .st-grid > *, .st-choice > *, .st-formgrid > *, .st-info > * { min-width: 0; }
+@media (max-width: 760px) {
+  .sn-head h1 { font-size: 24px; line-height: 32px; }
+  .sm .sn-nav a { padding: 0 12px; }
+  .st-plan > div:first-child { min-width: 0; }
+  .st-plan p:nth-child(2) { font-size: 18px; line-height: 24px; }
+  .st-plan .st-actions, .st-plan .st-actions .st-btn { width: 100%; }
+  .st-meter-top { flex-wrap: wrap; }
+  .st-rows li { flex-wrap: wrap; }
+  .st-rows li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .st-table td, .st-fields td { overflow-wrap: anywhere; }
+  .st-table td:nth-child(2) { min-width: 0; }
+  .st-active-row > * { min-width: 0; }
+  .st-stages li > span:nth-child(3) { flex-basis: 40%; overflow-wrap: anywhere; }
+  .st-foot .st-btn { flex: 1 1 auto; }
+  .st-ws-head { flex-wrap: wrap; }
+  .st-code { white-space: normal; overflow-wrap: anywhere; }
+  .st-add > .st-btn, .st-link > .st-btn { flex: 1 1 auto; }
 }

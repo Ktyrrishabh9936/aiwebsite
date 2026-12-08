@@ -95,3 +95,17 @@
   .fu-bar > *, .fu-waiting > * { min-width: 0; }
   .fu-card { padding: 16px; }
 }
+
+/* Phone pass 2: the bar's tab groups wrap, the calendar's seven columns fit 360px, dialogs keep a margin. */
+@media (max-width: 760px) {
+  .fu-bar > .ld-tabs, .fu-bar-end > .ld-tabs { max-width: 100%; }
+  .fu-bar-end { gap: 8px; }
+  .fu-month { justify-content: space-between; }
+  .fu-month b { min-width: 0; flex: 1; }
+  .fu-cal-grid > * { min-width: 0; }
+  .fu-cal-grid > button { padding: 4px 0; font-size: 12px; }
+  .fu-waiting { padding: 12px 16px; }
+  .fu-done-bar { padding: 12px 16px; }
+  .fu-note { padding: 12px 16px; }
+  .fu-picked { flex-wrap: wrap; }
+}

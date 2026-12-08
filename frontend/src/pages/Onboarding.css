@@ -192,3 +192,18 @@
   .qs-inline { flex-direction: column; }
 }
 @media (prefers-reduced-motion: reduce) { .qs-callcard[data-live="true"] .qs-ring { animation: none; } }
+
+/* Phone audit: grids that cannot widen, the time zone strip and phone row fit a 360px screen. */
+@media (max-width: 760px) {
+  .qs-opts, .qs-two, .qs-tiles { grid-template-columns: minmax(0, 1fr); }
+  .qs-card h1, .qs-done h1 { font-size: 26px; line-height: 32px; }
+  .qs-tz { min-width: 0; flex-basis: 100%; }
+  .qs-tz > div { min-width: 0; }
+  .qs-strip { padding: 14px 16px; }
+  .qs-strip > * { min-width: 0; overflow-wrap: anywhere; }
+  .sm .qs-phone .qs-select { width: 92px; }
+  .qs-phone > * { min-width: 0; }
+  .qs-done { padding: 24px 16px; }
+  .qs-callcard { padding: 20px 16px; }
+  .qs-callcard svg { max-width: 100%; height: auto; }
+}

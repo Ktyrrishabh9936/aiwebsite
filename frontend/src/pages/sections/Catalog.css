@@ -115,4 +115,10 @@
   .ct-head > *, .ct-head-actions { min-width: 0; max-width: 100%; }
   .ct-search, .ct-searchbox { flex: 1 1 100%; max-width: none; min-width: 0; }
   .ct-dialog { padding: 16px; }
+  .ct-dialog-actions > div, .ct-pager, .ct-foot, .ct-dialog-head, .ct-card-head { flex-wrap: wrap; }
+  .ct-unit-row > div { min-width: 0; flex: 1 1 120px; }
+  .ct-unit-row .ct-btn { margin-left: 0; }
+  .ct-seg { max-width: 100%; overflow-x: auto; }
+  .ct-seg button { flex: none; }
+  .ct-card { padding: 16px; }
 }

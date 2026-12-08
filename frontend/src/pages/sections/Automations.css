@@ -174,3 +174,17 @@
 .sm .am-tip p > span { color: var(--sm-text-secondary); }
 .sm .am-table tr[draggable="true"] td[data-col="n"] { cursor: grab; }
 .sm .am-table tr[data-dragging] { opacity: 0.5; }
+
+/* Phone audit: buttons wrap their words, rows wrap; the step grid scrolls inside its own box, never the page. */
+@media (max-width: 760px) {
+  .sm .am-head > *, .sm .am-actions > * { min-width: 0; max-width: 100%; }
+  .sm .am-btn { white-space: normal; text-align: center; height: auto; min-height: 40px; padding: 6px 14px; }
+  .sm .am-btn[data-size="sm"] { min-height: 32px; }
+  .sm .am-stat, .sm .am-card { padding: 16px; }
+  .sm .am-table-wrap { max-width: 100%; }
+  .sm .am-outbox li > div:first-child { min-width: 0; flex-basis: 100%; }
+  .sm .am-list li > span:first-child { width: 76px; }
+  .sm .am-plans li > div, .sm .am-auto-top { flex-wrap: wrap; }
+  .sm .am-title { font-size: 22px; line-height: 30px; }
+  .sm .am-bubble { max-width: calc(100% - 40px); }
+}

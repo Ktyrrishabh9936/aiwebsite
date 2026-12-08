@@ -123,3 +123,20 @@
 .pl-veil .pl-btn { display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 18px; border-radius: var(--sm-radius-button); border: 1px solid var(--sm-text-muted); background: var(--sm-surface); color: var(--sm-warm-ivory); font: 500 14px/20px var(--sm-font); cursor: pointer; }
 .pl-veil .pl-btn[data-kind="primary"] { border: 0; background: var(--sm-mars-orange); color: var(--sm-on-primary); font-weight: 600; }
 .pl .pl-warn { color: var(--sm-warning); }
+
+/* Phone audit: plan cards and rows that cannot widen; the compare table scrolls inside its panel. */
+@media (max-width: 700px) {
+  .pl-grid, .pl-extra { grid-template-columns: minmax(0, 1fr); }
+  .pl-grid > * { min-width: 0; }
+  .pl .pl-ws { max-width: 100%; }
+  .pl-ws-text { max-width: none; min-width: 0; flex: 1; }
+  .pl-region { white-space: normal; height: auto; min-height: 36px; }
+  .pl-trial { padding: 16px; }
+  .pl-trial-main { min-width: 0; }
+  .pl-trial-main > div { min-width: 0; }
+  .pl-panel { padding: 16px; }
+  .pl-scroll { max-width: 100%; }
+  .pl-coupon label { min-width: 0; }
+  .sm.pl-veil { padding: 12px; align-items: flex-start; }
+  .pl-dialog { padding: 20px; }
+}

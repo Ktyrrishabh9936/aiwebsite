@@ -260,3 +260,15 @@
   .hm-head-actions > *, .hm-alert-actions > *, .hm-need-actions > * { min-width: 0; }
   .hm-hero > div { flex-basis: 100%; min-width: 0; }
 }
+
+/* Phone audit (360-400px): card heads wrap, the sources table and the role lines fit the width. */
+@media (max-width: 760px) {
+  .hm-card-head { flex-wrap: wrap; }
+  .hm-card-head > * { min-width: 0; }
+  .hm-card-head h2 { flex-wrap: wrap; }
+  .hm-sources td { width: 52px; }
+  .hm-roles li > span:first-child { flex: 0 1 auto; min-width: 0; }
+  .hm-next li > span { width: 72px; }
+  .hm-alert > p { flex-basis: calc(100% - 24px); }
+  .sm .hm-business-head .hm-btn, .sm .hm-install { min-width: 0; padding: 0 12px; white-space: normal; text-align: center; line-height: 18px; }
+}

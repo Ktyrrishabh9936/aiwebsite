@@ -29,3 +29,5 @@
 .wp-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .sm .wp-submit { width: auto; height: 44px; padding: 0 16px; }
 @media (max-width: 640px) { .wp-top { padding: 12px 16px; } .wp-main { padding: 24px 16px; } .wp-two { grid-template-columns: 1fr; } }
+/* Phone audit: a workspace row keeps its pill and arrow inside the screen. */
+@media (max-width: 640px) { .wp-main h1 { font-size: 22px; line-height: 30px; } .sm .wp-row { gap: 10px; padding: 14px; } .wp-pill { white-space: normal; text-align: center; } .wp-top > * { min-width: 0; } }

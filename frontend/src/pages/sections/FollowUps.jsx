@@ -74,10 +74,10 @@ export default function FollowUps() {
   const { ws, shell } = useOutletContext();
   const base = `/workspaces/${ws.id}/crm`;
   const [tab, setTab] = useState("today");
-  // List or Calendar, kept in the address (?view=calendar) so the view survives a reload or a shared link.
+  // Calendar first; List is kept in the address (?view=list) so the choice survives a reload or a shared link.
   const [params, setParams] = useSearchParams();
-  const view = params.get("view") === "calendar" ? "calendar" : "list";
-  const setView = (next) => { const query = new URLSearchParams(params); if (next === "calendar") query.set("view", "calendar"); else query.delete("view"); setParams(query, { replace: true }); };
+  const view = params.get("view") === "list" ? "list" : "calendar";
+  const setView = (next) => { const query = new URLSearchParams(params); if (next === "list") query.set("view", "list"); else query.delete("view"); setParams(query, { replace: true }); };
   const [who, setWho] = useState("everyone");
   const [mine, setMine] = useState(null); // { week, overdue }
   const [month, setMonth] = useState(() => { const date = startOfDay(); date.setDate(1); return date; });

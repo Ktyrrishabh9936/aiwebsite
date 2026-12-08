@@ -5,7 +5,9 @@ import api from "../../lib/api";
 
 const mockShell = { reloadCounts: jest.fn() };
 const mockSetParams = jest.fn();
-jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: { id: "w1" }, shell: mockShell }), useSearchParams: () => { const [query, setQuery] = require("react").useState(() => new URLSearchParams("")); return [query, (next) => { mockSetParams(next.toString()); setQuery(new URLSearchParams(next)); }]; },
+// Follow-ups opens on the calendar; most tests start from the list (?view=list).
+const mockStart = { query: "view=list" };
+jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: { id: "w1" }, shell: mockShell }), useSearchParams: () => { const [query, setQuery] = require("react").useState(() => new URLSearchParams(mockStart.query)); return [query, (next) => { mockSetParams(next.toString()); setQuery(new URLSearchParams(next)); }]; },
   Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
 jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), post: jest.fn(), patch: jest.fn() } }));
 jest.mock("../../lib/timezone", () => ({ inputToUtc: (value) => `${value}:00Z`, zonedInput: (value) => String(value).slice(0, 16) }));
@@ -82,10 +84,10 @@ test("today mixes your follow-ups with the AI's, and the other tabs split them b
   await flush();
   expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/crm/reminders/c1", { status: "pending" });
 
-  // Calendar is a view, not a tab: it hides the When tabs and is kept in the address.
+  // Calendar is a view, not a tab: it hides the When tabs and is the default, so the address drops ?view.
   await act(async () => button("Calendar").click());
   await flush();
-  expect(mockSetParams).toHaveBeenLastCalledWith("view=calendar");
+  expect(mockSetParams).toHaveBeenLastCalledWith("");
   expect(container.querySelector('[aria-label="When"]')).toBeNull();
   // The calendar counts what is due each day (cancelled left out, today's AI work in) and lists the chosen day.
   const today = dayKey(new Date());

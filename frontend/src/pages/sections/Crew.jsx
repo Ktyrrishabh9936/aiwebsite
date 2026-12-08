@@ -155,10 +155,10 @@ export default function Crew() {
         {skipped.length > 0 && <p className="cw-small" data-tone="warn">{activity.skipped} not carried out: {skipped.map(([code, count]) => `${count} ${SKIPPED[code] || code.replace(/_/g, " ")}`).join(", ")}. Each lead shows the reason.</p>}
         {!agent.enabled && activity.planned > 0 && <p className="cw-small" data-tone="warn">{plural(activity.planned, "planned step")} will be closed when due, because this role is off.</p>}
         {blocked.map((entry) => <p key={entry.action} className="cw-small" data-tone="warn">{ABILITY[entry.action]} cannot run: {entry.note}</p>)}</td>
-      <td>{agent.stages.map((stage) => stage.label).join(", ") || "No stage"}</td>
-      <td><span className="cw-may">{agent.actions.map((key) => <span key={key}>{ABILITY[key]}</span>)}</span></td>
-      <td className="cw-num">{worked ? <>{activity.planned || 0} · {activity.done || 0} · <span data-tone={activity.failed > 0 ? "warn" : undefined}>{activity.failed || 0}</span></> : <span className="cw-idle">No activity in the last {days} days</span>}</td>
-      <td className="cw-when">{lastAt ? when(lastAt) : "—"}</td>
+      <td data-label="Owns stage">{agent.stages.map((stage) => stage.label).join(", ") || "No stage"}</td>
+      <td data-label="May do"><span className="cw-may">{agent.actions.map((key) => <span key={key}>{ABILITY[key]}</span>)}</span></td>
+      <td className="cw-num" data-label="Planned · done · failed">{worked ? <>{activity.planned || 0} · {activity.done || 0} · <span data-tone={activity.failed > 0 ? "warn" : undefined}>{activity.failed || 0}</span></> : <span className="cw-idle">No activity in the last {days} days</span>}</td>
+      <td className="cw-when" data-label="Last run">{lastAt ? when(lastAt) : "—"}</td>
       <td className="cw-row-end"><button type="button" className="cw-btn" onClick={() => setEditing(agent.id)} aria-label={`Edit ${agent.name}`}>Edit</button>
         <label className="cw-switch"><input type="checkbox" role="switch" aria-label={`${agent.name} is on`} checked={agent.enabled} disabled={busy === agent.id} onChange={() => toggle(agent)} /></label></td>
     </tr>;

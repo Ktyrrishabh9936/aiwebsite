@@ -130,8 +130,8 @@
 .sp .sp-chat-open:hover { background: var(--sm-mars-orange-hover); }
 .sp-chat-dot { position: absolute; right: 4px; top: 4px; width: 12px; height: 12px; border-radius: 50%; background: var(--sm-warning); border: 2px solid var(--sm-deep-space); }
 
-@media (max-width: 1180px) { .sp-split { grid-template-columns: 1fr; } .sp-grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .sp-card { padding: 16px; } .sp-grid2, .sp-grid3, .sp-grid4 { grid-template-columns: 1fr; } }
+@media (max-width: 1180px) { .sp-split { grid-template-columns: minmax(0, 1fr); } .sp-grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .sp-card { padding: 16px; } .sp-grid2, .sp-grid3, .sp-grid4 { grid-template-columns: minmax(0, 1fr); } }
 
 /* Phone widths (360-414px): the usage split stacks and rows shrink instead of pushing the page sideways. */
 @media (max-width: 760px) {
@@ -139,3 +139,6 @@
   .sp-line > div:last-child { flex: none; max-width: 45%; }
   .sp-row-main > * { min-width: 0; }
 }
+
+.sp-split > *, .sp-grid2 > *, .sp-grid3 > *, .sp-grid4 > * { min-width: 0; }
+@media (max-width: 760px) { .sp-head { flex-wrap: wrap; } .sp-head > div:first-child { flex-basis: 100%; } .sp .sp-input[data-size="sm"] { max-width: 100%; } }

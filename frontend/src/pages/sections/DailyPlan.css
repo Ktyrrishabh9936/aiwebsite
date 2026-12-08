@@ -117,3 +117,25 @@ select.dp-input, input.dp-input { height: 42px; padding-top: 0; padding-bottom: 
 
 /* Inside the shared dialog the editor and the add form need no card of their own. */
 .md-body > .dp-editor, .md-body > .dp-add { margin: 0; padding: 0; border: 0; background: none; }
+
+/* Phone audit: rows and fields that cannot widen past the screen, buttons and pills that wrap. */
+@media (max-width: 760px) {
+  .dp-split, .dp-fields, .dp-fields[data-cols="2"], .dp-fields[data-cols="1"] { grid-template-columns: minmax(0, 1fr); }
+  .dp-head h1 { font-size: 22px; line-height: 30px; }
+  .dp-head > *, .dp-head-actions > * { min-width: 0; max-width: 100%; }
+  .sm .dp-btn { white-space: normal; text-align: center; height: auto; min-height: 36px; padding: 6px 14px; }
+  .sm .dp-btn[data-size="lg"] { min-height: 40px; }
+  .dp-banner { padding: 14px 16px; }
+  .dp-banner > * { min-width: 0; }
+  .dp-banner-actions { flex-wrap: wrap; width: 100%; }
+  .dp-actions-head, .dp-actions li { padding-left: 14px; padding-right: 14px; }
+  .dp-item { grid-template-columns: 22px 44px minmax(0, 1fr); gap: 10px; }
+  .dp-item > * { min-width: 0; }
+  .dp-item-actions { flex-wrap: wrap; }
+  .dp-pill { white-space: normal; }
+  .dp-actions ol.dp-group { margin-left: 12px; }
+  .dp-actions ol.dp-group li { padding-left: 12px; }
+  .dp-card { padding: 16px; }
+  .dp-meeting, .dp-add-lead { flex-wrap: wrap; }
+  .dp-meeting > *, .dp-results button > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+}
