@@ -5,6 +5,9 @@ import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
 import { inputToUtc } from "../../lib/timezone";
 import { useSalesPeople } from "../../components/SalesTeam";
+import LeadTabs from "../../components/LeadTabs";
+import LeadSmsCompose from "../../components/LeadSmsCompose";
+import LeadWhatsAppCompose from "../../components/LeadWhatsAppCompose";
 import "../../styles/salesmars.css";
 import "./Leads.css";
 
@@ -214,65 +217,93 @@ function FollowUp({ base, lead, snapshot, autoSuggest, onClose, onSaved }) {
   </div>;
 }
 
-/** The selected lead beside the list (LeadSplit board). The full record opens in the lead page. */
-function LeadPanel({ base, wsId, leadId, states, snapshot, approval, onClose, onChanged, onFollowUp }) {
+/** The selected lead beside the list: who it is, what to do next, and the same eight tabs as the full view. */
+function LeadPanel({ base, wsId, leadId, settings, currency, revision, snapshot, approval, onSettings, onClose, onChanged, onFollowUp }) {
   const [lead, setLead] = useState(null);
-  const [insight, setInsight] = useState(null);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  const [compose, setCompose] = useState(""); // "whatsapp" | "sms"
   useEffect(() => {
-    let live = true; setLead(null); setInsight(null); setError("");
+    let live = true; setLead(null); setError("");
     api.get(`${base}/leads/${leadId}`).then(({ data }) => { if (live) setLead(data.lead || data); }).catch((e) => { if (live) setError(formatError(e.response?.data?.detail || e.message)); });
-    api.get(`/workspaces/${wsId}/sales/leads/${leadId}/insights`).then(({ data }) => { if (live) setInsight(data); }).catch(() => {});
     return () => { live = false; };
-  }, [base, wsId, leadId]);
+  }, [base, leadId]);
   if (error) return <section className="ld-panel"><p role="alert" className="sm-alert ld-pad">{error}</p></section>;
   if (!lead) return <section className="ld-panel ld-center"><Loader2 size={20} className="sm-spin" /></section>;
+  const states = settings.states || [];
   const values = lead.field_values || {};
   const phone = String(values.phone || "").replace(/[^\d+]/g, "");
   const full = `/app/w/${wsId}/leads/${lead.id}`;
+  const trashed = Boolean(lead.deleted_at);
+  const junk = lead.qualification_call?.qualification_category === "junk";
+  const merge = (updated) => setLead((current) => ({ ...current, ...(updated?.lead || updated) }));
+  const act = async (key, request) => {
+    setBusy(key);
+    try { return await request(); } catch (e) { fail(e); return null; } finally { setBusy(""); }
+  };
   const setStage = async (status) => {
     try { const { data } = await api.patch(`${base}/leads/${lead.id}`, { status }); setLead(data.lead || data); onChanged(); toast.success("Stage updated"); }
     catch (e) { toast.error(formatError(e.response?.data?.detail || e.message)); }
   };
-  const facts = Object.entries(lead.qualification_data || {}).filter(([, value]) => value !== null && value !== "" && typeof value !== "object").slice(0, 4);
-  const label = (key) => states.find((state) => state.key === key)?.label || key;
-  const notes = [...(lead.lead_notes || []).map((note) => ({ id: note.id, created_at: note.created_at, text: String(note.summary || note.body || "").slice(0, 140) })),
-    ...(lead.stage_history || []).map((row, index) => ({ id: `s${index}`, created_at: row.at, text: `Stage changed · ${label(row.from)} → ${label(row.to)}` }))].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 4);
+  const callWithAi = async () => {
+    if (!window.confirm(`Start an AI call to ${leadName(lead)} now? Your voice agent phones ${values.phone} straight away.`)) return;
+    const result = await act("call", () => api.post(`${base}/leads/${lead.id}/calls/outbound`, {}));
+    if (!result) return;
+    if (result.data?.status === "already_active") toast.message(result.data.reason || "An AI call to this lead is already in progress.");
+    else toast.success(`AI call started${result.data?.agent_display_name ? ` with ${result.data.agent_display_name}` : ""}.`);
+    if (result.data?.lead) merge(result.data.lead);
+    onChanged();
+  };
+  const trash = async () => {
+    if (!window.confirm(`Move ${leadName(lead)} to Trash? You can restore it from the Trash filter.`)) return;
+    if (await act("trash", () => api.delete(`${base}/leads/${lead.id}`))) { toast.success("Moved to Trash"); onChanged(); onClose(); }
+  };
+  const restore = async () => {
+    const result = await act("restore", () => api.post(`${base}/leads/${lead.id}/restore`, {}));
+    if (result) { toast.success("Lead restored"); merge({ deleted_at: null, delete_after: null, ...(result.data?.lead || result.data) }); onChanged(); }
+  };
+  const markSent = async (body) => {
+    const payload = typeof body === "string" ? { body } : body;
+    const result = await act("note", () => api.post(`${base}/leads/${lead.id}/notes`, payload));
+    if (!result) return null;
+    toast.success(payload.source === "manual_whatsapp" ? "WhatsApp message marked sent" : "Note added");
+    merge(result.data); return result.data?.lead || result.data;
+  };
   const next = snapshot?.next_action;
   const approve = async () => {
     try { await api.post(`/workspaces/${wsId}/ai-ops/actions/${approval.id}/approve`, {}); toast.success("Approved. Your AI crew will send it."); onChanged(); }
     catch (e) { fail(e); }
   };
+  const callTitle = junk ? "Junk leads cannot be called" : phone ? "Call with AI" : "Phone number required";
   return <section className="ld-panel" aria-label={`Lead: ${leadName(lead)}`}>
     <header className="ld-panel-head">
-      <div className="ld-panel-top"><div><h2>{leadName(lead)}</h2><p>{[company(lead), values.phone, values.email].filter(Boolean).join(" · ")}</p></div>
+      <div className="ld-panel-top"><div><h2>{leadName(lead)}</h2><p>{[company(lead), values.phone, values.email].filter(Boolean).join(" · ")}</p>
+        {lead.created_at && <p>Captured on {new Date(lead.created_at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}{junk ? " · Junk" : ""}{lead.is_test_lead ? " · Test lead" : ""}</p>}</div>
         <div className="ld-panel-buttons"><Link className="ld-btn" to={full}>Open full view</Link><button type="button" className="ld-close" aria-label="Close lead panel" onClick={onClose}>×</button></div></div>
-      <div className="ld-panel-actions">
-        <label><span className="ld-hidden">Stage</span><select value={lead.status || "new"} onChange={(event) => setStage(event.target.value)}>{states.map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}</select></label>
-        {phone && <a className="ld-btn" href={`tel:${phone}`}>Call</a>}
-        {phone && <a className="ld-btn" href={`https://wa.me/${phone.replace("+", "")}`} target="_blank" rel="noreferrer">WhatsApp</a>}
-        {phone && <a className="ld-btn" href={`sms:${phone}`}>SMS</a>}
-        {values.email && <a className="ld-btn" href={`mailto:${values.email}`}>Email</a>}
-      </div>
+      {trashed ? <div className="ld-panel-actions"><button type="button" className="ld-btn" data-kind="primary" disabled={busy === "restore"} onClick={restore}>{busy === "restore" ? "Restoring…" : "Restore"}</button>
+        <p className="ld-muted">This lead is in trash{lead.delete_after ? ` and can be restored until ${new Date(lead.delete_after).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}.</p></div>
+        : <div className="ld-panel-actions">
+          <label><span className="ld-hidden">Stage</span><select value={lead.status || "new"} onChange={(event) => setStage(event.target.value)}>{states.map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}</select></label>
+          {phone && <a className="ld-btn" href={`tel:${phone}`}>Call</a>}
+          <button type="button" className="ld-btn" disabled={!phone} title={phone ? "Send a WhatsApp message" : "Phone number required"} onClick={() => setCompose("whatsapp")}>WhatsApp</button>
+          <button type="button" className="ld-btn" disabled={!phone} title={phone ? "Send an SMS" : "Phone number required"} onClick={() => setCompose("sms")}>SMS</button>
+          <button type="button" className="ld-btn" disabled={!phone || junk || busy === "call"} title={callTitle} onClick={callWithAi}>{busy === "call" ? "Calling…" : "Call with AI"}</button>
+          {values.email && <a className="ld-btn" href={`mailto:${values.email}`}>Email</a>}
+          <button type="button" className="ld-btn" disabled={busy === "trash"} onClick={trash}>Trash</button>
+        </div>}
     </header>
     <div className="ld-panel-body">
       <section className="ld-box" data-tone="warn"><div className="ld-two">
         <div><p className="ld-eyebrow">LAST RESPONSE{snapshot?.last_response_at ? ` · ${dayLabel(snapshot.last_response_at).toUpperCase()}` : ""}</p><p>{snapshot?.last_response || "Nothing recorded yet."}</p></div>
         <div><p className="ld-eyebrow" data-tone="warn">NEXT ACTION{next?.due_at ? ` · ${dayLabel(next.due_at).toUpperCase()}` : ""}</p><p><b>{next?.title || snapshot?.suggested_action || "No follow-up planned"}</b></p></div></div>
         {approval?.status === "awaiting_approval" && <p className="ld-muted">Waiting for your yes: {approval.purpose_label || approval.reason || `AI ${approval.kind}`}{approval.agent_name ? ` · ${approval.agent_name}` : ""}</p>}
-        <div className="ld-box-actions">{approval?.status === "awaiting_approval" && <button type="button" className="ld-btn" data-kind="primary" onClick={approve}>Approve and send</button>}
+        {!trashed && <div className="ld-box-actions">{approval?.status === "awaiting_approval" && <button type="button" className="ld-btn" data-kind="primary" onClick={approve}>Approve and send</button>}
           <button type="button" className="ld-btn" data-kind={approval?.status === "awaiting_approval" ? undefined : "primary"} onClick={() => onFollowUp(lead)}>{next ? "Record outcome" : "Plan follow-up"}</button>
-          <button type="button" className="ld-btn" onClick={() => onFollowUp(lead, true)}>Suggest with AI</button></div></section>
-      <div className="ld-two ld-two-gap">
-        <section className="ld-box"><p className="ld-eyebrow">QUALIFICATION</p>
-          {lead.qualification_score != null ? <p className="ld-score"><b>{lead.qualification_score}</b><span> / 100 · {String(lead.qualification_status || "").replace(/_/g, " ") || "scored"}</span></p> : <p className="ld-muted">Not qualified yet.</p>}
-          {facts.length > 0 && <ul className="ld-facts">{facts.map(([key, value]) => <li key={key}><span>{key.replace(/_/g, " ")}</span><span>{String(value)}</span></li>)}</ul>}</section>
-        <section className="ld-box" data-tone="hot"><p className="ld-eyebrow" data-tone="amber">AI MANAGER INSIGHT</p><p>{insight ? insight.next_action || "Nothing to add right now." : "Reviewing recorded activity…"}</p></section>
-      </div>
-      <section className="ld-box"><p className="ld-eyebrow">RECENT ACTIVITY</p>
-        {notes.length === 0 ? <p className="ld-muted">No activity recorded yet.</p> : <ul className="ld-activity">{notes.map((note, index) => <li key={note.id || index}><b>{dayLabel(note.created_at)}</b> · {note.text}</li>)}</ul>}
-        <p className="ld-more"><Link to={full}>See full history, payments and notes →</Link></p></section>
+          <button type="button" className="ld-btn" onClick={() => onFollowUp(lead, true)}>Suggest with AI</button></div>}</section>
+      <LeadTabs wsId={wsId} base={base} lead={lead} settings={settings} currency={currency} revision={revision} onLead={merge} onSettings={onSettings} onChanged={onChanged} />
     </div>
+    <LeadWhatsAppCompose open={compose === "whatsapp"} onOpenChange={(open) => setCompose(open ? "whatsapp" : "")} phone={values.phone} leadName={leadName(lead)} onMarkSent={markSent} />
+    <LeadSmsCompose open={compose === "sms"} onOpenChange={(open) => setCompose(open ? "sms" : "")} wsId={wsId} lead={lead} />
   </section>;
 }
 
@@ -422,7 +453,7 @@ export default function Leads() {
           <ol>{leads.map((lead) => { const [line, tone] = leadStatusLine(lead, snapshots[lead.id]); return <li key={lead.id}><button type="button" aria-current={lead.id === selected || undefined} onClick={() => patch({ lead: lead.id })}>
             <span className="ld-side-row"><span><b>{leadName(lead)}</b>{company(lead) && <span> · {company(lead)}</span>}</span><StagePill stage={lead.status} states={states} /></span>
             {snapshots[lead.id]?.last_response && <span className="ld-side-text">{snapshots[lead.id].last_response}</span>}{line && <span className="ld-side-line" data-tone={tone}>{line}</span>}</button></li>; })}</ol></section>
-        <LeadPanel key={selected} base={base} wsId={ws.id} leadId={selected} states={states} snapshot={snapshots[selected]} approval={aiActions[selected]} onClose={() => patch({ lead: "" })} onChanged={refresh} onFollowUp={(lead, autoSuggest) => setDialog({ followUp: lead, autoSuggest })} />
+        <LeadPanel key={selected} base={base} wsId={ws.id} leadId={selected} settings={settings} currency={ws.currency || "INR"} revision={revision} snapshot={snapshots[selected]} approval={aiActions[selected]} onSettings={setSettings} onClose={() => patch({ lead: "" })} onChanged={refresh} onFollowUp={(lead, autoSuggest) => setDialog({ followUp: lead, autoSuggest })} />
       </div>
     ) : <>
       {picked.length > 0 && <section className="ld-bulk" aria-label="Bulk actions"><b>{picked.length} selected</b>

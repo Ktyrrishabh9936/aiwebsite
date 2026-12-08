@@ -9,7 +9,8 @@ jest.mock("react-router-dom", () => ({ useParams: () => ({ wsId: "w1", leadId: "
 jest.mock("../../components/LeadSmsCompose", () => ({ open }) => (open ? <div data-testid="sms" /> : null));
 jest.mock("../../components/LeadWhatsAppCompose", () => ({ open }) => (open ? <div data-testid="whatsapp" /> : null));
 jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), post: jest.fn(), patch: jest.fn(), put: jest.fn(), delete: jest.fn() } }));
-jest.mock("../../lib/timezone", () => ({ inputToUtc: (value) => `${value}:00Z`, appDate: () => "2026-12-04" }));
+jest.mock("../../lib/timezone", () => ({ ...jest.requireActual("../../lib/timezone"), inputToUtc: (value) => `${value}:00Z`, appDate: () => "2026-12-04" }));
+jest.mock("../../lib/pushNotifications", () => ({ currentDevice: () => Promise.resolve({ supported: false }), enablePush: jest.fn() }));
 jest.mock("../../components/SalesTeam", () => ({ useSalesPeople: () => [{ id: "a1", name: "Sarah Mitchell", role: "sales_agent", active: true }, { id: "p1", name: "Northstar Realty", role: "channel_partner", active: true }] }));
 jest.mock("../../components/AuthenticatedDocumentLink", () => ({ href, children }) => <a href={href}>{children}</a>);
 jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn(), message: jest.fn() } }));
@@ -31,10 +32,12 @@ function serve(lead, settings = {}, insight = {}, snapshot = {}) {
 }
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
 const button = (text) => [...container.querySelectorAll("button")].find((node) => node.textContent.trim() === text);
+const openTab = (name) => act(async () => [...container.querySelectorAll('[role="tab"]')].find((node) => node.textContent === name).click());
 const type = (node, value) => act(() => { Object.getOwnPropertyDescriptor(node.constructor.prototype, "value").set.call(node, value); node.dispatchEvent(new Event("input", { bubbles: true })); });
 
 beforeEach(() => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
+  window.sessionStorage.clear();
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container); today = { actions: [] };
   serve(LEAD, {}, { next_action: "Lead with the 6-week launch plan.", signals: [] }, { last_response: "Wants the proposal by Wednesday.", last_response_at: now, next_action: { id: "r1", title: "Send the proposal", due_at: now, note: "" } });
   api.put.mockResolvedValue({ data: LEAD });
@@ -43,7 +46,7 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMocks(); });
 
-test("the lead page shows the next action, qualification, insight, history, details and payments", async () => {
+test("the lead page shows the next action and the eight tabs with qualification, insight, history and details", async () => {
   await act(async () => root.render(<LeadDetail />));
   await flush();
   expect(container.querySelector("h1").textContent).toBe("Priya Sharma");
@@ -51,9 +54,19 @@ test("the lead page shows the next action, qualification, insight, history, deta
   const text = container.textContent;
   expect(text).toContain("Wants the proposal by Wednesday.");
   expect(text).toContain("Send the proposal");
+  expect([...container.querySelectorAll('[role="tab"]')].map((node) => node.textContent)).toEqual(["AI Insights", "Details", "Qualification", "Follow-up", "Payments", "Receipts", "Invoice", "Notes"]);
+  expect(container.querySelector('[role="tab"][aria-selected="true"]').textContent).toBe("Details");
+  expect([...container.querySelectorAll(".lx-history li")].map((row) => [row.dataset.tone, row.querySelector("p").firstChild.textContent, row.querySelector("p + p").textContent])).toEqual([
+    [undefined, "Note", "Co-founder joins the next call."], ["call", "AI call · qualification", "Answered · qualified (82/100)"], ["done", "Follow-up completed", "“Loved the demo”"], ["stage", "Stage changed", "Meeting → Proposal · Sarah"]]);
+  expect(container.querySelector('select[aria-label="Sales agent"]').value).toBe("a1");
+  expect(text).toContain("Captured on");
+  expect(container.querySelector(".lx-tag").textContent).toBe("Hot×");
+  expect(text).toContain("Convert this lead to a customer");
+  await openTab("Qualification");
   expect(container.querySelector(".lx-score").textContent).toBe("82/ 100 · Qualified");
-  expect(text).toContain("Next action: book meeting");
-  expect(text).toContain("Call outcome: answered · 1 of 3 attempts used");
+  expect(container.textContent).toContain("Next action: book meeting");
+  expect(container.textContent).toContain("Call outcome: answered · 1 of 3 attempts used");
+  expect(container.textContent).toContain("Extraction confidence");
   expect([...container.querySelectorAll(".lx-facts tr")].map((row) => [...row.children].map((cell) => cell.textContent).join("|"))).toEqual(["Budget|INR 2,00,000 – 3,00,000|+30", "Timeline|6 weeks|+20", "Decision-maker|Shared|0"]);
   await act(async () => button("Transcript").click());
   expect(container.querySelector(".lx-transcript").textContent).toBe("Agent: Hello Priya.");
@@ -61,13 +74,8 @@ test("the lead page shows the next action, qualification, insight, history, deta
   expect(container.querySelector("audio").getAttribute("src")).toBe("https://files.example.test/call.mp3");
   expect(container.querySelector(".lx-legacy")).toBeNull();
   expect(text).toContain("Lead with the 6-week launch plan.");
-  expect([...container.querySelectorAll(".lx-history li")].map((row) => [row.dataset.tone, row.querySelector("p").firstChild.textContent, row.querySelector("p + p").textContent])).toEqual([
-    [undefined, "Note", "Co-founder joins the next call."], ["call", "AI call · qualification", "Answered · qualified (82/100)"], ["done", "Follow-up completed", "“Loved the demo”"], ["stage", "Stage changed", "Meeting → Proposal · Sarah"]]);
-  expect(container.querySelector('select[aria-label="Sales agent"]').value).toBe("a1");
-  expect([...container.querySelectorAll(".lx-details dt")].map((node) => node.textContent)).toEqual(["Phone", "Email", "Company", "Channel", "Created"]);
-  expect(text).toContain("ChannelMarketing · Meta ad");
-  expect(container.querySelector(".lx-tag").textContent).toBe("Hot×");
-  expect(text).toContain("Convert this lead to a customer");
+  await openTab("AI Insights");
+  expect(container.querySelector('[aria-label="AI Manager lead insights"]').textContent).toContain("Lead with the 6-week launch plan.");
   expect(container.querySelector('a[href="tel:+919820144518"]')).not.toBeNull();
   expect(historyTitle({ source: "ai_manager" })).toBe("AI Manager insight");
   expect(historyRows({ stage_history: [{ from: "new", to: "won", source: "bulk", at: "2026-01-01" }] })[0].text).toBe("new → won · bulk change");
@@ -85,11 +93,14 @@ test("an outcome, a note and a stage change are saved from the page", async () =
   await flush();
   expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/crm/reminders/r1", { status: "done", outcome: "Sent it" });
 
-  type(container.querySelector("textarea"), "Bring 2 case studies.");
-  await act(async () => container.querySelector("textarea").form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  await openTab("Notes");
+  expect(container.textContent).toContain("Co-founder joins the next call.");
+  type(container.querySelector('textarea[aria-label="Add an internal lead note"]'), "Bring 2 case studies.");
+  await act(async () => container.querySelector('button[aria-label="Send note"]').click());
   await flush();
   expect(api.post).toHaveBeenCalledWith("/workspaces/w1/crm/leads/l1/notes", { body: "Bring 2 case studies." });
-  expect(container.textContent).toContain("— Bring 2 case studies.");
+  expect(container.textContent).toContain("Bring 2 case studies.");
+  await openTab("Details");
 
   const select = container.querySelector('select[aria-label="Stage"]');
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(select, "won"); select.dispatchEvent(new Event("change", { bubbles: true })); });
@@ -111,6 +122,7 @@ test("a lead is converted to a customer from the page after confirming", async (
   await flush();
   expect(window.confirm).toHaveBeenCalled();
   expect(api.post).toHaveBeenCalledWith("/workspaces/w1/crm/leads/l1/convert", { conversion_type: "payment_plan", payment_plan: {} });
+  await openTab("Payments");
   expect(container.textContent).toContain("Customer · Payment plan");
   expect(button("Set the total")).toBeDefined();
 });
@@ -120,10 +132,14 @@ test("a payment is recorded, receipts are listed and the final invoice waits unt
   api.post.mockResolvedValue({ data: { ...CUSTOMER, payment_summary: { total_amount: "50000", total_paid: "50000", due_amount: "0" }, receipts: [...CUSTOMER.receipts, { id: "rc2", receipt_number: "REC-0002", payment_stage: "Single Payment", amount: "30000" }] } });
   await act(async () => root.render(<LeadDetail />));
   await flush();
-  expect(container.textContent).toContain("Customer · Single payment");
-  expect(container.textContent).toContain("REC-0001Single Payment · 2026-12-01 · UPI");
+  await openTab("Receipts");
+  expect(container.textContent).toContain("REC-0001No transaction ID · Single Payment · 2026-12-01 · UPI");
   expect(container.querySelector('a[href$="/workspaces/w1/crm/leads/l1/receipts/rc1/pdf"]')).not.toBeNull();
+  await openTab("Invoice");
+  expect(container.textContent).toContain("Generate receipts and mark every payment stage paid to enable final invoice.");
   expect(button("Generate final invoice").disabled).toBe(true);
+  await openTab("Payments");
+  expect(container.textContent).toContain("Customer · Single payment");
   await act(async () => button("Record a payment").click());
   const amount = container.querySelector(".lx-pay input");
   expect(amount.value).toBe("30000");
@@ -133,7 +149,10 @@ test("a payment is recorded, receipts are listed and the final invoice waits unt
   await submit(".lx-pay");
   await flush();
   expect(api.post).toHaveBeenCalledWith("/workspaces/w1/crm/leads/l1/receipts", { amount: "30000", payment_date: "2026-12-04", payment_method: "Bank Transfer", transaction_id: "", description: "", status: "Paid", payment_stage: "Single Payment", total_amount: "50000" });
+  await openTab("Receipts");
   expect(container.textContent).toContain("REC-0002");
+  await openTab("Invoice");
+  expect(container.textContent).toContain("All payment stages are paid. Final invoice can be generated.");
   expect(button("Generate final invoice").disabled).toBe(false);
   api.post.mockResolvedValue({ data: { id: "inv" } });
   await act(async () => button("Generate final invoice").click());
@@ -148,6 +167,7 @@ test("a payment plan is paid stage by stage against the current stage", async ()
   api.post.mockResolvedValue({ data: planned });
   await act(async () => root.render(<LeadDetail />));
   await flush();
+  await openTab("Payments");
   expect([...container.querySelectorAll(".lx-stages li")].map((row) => row.querySelector("span").textContent)).toEqual(["Advance", "On delivery"]);
   await act(async () => button("Record a payment").click());
   expect(container.querySelector(".lx-pay").textContent).toContain("For Advance");
@@ -162,16 +182,17 @@ test("a payment plan is paid stage by stage against the current stage", async ()
   expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/crm/leads/l1/payment-plan", expect.objectContaining({ total_amount: "100000", stages: [expect.objectContaining({ id: "s1", name: "Advance" }), expect.objectContaining({ id: "s2" })] }));
 });
 
-test("details are edited, the owner panel opens and an AI call needs a confirmation", async () => {
+test("details save on leaving a field, read-only fields stay read-only and an AI call needs a confirmation", async () => {
   serve(LEAD, { fields: [{ key: "full_name", label: "Full name", type: "text" }, { key: "email", label: "Email", type: "email" }, { key: "source", label: "Source", type: "text", editable: false }] });
   await act(async () => root.render(<LeadDetail />));
   await flush();
-  await act(async () => button("Edit details").click());
-  const inputs = container.querySelectorAll(".lx-edit input");
-  expect(inputs.length).toBe(2);
-  type(inputs[1], "priya@lumen.io");
-  await submit(".lx-edit");
+  const email = container.querySelector('input[aria-label="Email"]');
+  expect(container.querySelector('input[aria-label="Source"]')).toBeNull();
+  expect([...container.querySelectorAll(".lt-ro")].map((node) => node.textContent)).toEqual(["SourceMeta ad", expect.stringContaining("Captured on")]);
+  type(email, "priya@lumen.io");
+  await act(async () => email.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
   await flush();
+  expect(container.textContent).toContain("Core details save automatically when you leave a field.");
   expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/crm/leads/l1", { field_values: { full_name: "Priya Sharma", email: "priya@lumen.io" } });
 
   expect(container.querySelector('a[href*="/crm"]')).toBeNull();
@@ -196,9 +217,11 @@ test("junk, do-not-call, ownership, sharing, tags and the opportunity are saved 
   api.patch.mockResolvedValue({ data: { ...LEAD, status: "lost", qualification_call: { ...LEAD.qualification_call, qualification_category: "junk" } } });
   await act(async () => root.render(<LeadDetail />));
   await flush();
+  await openTab("Qualification");
   await act(async () => container.querySelector(".lx-check input").click());
   await flush();
   expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/crm/leads/l1/contact-preference", { preference: "do_not_call", reason: "" });
+  await openTab("Details");
 
   await change(container.querySelector('select[aria-label="Channel partner"]'), "p1");
   await flush();

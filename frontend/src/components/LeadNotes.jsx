@@ -1,52 +1,50 @@
 import { formatDateTime } from "../lib/timezone";
 import { useState } from "react";
-import { MessageSquare, PhoneCall, Bot, Trash2, Send } from "lucide-react";
+import { PhoneCall, Bot, Trash2, Send } from "lucide-react";
+import "./LeadTabs.css";
 
+/** Every note on a lead, oldest first, with what each AI call collected. Shown in the lead's Notes tab. */
 export default function LeadNotes({ notes = [], saving, onAdd, onDelete }) {
   const [draft, setDraft] = useState("");
   const send = async () => { if (await onAdd(draft.trim())) setDraft(""); };
   return (
-<section className="space-y-3">
-            <h4 className="font-bold flex items-center gap-2"><MessageSquare className="w-4 h-4 text-primary" /> Lead Notes</h4>
-            <div className="h-[360px] overflow-y-auto rounded-lg border bg-background p-3 space-y-3">
-              {(notes || []).length === 0 ? (
-                <div className="h-full grid place-items-center text-center text-xs text-muted-foreground">No notes yet.</div>
-              ) : (notes || []).map((note) => (
-                <div key={note.id} className="flex justify-end">
-                  <div className="max-w-[86%] rounded-2xl rounded-br-md bg-primary text-primary-foreground px-3 py-2 shadow-sm">
-                    {note.source === "call_agent" && (
-                      <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold uppercase opacity-80">
-                        <PhoneCall className="w-3 h-3" />
-                        <span>{note.call_provider ? "AI call" : "call"}</span>
-                        {note.call_direction && <span>{note.call_direction}</span>}
-                        {note.status && <span>{note.status}</span>}
-                        {note.duration && <span>{note.duration}s</span>}
-                      </div>
-                    )}
-                    {note.source === "lead_context_agent" && (
-                      <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold uppercase opacity-80">
-                        <Bot className="w-3 h-3" /><span>Lead Context Agent</span>
-                        {note.context_source && <span>{note.context_source.replaceAll("_", " ")}</span>}
-                      </div>
-                    )}
-                    {note.source === "manual_whatsapp" && <div className="mb-1 text-[10px] font-semibold uppercase opacity-80">WhatsApp · marked sent manually</div>}
-                    <div className="text-sm whitespace-pre-wrap leading-relaxed">{note.body}</div>
-                    <StructuredCallDetails note={note} />
-                    {note.recording_url && <a href={note.recording_url} target="_blank" rel="noreferrer" className="mt-1 block text-[10px] underline underline-offset-2 opacity-90">Open recording</a>}
-                    <div className="mt-1 flex items-center justify-end gap-2 text-[10px] opacity-80">
-                      <span>{note.author}</span>
-                      <span>{formatDateTime(note.created_at, { dateStyle: "medium", timeStyle: "short", hour12: true })}</span>
-                      {onDelete && <button onClick={() => onDelete(note.id)} disabled={saving} className="opacity-80 hover:opacity-100 disabled:opacity-40" title="Remove note"><Trash2 className="w-3 h-3" /></button>}
-                    </div>
-                  </div>
-                </div>
-              ))}
+    <section className="lt-stack" aria-label="Lead notes">
+      <h3>Lead Notes</h3>
+      <div className="lt-notes">
+        {(notes || []).length === 0 ? <p className="ld-muted">No notes yet.</p> : (notes || []).map((note) => (
+          <article key={note.id} className="lt-note" data-kind={note.source === "call_agent" ? "call" : undefined}>
+            {note.source === "call_agent" && (
+              <div className="lt-note-tag">
+                <PhoneCall size={12} />
+                <span>{note.call_provider ? "AI call" : "call"}</span>
+                {note.call_direction && <span>{note.call_direction}</span>}
+                {note.status && <span>{note.status}</span>}
+                {note.duration && <span>{note.duration}s</span>}
+              </div>
+            )}
+            {note.source === "lead_context_agent" && (
+              <div className="lt-note-tag">
+                <Bot size={12} /><span>Lead Context Agent</span>
+                {note.context_source && <span>{note.context_source.replaceAll("_", " ")}</span>}
+              </div>
+            )}
+            {note.source === "manual_whatsapp" && <div className="lt-note-tag">WhatsApp · marked sent manually</div>}
+            <p className="lt-note-body">{note.body}</p>
+            <StructuredCallDetails note={note} />
+            {note.recording_url && <a className="sm-link lt-sub" href={note.recording_url} target="_blank" rel="noreferrer">Open recording</a>}
+            <div className="lt-note-meta">
+              <span>{note.author}</span>
+              <span>{formatDateTime(note.created_at, { dateStyle: "medium", timeStyle: "short", hour12: true })}</span>
+              {onDelete && <button type="button" className="lt-icon-btn" onClick={() => onDelete(note.id)} disabled={saving} title="Remove note" aria-label="Remove note"><Trash2 size={14} /></button>}
             </div>
-            <div className="flex items-end gap-2">
-              <textarea value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add an internal lead note" rows={3} className="flex-1 px-3 py-2 rounded-lg border bg-background text-sm focus:outline-none focus:ring-1 focus:ring-primary" />
-              <button onClick={send} disabled={saving || !draft.trim()} className="grid place-items-center w-11 h-11 rounded-full bg-primary text-primary-foreground disabled:opacity-50" title="Send note"><Send className="w-4 h-4" /></button>
-            </div>
-          </section>
+          </article>
+        ))}
+      </div>
+      <div className="lt-note-add">
+        <textarea className="sm-input lt-area" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add an internal lead note" aria-label="Add an internal lead note" rows={3} />
+        <button type="button" className="lt-icon-btn" data-kind="primary" onClick={send} disabled={saving || !draft.trim()} title="Send note" aria-label="Send note"><Send size={16} /></button>
+      </div>
+    </section>
   );
 }
 
@@ -57,7 +55,6 @@ function listItems(value) {
   return [];
 }
 
-
 function StructuredCallDetails({ note }) {
   const answers = listItems(note.answers);
   const collected = listItems(note.collected_information);
@@ -66,17 +63,17 @@ function StructuredCallDetails({ note }) {
   const hasDetails = answers.length || collected.length || pending.length || steps.length || note.transcript;
   if (!hasDetails) return null;
   return (
-    <div className="mt-2 space-y-2 rounded-lg bg-primary-foreground/10 p-2 text-[11px] leading-relaxed">
+    <div className="lt-note-extra">
       <InlineDetails label="Answers" items={answers} />
       <InlineDetails label="Collected" items={collected} />
       <InlineDetails label="Pending" items={pending} />
       <InlineDetails label="Next" items={steps} />
-      {note.transcript && <details><summary className="cursor-pointer font-semibold">Transcript</summary><div className="mt-1 whitespace-pre-wrap opacity-90">{note.transcript}</div></details>}
+      {note.transcript && <details><summary>Transcript</summary><div>{note.transcript}</div></details>}
     </div>
   );
 }
 
 function InlineDetails({ label, items }) {
   if (!items.length) return null;
-  return <div><span className="font-semibold">{label}: </span>{items.slice(0, 6).join("; ")}</div>;
+  return <div><b>{label}: </b>{items.slice(0, 6).join("; ")}</div>;
 }

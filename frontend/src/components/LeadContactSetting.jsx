@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import api, { formatError } from "../lib/api";
+import "./LeadTabs.css";
 
 export const CONTACT_OPTIONS = [
   { value: "normal", label: "Normal", help: "The AI may call and email this lead when the daily plan says so." },
@@ -15,7 +16,7 @@ export const contactPreference = (lead) => lead?.contact_preference && lead.cont
 export function ContactBadge({ lead }) {
   const value = contactPreference(lead);
   if (value === "normal") return null;
-  return <span className={`inline-block text-[11px] uppercase px-1.5 py-0.5 rounded border ${value === "no_contact" ? "border-slate-400/50 text-slate-600 dark:text-slate-300" : "border-destructive/40 text-destructive"}`}>{value === "no_contact" ? "Completed · no contact" : "Do not call"}</span>;
+  return <span className="ld-pill" data-tone={value === "no_contact" ? "lost" : "hot"}>{value === "no_contact" ? "Completed · no contact" : "Do not call"}</span>;
 }
 
 /**
@@ -43,22 +44,21 @@ export default function LeadContactSetting({ wsId, lead, onUpdated, disabled }) 
 
   const option = CONTACT_OPTIONS.find((item) => item.value === value);
   return (
-    <div className="rounded-lg border bg-background p-3 space-y-2" aria-label="AI contact setting">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm font-semibold">AI contact</span>
+    <section className="lx-card" aria-label="AI contact setting">
+      <div className="lx-card-head">
+        <h2>AI contact</h2>
         <ContactBadge lead={lead} />
       </div>
-      <select aria-label="AI contact setting" value={value} disabled={disabled || busy} onChange={(e) => setValue(e.target.value)}
-        className="w-full sm:max-w-sm h-10 px-3 rounded-lg border bg-background text-sm focus:outline-none focus:ring-1 focus:ring-primary">
+      <select className="sm-input" aria-label="AI contact setting" value={value} disabled={disabled || busy} onChange={(e) => setValue(e.target.value)}>
         {CONTACT_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
       </select>
-      <p className="text-xs text-muted-foreground">{option?.help} This is separate from the stage, so Won and Lost stay as they are.</p>
-      {value !== saved && <div className="flex flex-wrap gap-2">
+      <p className="ld-muted">{option?.help} This is separate from the stage, so Won and Lost stay as they are.</p>
+      {value !== saved && <div className="lt-row">
         {value !== "normal" && <input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} placeholder="Reason (optional), saved as a note"
-          aria-label="Reason" className="h-9 min-w-0 flex-1 px-3 rounded-lg border bg-background text-sm" />}
-        <button type="button" disabled={busy} onClick={save} className="h-9 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground disabled:opacity-50">{busy ? "Saving…" : "Save"}</button>
-        <button type="button" disabled={busy} onClick={() => setValue(saved)} className="h-9 rounded-lg border px-3 text-sm">Cancel</button>
+          aria-label="Reason" className="sm-input" />}
+        <button type="button" disabled={busy} onClick={save} className="ld-btn" data-kind="primary">{busy ? "Saving…" : "Save"}</button>
+        <button type="button" disabled={busy} onClick={() => setValue(saved)} className="ld-btn">Cancel</button>
       </div>}
-    </div>
+    </section>
   );
 }

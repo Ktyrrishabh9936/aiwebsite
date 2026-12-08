@@ -1,6 +1,7 @@
 /* Lead detail (LeadDetail and LeadDetailPhone boards). Shares buttons, pills and boxes with Leads.css. */
 .sm.lx-center { align-items: center; justify-content: center; color: var(--sm-text-secondary); }
 .lx-split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.lx-split.lx-one { grid-template-columns: minmax(0, 1fr); }
 .lx-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .lx-card { padding: 20px; border-radius: var(--sm-radius-panel); background: var(--sm-surface); border: 1px solid var(--sm-border); display: flex; flex-direction: column; gap: 12px; }
 .lx-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }

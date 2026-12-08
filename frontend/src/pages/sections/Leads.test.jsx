@@ -10,9 +10,13 @@ const mockSetParams = jest.fn((next) => { mockParams = new URLSearchParams(next)
 const mockShell = { reloadCounts: jest.fn(), analytics: { totals: { leads: 38 }, status_counts: { new: 14, ai_qualified: 9, won: 6, lost: 3 } } };
 jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: { id: "w1", name: "Northwind Studio" }, shell: mockShell }), useSearchParams: () => [mockParams, mockSetParams], useNavigate: () => mockNavigate,
   Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
-jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), post: jest.fn(), patch: jest.fn() } }));
+jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), post: jest.fn(), patch: jest.fn(), put: jest.fn(), delete: jest.fn() } }));
+jest.mock("../../components/LeadSmsCompose", () => ({ open }) => (open ? <div data-testid="sms" /> : null));
+jest.mock("../../components/LeadWhatsAppCompose", () => ({ open }) => (open ? <div data-testid="whatsapp" /> : null));
+jest.mock("../../components/AuthenticatedDocumentLink", () => ({ href, children }) => <a href={href}>{children}</a>);
+jest.mock("../../lib/pushNotifications", () => ({ currentDevice: () => Promise.resolve({ supported: false }), enablePush: jest.fn() }));
 jest.mock("../../components/SalesTeam", () => ({ useSalesPeople: () => [{ id: "a1", name: "Ravi", role: "sales_agent", active: true }, { id: "p1", name: "Northstar", role: "channel_partner", active: true }] }));
-jest.mock("../../lib/timezone", () => ({ inputToUtc: (value) => `${value}:00Z` }));
+jest.mock("../../lib/timezone", () => ({ ...jest.requireActual("../../lib/timezone"), inputToUtc: (value) => `${value}:00Z` }));
 jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn(), message: jest.fn() } }));
 
 const STATES = [{ key: "new", label: "New" }, { key: "ai_qualified", label: "Qualified" }, { key: "won", label: "Won" }, { key: "lost", label: "Lost" }];
@@ -37,7 +41,7 @@ const render = async () => { await act(async () => root.render(<Leads />)); awai
 
 beforeEach(() => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
-  mockParams = new URLSearchParams(""); aiToday = { actions: [] };
+  mockParams = new URLSearchParams(""); aiToday = { actions: [] }; window.sessionStorage.clear();
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
   serve();
 });
@@ -108,10 +112,22 @@ test("a selected lead opens beside the list with stage, contact actions and a fo
   const panel = container.querySelector('[aria-label="Lead: Priya Sharma"]');
   expect(panel.textContent).toContain("Lumen Labs · +919820144518 · priya@lumenlabs.io");
   expect(panel.querySelector('a[href="/app/w/w1/leads/l1"]').textContent).toBe("Open full view");
-  expect([...panel.querySelectorAll(".ld-panel-actions a")].map((link) => link.getAttribute("href"))).toEqual(["tel:+919820144518", "https://wa.me/919820144518", "sms:+919820144518", "mailto:priya@lumenlabs.io"]);
-  expect(panel.textContent).toContain("82 / 100 · qualified");
+  expect([...panel.querySelectorAll(".ld-panel-actions a")].map((link) => link.getAttribute("href"))).toEqual(["tel:+919820144518", "mailto:priya@lumenlabs.io"]);
+  expect([...panel.querySelectorAll(".ld-panel-actions button")].map((node) => node.textContent)).toEqual(["WhatsApp", "SMS", "Call with AI", "Trash"]);
+  const tabs = [...panel.querySelectorAll('[role="tab"]')];
+  expect(tabs.map((tab) => tab.textContent)).toEqual(["AI Insights", "Details", "Qualification", "Follow-up", "Payments", "Receipts", "Invoice", "Notes"]);
+  expect(panel.querySelector('[role="tab"][aria-selected="true"]').textContent).toBe("Details");
+  expect(panel.querySelector(".lx-history").textContent).toContain("Proposal drafted");
+  await act(async () => tabs[2].click());
+  await flush();
+  expect(panel.querySelector(".lx-score").textContent).toBe("82/ 100 · Qualified");
+  await act(async () => tabs[0].click());
+  await flush();
   expect(panel.textContent).toContain("Lead with the 6-week launch plan.");
-  expect(panel.textContent).toContain("Today · Proposal drafted");
+  await act(async () => button("WhatsApp").click());
+  expect(container.querySelector('[data-testid="whatsapp"]')).not.toBeNull();
+  await act(async () => button("SMS").click());
+  expect(container.querySelector('[data-testid="sms"]')).not.toBeNull();
   const select = panel.querySelector("select");
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(select, "won"); select.dispatchEvent(new Event("change", { bubbles: true })); });
   expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/crm/leads/l1", { status: "won" });
@@ -164,7 +180,7 @@ test("the split panel offers approve and send, record outcome and suggest with A
   await render();
   const panel = container.querySelector('[aria-label="Lead: Priya Sharma"]');
   expect(container.querySelector(".ld-head p").textContent).toBe("Northwind Studio · 38 leads");
-  expect([...panel.querySelectorAll(".ld-box-actions button")].map((node) => node.textContent)).toEqual(["Approve and send", "Record outcome", "Suggest with AI"]);
+  expect([...panel.querySelector(".ld-panel-body > .ld-box").querySelectorAll(".ld-box-actions button")].map((node) => node.textContent)).toEqual(["Approve and send", "Record outcome", "Suggest with AI"]);
   expect([...container.querySelectorAll(".ld-chips button")].map((tab) => tab.textContent)).toEqual(["All 38", "New 14", "Qualified 9"]);
   await act(async () => button("Approve and send").click());
   await flush();
@@ -173,4 +189,37 @@ test("the split panel offers approve and send, record outcome and suggest with A
   await flush();
   expect(api.post).toHaveBeenCalledWith("/workspaces/w1/crm/leads/l1/follow-up/suggest");
   expect(container.querySelector('[role="dialog"] input[placeholder="Call to confirm the meeting"]').value).toBe("Call to confirm");
+});
+
+test("the panel starts an AI call, moves the lead to Trash, restores a trashed lead and remembers the tab", async () => {
+  mockParams = new URLSearchParams("lead=l1");
+  window.confirm = jest.fn(() => true);
+  api.post.mockResolvedValue({ data: { status: "started", agent_display_name: "Rova" } });
+  api.delete.mockResolvedValue({ data: {} });
+  await render();
+  let panel = container.querySelector('[aria-label="Lead: Priya Sharma"]');
+  await act(async () => [...panel.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent === "Notes").click());
+  expect(panel.textContent).toContain("Proposal drafted");
+  await act(async () => button("Call with AI").click());
+  await flush();
+  expect(api.post).toHaveBeenCalledWith("/workspaces/w1/crm/leads/l1/calls/outbound", {});
+  await act(async () => button("Trash").click());
+  await flush();
+  expect(api.delete).toHaveBeenCalledWith("/workspaces/w1/crm/leads/l1");
+  expect(mockSetParams).toHaveBeenCalled();
+
+  act(() => root.unmount()); root = createRoot(container);
+  mockParams = new URLSearchParams("lead=l1");
+  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/settings") ? { states: STATES, fields: FIELDS } : url.endsWith("/leads/l1") ? { ...PRIYA, deleted_at: "2026-12-01T00:00:00Z", delete_after: "2026-12-31T00:00:00Z", field_values: { ...PRIYA.field_values, phone: "" } }
+    : url.endsWith("/follow-ups/snapshots") ? SNAPSHOTS : url.endsWith("/ai-ops/today") ? aiToday : { items: [], total: 0 } }));
+  api.post.mockResolvedValue({ data: { ...PRIYA, deleted_at: null } });
+  await render();
+  panel = container.querySelector('[aria-label="Lead: Priya Sharma"]');
+  expect(panel.querySelector('[role="tab"][aria-selected="true"]').textContent).toBe("Notes");
+  expect(panel.textContent).toContain("This lead is in trash and can be restored until 31 Dec 2026.");
+  expect(button("Call with AI")).toBeUndefined();
+  await act(async () => button("Restore").click());
+  await flush();
+  expect(api.post).toHaveBeenCalledWith("/workspaces/w1/crm/leads/l1/restore", {});
+  expect(button("Call with AI").disabled).toBe(false);
 });

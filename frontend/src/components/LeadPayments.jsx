@@ -21,8 +21,11 @@ export function paymentTotals(lead) {
   return { single, total, paid, due, stages, receipts, canInvoice };
 }
 
-/** Convert a lead to a customer, record payments, and open receipts and the final invoice. */
-export default function LeadPayments({ base, lead, currency = "INR", disabled, onUpdated }) {
+/**
+ * Convert a lead to a customer, record payments, and open receipts and the final invoice.
+ * `part` shows one piece for the lead tabs: "convert", "payments", "receipts" or "invoice". Without it everything shows.
+ */
+export default function LeadPayments({ base, lead, currency = "INR", disabled, onUpdated, part }) {
   const [mode, setMode] = useState("single_payment");
   const [busy, setBusy] = useState("");
   const [panel, setPanel] = useState(""); // "pay" | "plan"
@@ -40,6 +43,9 @@ export default function LeadPayments({ base, lead, currency = "INR", disabled, o
     finally { setBusy(""); }
   };
 
+  if (!customer && part === "payments") return <p className="ld-muted">Convert this lead to a customer in Details to manage payments.</p>;
+  if (!customer && (part === "receipts" || part === "invoice")) return <p className="ld-muted">Convert this lead first to use payments and documents.</p>;
+  if (customer && part === "convert") return null;
   if (!customer) {
     const convert = async () => {
       if (!window.confirm("Convert this lead to a customer? The stage becomes Won and the linked product, service or property is marked sold.")) return;
@@ -85,16 +91,34 @@ export default function LeadPayments({ base, lead, currency = "INR", disabled, o
   };
   const doc = (path, label, kind) => <AuthenticatedDocumentLink className="sm-link" href={`${API}${url}/${path}${kind === "pdf" ? "/pdf" : "/html"}`} target={kind === "pdf" ? undefined : "_blank"} rel="noreferrer">{label}</AuthenticatedDocumentLink>;
 
+  const invoiceButton = <button type="button" className="ld-btn" data-kind={canInvoice && !lead.final_invoice?.id ? "primary" : undefined} disabled={disabled || !canInvoice || busy === "invoice"} title={canInvoice ? undefined : "Available when everything is paid"} onClick={invoice}>{lead.final_invoice?.id ? "Regenerate invoice" : "Generate final invoice"}</button>;
+  const receiptRow = (receipt, links) => <li key={receipt.id}><span><b>{receipt.receipt_number}</b><span>{[part ? receipt.transaction_id || "No transaction ID" : receipt.transaction_id, receipt.payment_stage, receipt.payment_date, receipt.payment_method].filter(Boolean).join(" · ")}</span></span>
+    <span>{money(receipt.amount)}</span><span className="lx-doc-links">{links}</span></li>;
+  const invoiceRow = lead.final_invoice?.id && <ul className={part ? "lt-docs" : undefined}><li><span><b>{lead.final_invoice.invoice_number}</b><span>{lead.final_invoice.generated_at}</span></span><span>{money(lead.final_invoice.total_paid)}</span>
+    <span className="lx-doc-links">{doc("final-invoice", "Open")}{doc("final-invoice", "PDF", "pdf")}</span></li></ul>;
+
+  if (part === "receipts") return <><h3>Receipt history</h3>
+    {receipts.length === 0 ? <p className="ld-muted">No payment transactions yet.</p> : <ul className="lt-docs">{receipts.map((receipt) => receiptRow(receipt, <>{doc(`receipts/${receipt.id}`, "Open")}{doc(`receipts/${receipt.id}`, "PDF", "pdf")}</>))}</ul>}</>;
+  if (part === "invoice") {
+    const listed = lead.final_invoice?.receipts?.length ? lead.final_invoice.receipts : receipts;
+    return <><h3>Final invoice</h3>
+      <p className="ld-muted">{canInvoice ? "All payment stages are paid. Final invoice can be generated." : "Generate receipts and mark every payment stage paid to enable final invoice."}</p>
+      <div className="lt-row">{invoiceButton}</div>
+      {invoiceRow}
+      {listed.length > 0 && <><h4>Receipts on the invoice</h4><ul className="lt-docs">{listed.map((receipt) => receiptRow(receipt, doc(`receipts/${receipt.id}`, "Download receipt", "pdf")))}</ul></>}</>;
+  }
+
   return <>
     <p className="ld-muted">Customer · {single ? "Single payment" : "Payment plan"}</p>
     <dl className="lx-details"><div><dt>Total</dt><dd>{needsTotal ? "Not set" : money(total)}</dd></div><div><dt>Collected</dt><dd>{money(paid)}</dd></div><div><dt>Outstanding</dt><dd data-due={due > 0 || undefined}>{money(due)}</dd></div></dl>
     {!single && stages.length > 0 && <ol className="lx-stages" aria-label="Payment stages">{stages.map((stage) => <li key={stage.id}><span>{stage.name}{stage.due_timing ? ` · ${stage.due_timing}` : ""}</span>
-      <span>{amountOf(stage.amount) > 0 ? money(stage.amount) : amountOf(stage.paid_amount) > 0 ? money(stage.paid_amount) : "Amount open"}</span><span className="ld-pill" data-tone={stage.status === "paid" ? "won" : stage.status === "partially_paid" ? "proposal" : undefined}>{STAGE_LABEL[stage.status] || "Pending"}</span></li>)}</ol>}
+      <span>{amountOf(stage.amount) > 0 ? money(stage.amount) : amountOf(stage.paid_amount) > 0 ? money(stage.paid_amount) : "Amount open"}</span><span className="ld-pill" data-tone={stage.status === "paid" ? "won" : stage.status === "partially_paid" ? "proposal" : undefined}>{STAGE_LABEL[stage.status] || "Pending"}</span>
+      {part && receipts.filter((receipt) => receipt.stage_id === stage.id).map((receipt) => <span key={receipt.id} className="lx-doc-links"><span>{receipt.receipt_number}</span>{doc(`receipts/${receipt.id}`, "Open receipt")}{doc(`receipts/${receipt.id}`, "Download receipt", "pdf")}</span>)}</li>)}</ol>}
     {!disabled && <div className="ld-box-actions">
       {!single && needsTotal ? <button type="button" className="ld-btn" data-kind="primary" onClick={openPlan}>Set the total</button>
         : (due > 0 || (single && needsTotal)) && <button type="button" className="ld-btn" data-kind="primary" aria-expanded={panel === "pay"} onClick={openPay}>Record a payment</button>}
       {!single && !needsTotal && <button type="button" className="ld-btn" aria-expanded={panel === "plan"} onClick={openPlan}>Edit plan</button>}
-      <button type="button" className="ld-btn" data-kind={canInvoice && !lead.final_invoice?.id ? "primary" : undefined} disabled={!canInvoice || busy === "invoice"} title={canInvoice ? undefined : "Available when everything is paid"} onClick={invoice}>{lead.final_invoice?.id ? "Regenerate invoice" : "Generate final invoice"}</button></div>}
+      {!part && invoiceButton}</div>}
 
     {panel === "pay" && <form className="lx-pay" onSubmit={record}>
       {!single && current && <p className="ld-muted">For <b>{current.name}</b> · up to {money(currentLeft)}</p>}
@@ -119,11 +143,9 @@ export default function LeadPayments({ base, lead, currency = "INR", disabled, o
       <div className="ld-box-actions"><button type="submit" className="ld-btn" data-kind="primary" disabled={busy === "plan" || amountOf(draft.total_amount) <= 0}>{busy === "plan" ? "Saving…" : "Save plan"}</button><button type="button" className="ld-btn" onClick={() => setPanel("")}>Cancel</button></div>
     </form>}
 
-    <div className="lx-docs"><h3>Receipts</h3>
-      {receipts.length === 0 ? <p className="ld-muted">Receipts appear here after the first payment.</p> : <ul>{receipts.map((receipt) => <li key={receipt.id}><span><b>{receipt.receipt_number}</b><span>{[receipt.payment_stage, receipt.payment_date, receipt.payment_method].filter(Boolean).join(" · ")}</span></span>
-        <span>{money(receipt.amount)}</span><span className="lx-doc-links">{doc(`receipts/${receipt.id}`, "Open")}{doc(`receipts/${receipt.id}`, "PDF", "pdf")}</span></li>)}</ul>}
-      {lead.final_invoice?.id && <><h3>Final invoice</h3><ul><li><span><b>{lead.final_invoice.invoice_number}</b><span>{lead.final_invoice.generated_at}</span></span><span>{money(lead.final_invoice.total_paid)}</span>
-        <span className="lx-doc-links">{doc("final-invoice", "Open")}{doc("final-invoice", "PDF", "pdf")}</span></li></ul></>}
-      {!canInvoice && !lead.final_invoice?.id && receipts.length > 0 && <p className="ld-muted">The final invoice is available once the outstanding amount is zero.</p>}</div>
+    {!part && <div className="lx-docs"><h3>Receipts</h3>
+      {receipts.length === 0 ? <p className="ld-muted">Receipts appear here after the first payment.</p> : <ul>{receipts.map((receipt) => receiptRow(receipt, <>{doc(`receipts/${receipt.id}`, "Open")}{doc(`receipts/${receipt.id}`, "PDF", "pdf")}</>))}</ul>}
+      {invoiceRow && <><h3>Final invoice</h3>{invoiceRow}</>}
+      {!canInvoice && !lead.final_invoice?.id && receipts.length > 0 && <p className="ld-muted">The final invoice is available once the outstanding amount is zero.</p>}</div>}
   </>;
 }

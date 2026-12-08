@@ -2,6 +2,7 @@ import { formatDate, formatTime, appDate, zonedInput, inputToUtc, dayBounds, get
 import { useCallback, useEffect, useState } from "react";
 import api, { formatError } from "../lib/api";
 import { currentDevice, enablePush } from "../lib/pushNotifications";
+import "./LeadTabs.css";
 
 export function localDate(value = new Date()) {
   return appDate(value);
@@ -11,7 +12,6 @@ function calendarDate(value) {
 }
 const localTime = (value) => zonedInput(value);
 const blank = () => ({ title: "", note: "", due_at: localTime(Date.now() + 3600000) });
-const inputClass = "w-full rounded-lg border bg-background p-2 text-sm";
 const dateLabel = (value) => formatDate(value instanceof Date ? inputToUtc(`${calendarDate(value)}T12:00`) : /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(value) ? inputToUtc(value.slice(0, 16)) : value, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 const timeLabel = (value) => {
   const zone = getAppTimezone();
@@ -105,43 +105,43 @@ export default function CrmReminders({ wsId, leadId, onOpenLead, apiBase, notifi
     catch (e) { setError(formatError(e.response?.data?.detail || e.message)); }
     finally { setBusy(false); }
   };
-  return <section className="space-y-4" aria-label="Lead follow-ups">
-    <div><h3 className="font-semibold">{leadId ? "Lead follow-ups" : "Follow-up planner"}</h3><p className="text-xs text-muted-foreground mt-1">Plan who to contact and record the result. Due times use {getAppTimezone()}. No automatic calls or messages are sent.</p></div>
-    <div className="rounded-xl border bg-card p-4" aria-label="Follow-up calendar">
-      <div className="flex items-center justify-between gap-2 mb-3"><div><h4 className="font-semibold">{month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</h4><p className="text-xs text-muted-foreground">Selected: {dateLabel(`${day}T12:00:00`)}</p></div><div className="flex gap-2"><button type="button" aria-label="Previous month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} className="rounded-lg border px-3 py-1.5 text-sm">‹</button><button type="button" onClick={() => chooseDay(localDate())} className="rounded-lg border px-3 py-1.5 text-sm">Today</button><button type="button" aria-label="Next month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} className="rounded-lg border px-3 py-1.5 text-sm">›</button></div></div>
-      <div className="grid grid-cols-7 gap-1 text-center text-xs text-muted-foreground mb-1">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((name) => <span key={name}>{name}</span>)}</div>
-      <div className="grid grid-cols-7 gap-1">{calendarDays(month).map((date) => { const key = calendarDate(date); const selected = key === day; const isToday = key === today; return <button key={key} type="button" aria-label={dateLabel(date)} aria-current={isToday ? "date" : undefined} aria-pressed={selected} onClick={() => chooseDay(key)} className={`h-9 rounded-lg text-sm transition ${selected ? "bg-primary text-primary-foreground font-semibold" : isToday ? "border-2 border-primary text-primary font-semibold" : date.getMonth() === month.getMonth() ? "hover:bg-accent" : "text-muted-foreground/50 hover:bg-accent"}`}>{date.getDate()}</button>; })}</div>
+  return <section className="lt-stack" aria-label="Lead follow-ups">
+    <div><h3>{leadId ? "Lead follow-ups" : "Follow-up planner"}</h3><p className="lt-sub">Plan who to contact and record the result. Due times use {getAppTimezone()}. No automatic calls or messages are sent.</p></div>
+    <div className="lx-card" aria-label="Follow-up calendar">
+      <div className="lt-row lt-between"><div><h4>{month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</h4><p className="lt-sub">Selected: {dateLabel(`${day}T12:00:00`)}</p></div><div className="lt-row"><button type="button" aria-label="Previous month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} className="ld-btn">‹</button><button type="button" onClick={() => chooseDay(localDate())} className="ld-btn">Today</button><button type="button" aria-label="Next month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} className="ld-btn">›</button></div></div>
+      <div><div className="lt-cal-names">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((name) => <span key={name}>{name}</span>)}</div>
+        <div className="lt-cal">{calendarDays(month).map((date) => { const key = calendarDate(date); const selected = key === day; const isToday = key === today; return <button key={key} type="button" aria-label={dateLabel(date)} aria-current={isToday ? "date" : undefined} aria-pressed={selected} data-out={date.getMonth() !== month.getMonth() || undefined} onClick={() => chooseDay(key)}>{date.getDate()}</button>; })}</div></div>
     </div>
-    {notifications && <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3 text-sm">
-      <span className="font-medium">Follow-up notifications</span>
-      {notificationStatus?.enabled ? <span className="text-emerald-600 dark:text-emerald-400">{notificationStatus.localOnly ? "Browser alerts enabled" : "Enabled on this device"}</span> : notificationStatus?.supported === false ? <span className="text-muted-foreground">Unavailable in this browser</span> : <button type="button" disabled={notificationBusy || !notificationStatus} onClick={enableNotifications} className="rounded-lg border px-3 py-1.5 font-medium hover:bg-accent disabled:opacity-50">{notificationBusy ? "Enabling…" : notificationStatus?.configured === false ? "Enable browser alerts" : "Enable notifications"}</button>}
-      <span className="text-xs text-muted-foreground">{notificationStatus?.localOnly || notificationStatus?.configured === false ? "Local browser alerts require this workspace to remain open." : "Alerts are delivered for this workspace even when the installed app is closed."}</span>
+    {notifications && <div className="ld-box lt-row">
+      <b>Follow-up notifications</b>
+      {notificationStatus?.enabled ? <span className="lt-ok">{notificationStatus.localOnly ? "Browser alerts enabled" : "Enabled on this device"}</span> : notificationStatus?.supported === false ? <span className="lt-sub">Unavailable in this browser</span> : <button type="button" disabled={notificationBusy || !notificationStatus} onClick={enableNotifications} className="ld-btn">{notificationBusy ? "Enabling…" : notificationStatus?.configured === false ? "Enable browser alerts" : "Enable notifications"}</button>}
+      <span className="lt-sub">{notificationStatus?.localOnly || notificationStatus?.configured === false ? "Local browser alerts require this workspace to remain open." : "Alerts are delivered for this workspace even when the installed app is closed."}</span>
     </div>}
-    {(leadId || editing) && <form onSubmit={save} className="rounded-xl border bg-card p-4 space-y-3">
-      <h4 className="text-sm font-medium">{editing ? "Edit follow-up" : "Plan a follow-up"}</h4>
-      <label className="block text-xs">What needs to happen?<input required maxLength={200} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} placeholder="Call about the site visit" className={`${inputClass} mt-1`} /></label>
-      <label className="block text-xs">Follow-up date and time (your timezone)<input required type="datetime-local" value={draft.due_at} onChange={(e) => setDraft({ ...draft, due_at: e.target.value })} className={`${inputClass} mt-1`} /></label>
-      <label className="block text-xs">What to discuss or share<textarea maxLength={4000} rows={2} value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} placeholder="Share the brochure and confirm their budget…" className={`${inputClass} mt-1`} /></label>
-      <div className="flex gap-2"><button disabled={busy} className="px-3 py-2 rounded-lg bg-primary text-primary-foreground text-sm disabled:opacity-50">{busy ? "Saving…" : editing ? "Save changes" : "Add follow-up"}</button>{editing && <button type="button" onClick={() => { setEditing(null); setDraft(blank()); }} className="text-sm px-3">Cancel edit</button>}</div>
+    {(leadId || editing) && <form onSubmit={save} className="lx-card">
+      <h4>{editing ? "Edit follow-up" : "Plan a follow-up"}</h4>
+      <label className="sm-field">What needs to happen?<input required maxLength={200} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} placeholder="Call about the site visit" className="sm-input" /></label>
+      <label className="sm-field">Follow-up date and time (your timezone)<input required type="datetime-local" value={draft.due_at} onChange={(e) => setDraft({ ...draft, due_at: e.target.value })} className="sm-input" /></label>
+      <label className="sm-field">What to discuss or share<textarea maxLength={4000} rows={2} value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} placeholder="Share the brochure and confirm their budget…" className="sm-input lt-area" /></label>
+      <div className="lt-row"><button type="submit" disabled={busy} className="ld-btn" data-kind="primary">{busy ? "Saving…" : editing ? "Save changes" : "Add follow-up"}</button>{editing && <button type="button" onClick={() => { setEditing(null); setDraft(blank()); }} className="ld-btn">Cancel edit</button>}</div>
     </form>}
-    <div className="flex flex-wrap items-center gap-2">
-      <select aria-label="Follow-up view" value={view} onChange={(e) => { setView(e.target.value); setPage(0); }} className="rounded-lg border bg-background p-2 text-sm"><option value="day">By date</option><option value="overdue">Overdue</option><option value="all">All dates</option></select>
-      {view === "day" && <input aria-label="Follow-up date" type="date" value={day} onChange={(e) => { if (e.target.value) chooseDay(e.target.value); }} className="rounded-lg border bg-background p-2 text-sm" />}
-      <select aria-label="Follow-up status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }} className="rounded-lg border bg-background p-2 text-sm"><option value="pending">Pending</option><option value="done">Completed</option><option value="cancelled">Cancelled</option><option value="all">All statuses</option></select>
-      <button onClick={() => setRevision((v) => v + 1)} className="text-xs border rounded-lg p-2">Refresh</button>
+    <div className="lt-filters">
+      <select aria-label="Follow-up view" value={view} onChange={(e) => { setView(e.target.value); setPage(0); }} className="sm-input"><option value="day">By date</option><option value="overdue">Overdue</option><option value="all">All dates</option></select>
+      {view === "day" && <input aria-label="Follow-up date" type="date" value={day} onChange={(e) => { if (e.target.value) chooseDay(e.target.value); }} className="sm-input" />}
+      <select aria-label="Follow-up status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }} className="sm-input"><option value="pending">Pending</option><option value="done">Completed</option><option value="cancelled">Cancelled</option><option value="all">All statuses</option></select>
+      <button type="button" onClick={() => setRevision((v) => v + 1)} className="ld-btn">Refresh</button>
     </div>
-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    {loading ? <p role="status" className="text-sm text-muted-foreground">Loading follow-ups…</p> : !error && <>
-      {!items.length && <p className="border border-dashed rounded-xl p-6 text-sm text-muted-foreground">No follow-ups match this view.{!leadId && " Use Follow up on a lead in Records or Pipeline to add one."}</p>}
-      {items.map((item) => <article key={item.id} className="rounded-xl border bg-card p-4 space-y-2">
-        <div className="flex flex-wrap justify-between gap-2"><strong className="text-sm">{item.title}</strong><div className="text-right"><p className={`text-sm font-semibold ${item.status === "pending" && new Date(item.scheduled_time) < new Date() ? "text-amber-600 dark:text-amber-400" : "text-foreground"}`}>Due {timeLabel(item.scheduled_time)}</p><p className="text-xs text-muted-foreground">{dateLabel(item.scheduled_time)} | {item.status === "done" ? "Completed" : item.status}</p></div></div>
-        <div className="text-sm"><button disabled={!item.lead_available || !onOpenLead} onClick={() => onOpenLead(item.lead_id)} className="text-primary underline disabled:no-underline disabled:text-muted-foreground">{item.lead_name}</button>{item.lead_phone && <span className="ml-2 text-muted-foreground">{item.lead_phone}</span>}{!item.lead_available && <span className="text-xs text-muted-foreground ml-2">Lead unavailable or trashed</span>}</div>
-        {item.objective && <p className="text-sm whitespace-pre-wrap break-words">{item.objective}</p>}
-        {item.outcome && <p className="text-sm rounded-lg bg-muted p-2"><strong>Outcome:</strong> {item.outcome}</p>}
-        {item.status === "pending" && <label className="block text-xs">What happened?<input value={outcomes[item.id] || ""} maxLength={1000} onChange={(e) => setOutcomes((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Record the lead’s response before completing" className={`${inputClass} mt-1`} /></label>}
-        <div className="flex flex-wrap gap-2 text-xs">{item.status === "pending" ? <><button disabled={busy || !outcomes[item.id]?.trim()} onClick={() => update(item.id, { status: "done", outcome: outcomes[item.id].trim() })} className="border rounded-lg px-3 py-2 disabled:opacity-50">Complete follow-up</button><button disabled={busy} onClick={() => { setEditing(item.id); setDraft({ title: item.title, note: item.objective || "", due_at: localTime(item.scheduled_time) }); }} className="border rounded-lg px-3 py-2">Edit / reschedule</button><button disabled={busy} onClick={() => update(item.id, { status: "cancelled" })} className="px-2 text-muted-foreground">Cancel follow-up</button></> : <button disabled={busy} onClick={() => update(item.id, { status: "pending" })} className="border rounded-lg px-3 py-2">Reopen</button>}</div>
+    {error && <p role="alert" className="sm-alert">{error}</p>}
+    {loading ? <p role="status" className="ld-muted">Loading follow-ups…</p> : !error && <>
+      {!items.length && <p className="lt-empty">No follow-ups match this view.{!leadId && " Use Follow up on a lead in Records or Pipeline to add one."}</p>}
+      {items.map((item) => <article key={item.id} className="lx-card">
+        <div className="lt-item-head"><strong>{item.title}</strong><div><p className={item.status === "pending" && new Date(item.scheduled_time) < new Date() ? "lt-warn" : undefined}><b>Due {timeLabel(item.scheduled_time)}</b></p><p className="lt-sub">{dateLabel(item.scheduled_time)} | {item.status === "done" ? "Completed" : item.status}</p></div></div>
+        <div className="lt-row"><button type="button" disabled={!item.lead_available || !onOpenLead} onClick={() => onOpenLead(item.lead_id)} className="lt-link-btn">{item.lead_name}</button>{item.lead_phone && <span className="lt-sub">{item.lead_phone}</span>}{!item.lead_available && <span className="lt-sub">Lead unavailable or trashed</span>}</div>
+        {item.objective && <p className="lt-note-body">{item.objective}</p>}
+        {item.outcome && <p className="lt-outcome"><strong>Outcome:</strong> {item.outcome}</p>}
+        {item.status === "pending" && <label className="sm-field">What happened?<input value={outcomes[item.id] || ""} maxLength={1000} onChange={(e) => setOutcomes((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Record the lead’s response before completing" className="sm-input" /></label>}
+        <div className="lt-row">{item.status === "pending" ? <><button type="button" disabled={busy || !outcomes[item.id]?.trim()} onClick={() => update(item.id, { status: "done", outcome: outcomes[item.id].trim() })} className="ld-btn" data-kind="primary">Complete follow-up</button><button type="button" disabled={busy} onClick={() => { setEditing(item.id); setDraft({ title: item.title, note: item.objective || "", due_at: localTime(item.scheduled_time) }); }} className="ld-btn">Edit / reschedule</button><button type="button" disabled={busy} onClick={() => update(item.id, { status: "cancelled" })} className="ld-btn">Cancel follow-up</button></> : <button type="button" disabled={busy} onClick={() => update(item.id, { status: "pending" })} className="ld-btn">Reopen</button>}</div>
       </article>)}
-      <div className="flex items-center justify-between text-xs text-muted-foreground"><span>{total} follow-ups</span><div className="flex gap-3"><button disabled={!page} onClick={() => setPage((v) => v - 1)}>Previous</button><button disabled={(page + 1) * 50 >= total} onClick={() => setPage((v) => v + 1)}>Next</button></div></div>
+      <div className="lt-row lt-between lt-sub"><span>{total} follow-ups</span><div className="lt-row"><button type="button" className="ld-btn" disabled={!page} onClick={() => setPage((v) => v - 1)}>Previous</button><button type="button" className="ld-btn" disabled={(page + 1) * 50 >= total} onClick={() => setPage((v) => v + 1)}>Next</button></div></div>
     </>}
   </section>;
 }
