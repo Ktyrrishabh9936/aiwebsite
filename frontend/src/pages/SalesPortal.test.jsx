@@ -171,3 +171,19 @@ test("AI mode opens the AI manager for the shared workspace", async () => {
   expect(container.textContent).toContain("Agent workspace for Royal Estates Pvt Ltd");
   expect(container.querySelector("#workspace-content").hidden).toBe(true);
 });
+
+test("on a phone the menu button opens the sidebar as a drawer; there is no bottom tab bar", async () => {
+  await show();
+  expect(container.querySelector(".sh-tabs")).toBeNull();
+  const side = container.querySelector('[aria-label="Sidebar"]');
+  const opener = container.querySelector('[data-testid="drawer-open"]');
+  expect(side.querySelector('[aria-label="Switch workspace"]')).not.toBeNull();
+  expect(side.querySelector('[data-testid="drawer-logout"]')).not.toBeNull();
+  await act(async () => opener.click());
+  expect(side.getAttribute("data-open")).toBe("true");
+  await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  expect(side.hasAttribute("data-open")).toBe(false);
+  await act(async () => opener.click());
+  await act(async () => container.querySelector('[data-testid="drawer-veil"]').dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
+  expect(side.hasAttribute("data-open")).toBe(false);
+});

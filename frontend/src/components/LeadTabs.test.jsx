@@ -199,9 +199,27 @@ test("Notes holds every note with what the call collected, and adds and removes 
   await act(async () => container.querySelector('button[aria-label="Send note"]').click());
   await flush();
   expect(api.post).toHaveBeenCalledWith("/workspaces/w1/crm/leads/l1/notes", { body: "Send the floor plan" });
-  await act(async () => container.querySelector('button[aria-label="Remove note"]').click());
+  const removes = container.querySelectorAll('button[aria-label="Remove note"]');
+  await act(async () => removes[removes.length - 1].click()); // newest first: the manual note is last
   await flush();
   expect(api.delete).toHaveBeenCalledWith("/workspaces/w1/crm/leads/l1/notes/n1");
+});
+
+test("Notes puts the add box above the list, newest first, and a call is one line", async () => {
+  await render({ ...LEAD, lead_notes: [LEAD.lead_notes[0],
+    { id: "c1", kind: "ai_call", label: "AI call", source: "call_agent", body: "AI call · no answer · 2nd try · next try Tue 9 Dec, 5:30 PM", author: "Qualification Engine", created_at: "2026-12-04T09:00:00Z" }] });
+  await openTab("Notes");
+  const panel = container.querySelector('[role="tabpanel"]');
+  const box = panel.querySelector(".lt-note-add");
+  const list = panel.querySelector(".lt-notes");
+  expect(box.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const bodies = [...list.querySelectorAll(".lt-note-body")].map((node) => node.textContent);
+  expect(bodies).toEqual(["No answer · 2nd try · next try Tue 9 Dec, 5:30 PM", "Asked about parking."]);
+  await openTab("Details");
+  const history = container.querySelector('[aria-label="History"]').textContent;
+  expect(history).toContain("AI call");
+  expect(history).toContain("No answer · 2nd try · next try Tue 9 Dec, 5:30 PM");
+  expect(history).not.toContain("qualification");
 });
 
 test("the owner tabs never call a team-member endpoint", async () => {

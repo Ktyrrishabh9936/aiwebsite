@@ -162,3 +162,14 @@
 
 /* AI usage detail opens in place under its card (Plan and usage). */
 .st-usage-detail { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--sm-border); display: flex; flex-direction: column; gap: 18px; min-width: 0; overflow-x: auto; }
+
+/* Phone widths (360-414px): Settings tabs, headers and actions wrap instead of pushing the page sideways. */
+@media (max-width: 760px) {
+  .sn-head > * { min-width: 0; max-width: 100%; }
+  .sn-actions, .st-head { flex-wrap: wrap; }
+  .sn-nav { align-self: stretch; }
+  .st-card { padding: 16px; }
+  .st-list li > span:first-child { min-width: 0; flex-basis: 100%; overflow-wrap: anywhere; }
+  .sm .st-link .sm-input { min-width: 0; }
+  .sm .st-pick { max-width: 100%; }
+}

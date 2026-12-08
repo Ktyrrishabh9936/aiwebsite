@@ -56,10 +56,10 @@ test("plan and usage shows the plan, this month's meters, add-ons for the plan a
   expect(text).toContain("+100 leads₹300/month + GST");
   expect(text).not.toContain("+5 team members");
   expect(text).toContain("1 Dec 2026Growth · December₹5,000GST invoice");
-  await act(async () => button("Add").click());
-  await flush();
-  expect(startCheckout).toHaveBeenCalledWith({ addon: "leads_100" }, "IN");
-  expect(container.textContent).toContain("Leads412 of 600");
+  const contact = [...document.querySelectorAll("a")].find((link) => link.textContent === "Contact us");
+  expect(contact.getAttribute("href")).toBe("https://mail.google.com/mail/u/0/?to=vinay%40arevei.com&su=SalesMars+Contact&fs=1&tf=cm");
+  expect(text).toContain("vinay@arevei.com");
+  expect(startCheckout).not.toHaveBeenCalled();
 });
 
 test("workspaces lists campaigns, switches a module on and opens another workspace", async () => {

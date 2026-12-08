@@ -2,7 +2,6 @@
 .sm.tp { padding: 24px 28px; display: flex; flex-direction: column; gap: 20px; min-width: 0; color: var(--sm-warm-ivory); font-family: var(--sm-font); }
 .sm.tp-center { align-items: center; padding-top: 80px; }
 .sm .tp-ws { text-decoration: none; }
-.sm .tp-phone-ws { display: inline-flex; align-items: center; min-height: 44px; max-width: 60vw; color: var(--sm-warm-ivory); font-size: 16px; font-weight: 600; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sm.tp-shared { flex: none; margin: 0; padding: 8px 28px; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 12px; line-height: 18px; color: var(--sm-text-secondary); background: var(--sm-bg-secondary); border-bottom: 1px solid var(--sm-border); }
 .tp-shared span:first-child { color: var(--sm-solar-amber); font-weight: 600; }
 .tp-shared b { color: var(--sm-warm-ivory); font-weight: 600; }

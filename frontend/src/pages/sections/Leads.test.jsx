@@ -1,6 +1,6 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import Leads, { dayLabel, filterParams, leadStatusLine, nextOwner, parseCsv, stageTone } from "./Leads";
+import Leads, { pageList, dayLabel, filterParams, leadStatusLine, nextOwner, parseCsv, stageTone } from "./Leads";
 import api from "../../lib/api";
 
 let mockParams = new URLSearchParams("");
@@ -43,7 +43,7 @@ const render = async () => { await act(async () => root.render(<Leads />)); awai
 
 beforeEach(() => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
-  mockParams = new URLSearchParams(""); aiToday = { actions: [] }; window.sessionStorage.clear();
+  mockParams = new URLSearchParams(""); aiToday = { actions: [] }; window.sessionStorage.clear(); window.localStorage.clear();
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
   serve();
 });
@@ -162,10 +162,13 @@ test("filters are sent to the list and several leads are changed together", asyn
   const junk = [...container.querySelectorAll(".ld-filter-checks label")].find((label) => label.textContent === "Junk").querySelector("input");
   await act(async () => junk.click());
   await flush();
-  expect(api.get).toHaveBeenCalledWith("/workspaces/w1/crm/leads", { params: { page: 1, limit: 20, junk: "only" } });
+  expect(api.get).toHaveBeenCalledWith("/workspaces/w1/crm/leads", { params: { page: 1, limit: 25, junk: "only" } });
   expect([...container.querySelectorAll(".ld-filters .sm-field")].map((label) => label.firstChild.textContent)).toEqual(["Lead source", "Campaign", "Acquisition channel", "Sales agent", "Lead brought by", "Channel partner", "Tag", "Created from", "Created until"]);
 
   expect(container.querySelector(".ld-bulk")).toBeNull();
+  expect(container.querySelector('input[aria-label="Select all leads on this page"]')).toBeNull(); // no ticks until Select
+  await act(async () => button("Select").click());
+  expect(container.querySelector(".ld-bulk").textContent).toContain("Tick the leads");
   await act(async () => container.querySelector('input[aria-label="Select all leads on this page"]').click());
   expect(container.querySelector(".ld-bulk").textContent).toContain("2 selected");
   api.post.mockResolvedValue({ data: { updated: 1, updated_ids: ["l1"], failed: [{ id: "l2", detail: "Sales credit is locked after conversion" }] } });
@@ -178,7 +181,44 @@ test("filters are sent to the list and several leads are changed together", asyn
   await pick("Change stage of the selected leads", "won");
   await flush();
   expect(api.post).toHaveBeenCalledWith("/workspaces/w1/crm/leads/bulk", { action: "stage", status: "won", lead_ids: ["l2"] });
+  expect(container.querySelector(".ld-bulk").textContent).toContain("Tick the leads");
+  await act(async () => [...container.querySelectorAll(".ld-bulk button")].find((node) => node.textContent === "Cancel").click());
   expect(container.querySelector(".ld-bulk")).toBeNull();
+  expect(container.querySelector(".ld-tick")).toBeNull();
+});
+
+test("clicking anywhere on a row opens the lead, but the row's own buttons keep their job", async () => {
+  await render();
+  const row = container.querySelector("tbody tr");
+  await act(async () => row.querySelectorAll("td")[2].click());
+  expect(mockSetParams.mock.calls.at(-1)[0].get("lead")).toBe("l1");
+  mockSetParams.mockClear();
+  await act(async () => row.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  expect(mockSetParams.mock.calls.at(-1)[0].get("lead")).toBe("l1");
+  mockSetParams.mockClear();
+  await act(async () => [...row.querySelectorAll("button")].find((node) => node.textContent === "Follow up").click());
+  expect(mockSetParams.mock.calls.filter(([next]) => typeof next !== "function" && next.get("lead"))).toEqual([]);
+});
+
+test("the pager pages through the list with the page kept in the address", async () => {
+  expect(pageList(1, 13)).toEqual([1, 2, "…", 13]);
+  expect(pageList(6, 13)).toEqual([1, "…", 5, 6, 7, "…", 13]);
+  expect(pageList(2, 3)).toEqual([1, 2, 3]);
+  mockParams = new URLSearchParams("page=2");
+  await render();
+  expect(api.get).toHaveBeenCalledWith("/workspaces/w1/crm/leads", { params: { page: 2, limit: 25 } });
+  expect(container.querySelector(".ld-pager-count").textContent).toBe("Showing 26–38 of 38");
+  expect(container.querySelector('.ld-page[aria-current="page"]').textContent).toBe("2");
+  await act(async () => container.querySelector('button[aria-label="Page 1"]').click());
+  expect(mockSetParams.mock.calls.at(-1)[0].get("page")).toBeNull();
+  mockParams = new URLSearchParams("");
+  await render();
+  await act(async () => container.querySelector('button[aria-label="Next page"]').click());
+  expect(mockSetParams.mock.calls.at(-1)[0].get("page")).toBe("2");
+  await act(async () => { const node = container.querySelector('select[aria-label="Leads per page"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(node, "50"); node.dispatchEvent(new Event("change", { bubbles: true })); });
+  await flush();
+  expect(api.get).toHaveBeenCalledWith("/workspaces/w1/crm/leads", { params: { page: 1, limit: 50 } });
+  expect(container.querySelector(".ld-pager-count").textContent).toBe("Showing 1–38 of 38");
 });
 
 test("the split panel offers approve and send, record outcome and suggest with AI", async () => {

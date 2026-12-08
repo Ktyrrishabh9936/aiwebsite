@@ -307,6 +307,9 @@ def decorate_lead(doc, settings):
     for field in ("qualification_call", "communication_summary", "lead_notes"):
         if field in out:
             out[field] = audit_payload(out[field])
+    if isinstance(out.get("lead_notes"), list):
+        from call_notes import collapse_call_notes
+        out["lead_notes"] = collapse_call_notes(out["lead_notes"])  # one entry per call attempt, old step notes folded
     return out
 
 
@@ -1661,7 +1664,9 @@ async def list_lead_notes(ws_id: str, lead_id: str, request: Request):
     doc = await db.crm_leads.find_one({"workspace_id": ws_id, "_id": oid(lead_id)})
     if not doc:
         raise HTTPException(status_code=404, detail="Lead not found")
-    return doc.get("lead_notes") or []
+    from call_notes import collapse_call_notes
+    from qualification_service import audit_payload
+    return collapse_call_notes(audit_payload(doc.get("lead_notes") or []))
 
 
 @router.post("/leads/{lead_id}/notes")
@@ -1686,9 +1691,11 @@ async def delete_lead_note(ws_id: str, lead_id: str, note_id: str, request: Requ
     doc = await db.crm_leads.find_one({"workspace_id": ws_id, "_id": oid(lead_id)})
     if not doc:
         raise HTTPException(status_code=404, detail="Lead not found")
+    from call_notes import group_ids
+    ids = sorted(group_ids(doc.get("lead_notes") or [], note_id))  # a call entry takes all its step notes with it
     await db.crm_leads.update_one(
         {"workspace_id": ws_id, "_id": oid(lead_id)},
-        {"$pull": {"lead_notes": {"id": note_id}}, "$set": {"updated_at": now_iso()}},
+        {"$pull": {"lead_notes": {"id": {"$in": ids}}}, "$set": {"updated_at": now_iso()}},
     )
     return decorate_lead(await db.crm_leads.find_one({"workspace_id": ws_id, "_id": oid(lead_id)}), settings)
 

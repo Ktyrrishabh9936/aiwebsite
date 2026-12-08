@@ -176,3 +176,11 @@
 .bn-facts { margin: 0 0 10px; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 20px; }
 .bn-facts dt { font-size: 12px; color: var(--sm-text-secondary); }
 .bn-facts dd { margin: 2px 0 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Phone widths (360-414px): header buttons, chat and diff rows wrap instead of pushing the page sideways. */
+@media (max-width: 760px) {
+  .bn-head > *, .bn-actions > * { min-width: 0; max-width: 100%; }
+  .bn-chat-head { flex-wrap: wrap; }
+  .bn-facts { grid-template-columns: minmax(0, 1fr); }
+  .bn-diff-head .bn-field { flex-wrap: wrap; }
+}

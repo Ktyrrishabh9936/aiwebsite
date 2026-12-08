@@ -104,12 +104,13 @@ class ReminderStatus(BaseModel):
 
 def _last_response(lead, tasks):
     completed = [task for task in tasks if task.get("status") == "done" and task.get("outcome")]
-    notes = [note for note in (lead.get("lead_notes") or []) if isinstance(note, dict)]
+    from call_notes import collapse_call_notes
+    notes = collapse_call_notes(lead.get("lead_notes") or [])  # a call counts once, by its outcome, not by its queued/started steps
     candidates = [
         (task.get("completed_at") or task.get("updated_at") or "", task["outcome"], "follow_up")
         for task in completed
     ]
-    candidates.extend((note.get("created_at") or note.get("at") or "", note.get("summary") or note.get("body") or note.get("text") or note.get("content") or "", "note") for note in notes)
+    candidates.extend(((note.get("updated_at") if note.get("kind") == "ai_call" else "") or note.get("created_at") or note.get("at") or "", note.get("summary") or note.get("body") or note.get("text") or note.get("content") or "", "note") for note in notes)
     summary = lead.get("communication_summary") or {}
     if summary.get("latest_summary"):
         candidates.append((summary.get("updated_at") or summary.get("last_call_at") or "", summary["latest_summary"], "call"))

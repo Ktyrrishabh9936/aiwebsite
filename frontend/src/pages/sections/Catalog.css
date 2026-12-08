@@ -109,3 +109,10 @@
 .ct-dialog.ct-dialog-wide { max-width: 760px; }
 .ct-search svg { flex: none; color: var(--sm-text-secondary); }
 @media (max-width: 760px) { .ct-grid.ct-grid-2 { grid-template-columns: 1fr; } }
+
+/* Phone widths (360-414px): search, header actions and dialogs fit the screen. */
+@media (max-width: 760px) {
+  .ct-head > *, .ct-head-actions { min-width: 0; max-width: 100%; }
+  .ct-search, .ct-searchbox { flex: 1 1 100%; max-width: none; min-width: 0; }
+  .ct-dialog { padding: 16px; }
+}

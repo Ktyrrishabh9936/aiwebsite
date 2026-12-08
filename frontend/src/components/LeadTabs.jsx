@@ -6,7 +6,7 @@ import { cachedGet } from "../lib/cache";
 import CrmReminders from "./CrmReminders";
 import LeadAttribution from "./LeadAttribution";
 import LeadContactSetting from "./LeadContactSetting";
-import LeadNotes from "./LeadNotes";
+import LeadNotes, { callLine } from "./LeadNotes";
 import LeadPayments from "./LeadPayments";
 import LeadPlanCard from "./LeadPlanCard";
 import MetaAttribution from "./MetaAttribution";
@@ -37,6 +37,7 @@ export const isCustomer = (lead) => lead.customer_status === "customer" || Boole
 
 /** What a history row is called, from the note that recorded it. */
 export function historyTitle(note) {
+  if (note.kind === "ai_call") return note.label || "AI call";
   if (note.kind === "qualification_engine" || note.call_key) return "AI call · qualification";
   return SOURCE_LABELS[note.source] || (note.author ? `Note · ${note.author}` : "Note");
 }
@@ -44,8 +45,8 @@ export function historyTitle(note) {
 /** Notes, stage changes and completed follow-ups as one newest-first list. Each row: title, text, time, dot tone. */
 export function historyRows(lead, reminders = [], states = []) {
   const label = (key) => states.find((state) => state.key === key)?.label || String(key || "").replace(/_/g, " ");
-  const notes = (lead.lead_notes || []).map((note, index) => ({ key: `n${note.id || index}`, title: historyTitle(note), text: String(note.summary || note.body || "").slice(0, 260), at: note.created_at,
-    tone: note.call_key || note.kind === "qualification_engine" ? "call" : note.source === "ai_manager" ? "insight" : note.source === "email" ? "email" : undefined }));
+  const notes = (lead.lead_notes || []).map((note, index) => ({ key: `n${note.id || index}`, title: historyTitle(note), text: (note.kind === "ai_call" ? callLine(note) : String(note.summary || note.body || "")).slice(0, 260), at: note.created_at,
+    tone: note.kind === "ai_call" || note.call_key || note.kind === "qualification_engine" ? "call" : note.source === "ai_manager" ? "insight" : note.source === "email" ? "email" : undefined }));
   const stages = (lead.stage_history || []).map((row, index) => ({ key: `s${index}`, title: "Stage changed", text: `${label(row.from)} → ${label(row.to)}${row.by ? ` · ${row.by}` : row.source === "bulk" ? " · bulk change" : ""}`, at: row.at, tone: "stage" }));
   const done = reminders.filter((item) => item.status === "done").map((item) => ({ key: `r${item.id}`, title: "Follow-up completed", text: item.outcome ? `“${item.outcome}”` : item.title, at: item.completed_at || item.updated_at, tone: "done" }));
   return [...notes, ...stages, ...done].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 20);
@@ -163,7 +164,16 @@ export default function LeadTabs({ wsId, base, lead, settings = {}, currency = "
     return () => window.removeEventListener("arevei:follow-up-changed", bump);
   }, []);
 
-  const choose = (next, focus) => { setTab(next); rememberTab(next); if (focus) buttons.current[next]?.focus(); };
+  const bar = useRef(null);
+  const panel = useRef(null);
+  /** In the side panel the tab bar sticks to the top while the panel scrolls: a newly chosen tab starts right under it, not scrolled past. */
+  const reveal = () => {
+    const scroller = panel.current?.closest(".ld-panel-body");
+    if (!scroller || !bar.current) return;
+    const hidden = panel.current.getBoundingClientRect().top - scroller.getBoundingClientRect().top - bar.current.offsetHeight;
+    if (hidden < 0) scroller.scrollTop += hidden;
+  };
+  const choose = (next, focus) => { setTab(next); rememberTab(next); if (focus) buttons.current[next]?.focus({ preventScroll: true }); reveal(); };
   const onKey = (event) => {
     const index = LEAD_TABS.indexOf(tab);
     const next = event.key === "ArrowRight" ? LEAD_TABS[(index + 1) % LEAD_TABS.length] : event.key === "ArrowLeft" ? LEAD_TABS[(index + LEAD_TABS.length - 1) % LEAD_TABS.length]
@@ -203,11 +213,11 @@ export default function LeadTabs({ wsId, base, lead, settings = {}, currency = "
   const payments = (part) => <section className="lx-card"><LeadPayments base={base} lead={lead} currency={currency} disabled={trashed} onUpdated={(updated) => { onLead(updated); onChanged(); }} part={part} /></section>;
 
   return <div className="lt">
-    <div className="lt-tabs" role="tablist" aria-label="Lead sections" onKeyDown={onKey}>
+    <div className="lt-tabs" role="tablist" aria-label="Lead sections" onKeyDown={onKey} ref={bar}>
       {LEAD_TABS.map((name, index) => <button key={name} type="button" role="tab" id={`lt-tab-${index}`} aria-selected={tab === name} aria-controls="lt-panel" tabIndex={tab === name ? 0 : -1}
         ref={(node) => { buttons.current[name] = node; }} onClick={() => choose(name)}>{name}</button>)}
     </div>
-    <div className="lt-panel" role="tabpanel" id="lt-panel" aria-labelledby={`lt-tab-${LEAD_TABS.indexOf(tab)}`} tabIndex={0}>
+    <div className="lt-panel" role="tabpanel" id="lt-panel" aria-labelledby={`lt-tab-${LEAD_TABS.indexOf(tab)}`} tabIndex={0} ref={panel}>
       {tab === "AI Insights" && (trashed ? <p className="ld-muted">Restore this lead to see AI insights.</p> : <>
         {!member && <LeadPlanCard wsId={wsId} leadId={lead.id} />}
         <Insights wsId={wsId} leadId={lead.id} url={member ? `${url}/insights` : undefined} />

@@ -11,6 +11,7 @@ import { AgentWorkspace } from "../components/AgentWorkspace";
 import LeadSmsCompose from "../components/LeadSmsCompose";
 import LeadTabs from "../components/LeadTabs";
 import Modal from "../components/Modal";
+import useDrawer from "../hooks/useDrawer";
 import ReferralLeadDialog from "../components/ReferralLeadDialog";
 import { TagChips } from "../components/LeadParts";
 import { dayLabel, leadName, stageTone } from "./sections/Leads";
@@ -25,7 +26,7 @@ const ROLE_ACCESS = { sales_agent: "leads assigned to you", channel_partner: "le
 const PAGE = 20;
 const icon = (path) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{path}</svg>;
 const ICONS = { leads: icon(<><circle cx="9" cy="8" r="4" /><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11h5" /></>), followups: icon(<><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>),
-  ai: icon(<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" />) };
+  menu: icon(<path d="M4 6h16M4 12h16M4 18h16" />), close: icon(<path d="M6 6l12 12M18 6L6 18" />) };
 // A member whose access was withdrawn gets 401/403 on every member endpoint; a missing lead (404) is not that.
 const denied = (error) => Boolean(error?.response) && [undefined, 401, 403].includes(error.response.status);
 const stageLabel = (states, key) => states.find((state) => state.key === key)?.label || String(key || "new").replace(/_/g, " ");
@@ -46,6 +47,13 @@ export default function SalesPortal({ workspace, workspaces = [] }) {
   const [agentMode, setAgentMode] = useState(false);
   const [agentVisited, setAgentVisited] = useState(false);
   const [menu, setMenu] = useState(false);
+  // Phone: the sidebar opens as a drawer from the menu button in the top bar.
+  const [drawer, setDrawer] = useState(false);
+  const drawerRef = useRef(null);
+  const menuButton = useRef(null);
+  const closeDrawer = useCallback(() => setDrawer(false), []);
+  useDrawer(drawer, closeDrawer, drawerRef, menuButton);
+  useEffect(() => { setDrawer(false); setMenu(false); }, [location.pathname, location.search]);
   const [settings, setSettings] = useState({ states: [], fields: [], tag_library: [] });
   const [performance, setPerformance] = useState(null);
   const [revoked, setRevoked] = useState("");
@@ -70,7 +78,7 @@ export default function SalesPortal({ workspace, workspaces = [] }) {
     <button type="button" aria-pressed={!agentMode} onClick={() => setAgentMode(false)}>Human mode</button>
     <button type="button" aria-pressed={agentMode} onClick={() => { setAgentVisited(true); setAgentMode(true); }}>AI mode</button>
   </div>;
-  const account = <div className="sh-pop">
+  const account = <div className="sh-pop sh-pop-account">
     <button type="button" className="sh-avatar" aria-label="Account menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>{initial}</button>
     {menu && <div className="sh-panel sh-account" role="dialog" aria-label="Account">
       <div className="sh-who"><b>{user?.name || me}</b><span>{user?.email}</span><span>{role} in {organization}</span></div>
@@ -82,16 +90,27 @@ export default function SalesPortal({ workspace, workspaces = [] }) {
   const links = nav.map(([key, label, to, current]) => <Link key={key} to={to} aria-current={current ? "page" : undefined}>{ICONS[key]}<span>{label}</span></Link>);
 
   return <div className="app-shell sh" data-own-header data-ai={agentMode || undefined}>
-    <aside aria-label="Sidebar" className="sm sh-side">
-      <div className="sh-logo"><SalesMarsLogo to={home} /></div>
+    {drawer && <div className="sh-drawer-veil" data-testid="drawer-veil" aria-hidden="true" onMouseDown={closeDrawer} />}
+    <aside id="sh-drawer" ref={drawerRef} aria-label="Sidebar" className="sm sh-side" data-open={drawer || undefined} {...(drawer ? { role: "dialog", "aria-modal": "true" } : {})}>
+      <div className="sh-logo"><SalesMarsLogo to={home} /><button type="button" className="sh-icon sh-drawer-close" aria-label="Close menu" onClick={closeDrawer}>{ICONS.close}</button></div>
       <Link className="sh-ws tp-ws" to="/app?choose=1" aria-label="Switch workspace"><span className="sh-ws-mark">{(workspace.name || "W").trim().charAt(0).toUpperCase()}</span>
         <span className="sh-ws-text"><span>Shared by {sharedBy.name || "the workspace owner"}</span><span className="sh-ws-name">{workspace.name}</span></span></Link>
+      <div className="sh-drawer-only sh-drawer-tools">
+        <div role="group" aria-label="Mode" className="sh-mode">
+          <button type="button" aria-pressed={!agentMode} onClick={() => { closeDrawer(); setAgentMode(false); }}>Human mode</button>
+          <button type="button" aria-pressed={agentMode} onClick={() => { closeDrawer(); setAgentVisited(true); setAgentMode(true); }}>AI mode</button>
+        </div>
+      </div>
       <nav aria-label="Main" className="sh-nav">{links}</nav>
+      <div className="sh-side-foot sh-drawer-only sh-drawer-account">
+        <div className="sh-who"><span className="sh-avatar" aria-hidden="true">{initial}</span><span><b>{user?.name || me}</b><span>{role} in {organization}</span></span></div>
+        <div className="sh-links"><button type="button" data-testid="drawer-logout" onClick={signOut}>Log out</button></div>
+      </div>
     </aside>
     <div className="sh-body">
       {agentMode && <header className="sm sh-aitop"><div className="sh-aitop-brand"><SalesMarsLogo to={home} /><span>{workspace.name}</span></div>{mode}<div className="sh-aitop-end">{account}</div></header>}
       <header className="sm sh-top">
-        <div className="sh-top-phone"><Link className="tp-phone-ws" to="/app?choose=1" aria-label="Switch workspace">{workspace.name}</Link></div>
+        <div className="sh-top-phone"><button type="button" ref={menuButton} className="sh-icon" data-testid="drawer-open" aria-label="Open menu" aria-controls="sh-drawer" aria-expanded={drawer} onClick={() => { setMenu(false); setDrawer(true); }}>{ICONS.menu}</button><SalesMarsLogo to={home} /></div>
         <nav aria-label="Breadcrumb" className="sh-top-title sh-trail">{view === "lead" ? <><Link to={`${home}/leads`}>Leads</Link><span aria-hidden="true">›</span><span aria-current="page">Lead</span></> : <span aria-current="page">{view === "followups" ? "Follow-ups" : "Leads"}</span>}</nav>
         <div className="sh-top-actions">{mode}{account}</div>
       </header>
@@ -105,7 +124,6 @@ export default function SalesPortal({ workspace, workspaces = [] }) {
             : <MemberLeads key={view} base={base} home={home} wsId={workspace.id} followUps={view === "followups"} states={settings.states} tags={settings.tag_library} performance={performance} currency={performance?.currency || workspace.currency || "INR"} owner={sharedBy.name} onDenied={onDenied} />}
       </main>
       {agentVisited && <div hidden={!agentMode} className={agentMode ? "sh-main" : "hidden"}><AgentWorkspace key={workspace.id} ws={workspace} active={agentMode} /></div>}
-      <nav aria-label="Main" className="sm sh-tabs">{links}<button type="button" onClick={() => { setAgentVisited(true); setAgentMode(true); }}>{ICONS.ai}<span>AI mode</span></button></nav>
     </div>
   </div>;
 }

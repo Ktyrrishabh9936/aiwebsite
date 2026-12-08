@@ -13,6 +13,7 @@ import LimitPrompt from "../components/LimitPrompt";
 import ProductUpdates from "../components/ProductUpdates";
 import { startCheckout } from "../lib/checkout";
 import useReminderNotifications from "../hooks/useReminderNotifications";
+import useDrawer from "../hooks/useDrawer";
 import SalesPortal from "./SalesPortal";
 import "../styles/salesmars.css";
 import "./WorkspaceLayout.css";
@@ -27,7 +28,8 @@ const ICONS = {
   catalog: icon(<path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8" />),
   reports: icon(<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />),
   settings: icon(<><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2" /></>),
-  more: icon(<><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></>),
+  menu: icon(<path d="M4 6h16M4 12h16M4 18h16" />),
+  close: icon(<path d="M6 6l12 12M18 6L6 18" />),
   bell: icon(<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4" />),
 };
 const chevron = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B9A99C" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>;
@@ -171,7 +173,11 @@ export default function WorkspaceLayout() {
   const [notFound, setNotFound] = useState(false);
   const [agentMode, setAgentMode] = useState(false);
   const [agentVisited, setAgentVisited] = useState(false);
-  const [panel, setPanel] = useState(""); // "notes" | "account" | "more" | "new"
+  const [panel, setPanel] = useState(""); // "notes" | "account" | "new"
+  // Phone: the sidebar opens as a drawer from the menu button in the top bar.
+  const [drawer, setDrawer] = useState(false);
+  const drawerRef = useRef(null);
+  const menuButton = useRef(null);
   const [analytics, setAnalytics] = useState(null);
   const [due, setDue] = useState(0);
   const [plan, setPlan] = useState(null);
@@ -181,7 +187,9 @@ export default function WorkspaceLayout() {
   const accountBox = useDismiss(panel === "account", closePanel);
   const currentSection = location.pathname.split("/")[4] || "";
   const isHome = currentSection === "";
-  useEffect(() => { setAgentMode(false); setPanel(""); }, [location.pathname, location.search]);
+  useEffect(() => { setAgentMode(false); setPanel(""); setDrawer(false); }, [location.pathname, location.search]);
+  const closeDrawer = useCallback(() => setDrawer(false), []);
+  useDrawer(drawer, closeDrawer, drawerRef, menuButton);
 
   const refresh = useCallback(async () => {
     if (refreshInFlight.current) return refreshInFlight.current;
@@ -322,7 +330,7 @@ export default function WorkspaceLayout() {
       {panel === "notes" && <div className="sh-panel" role="dialog" aria-label="Activity"><p className="sh-panel-title">Activity</p><p className="sh-panel-note">The latest 10 updates. Older ones are cleared.</p>
         {notes.length === 0 ? <p className="sh-panel-empty">No activity yet.</p> : <ul>{notes.slice(0, 10).map((note) => <li key={note.id} data-testid="notification-item" data-kind={note.kind}><b>{note.title}</b>{note.body && <span>{note.body}</span>}</li>)}</ul>}</div>}
     </div>
-    <div className="sh-pop" ref={accountBox}>
+    <div className="sh-pop sh-pop-account" ref={accountBox}>
       <button type="button" className="sh-avatar" data-testid="account-menu-btn" aria-label={user?.name || "Account"} aria-expanded={panel === "account"} onClick={() => setPanel(panel === "account" ? "" : "account")}>{initial}</button>
       {panel === "account" && <div className="sh-panel sh-account" role="dialog" aria-label="Account">
         <div className="sh-who"><b>{user?.name || "Account"}</b><span>{user?.email}</span></div>
@@ -340,13 +348,30 @@ export default function WorkspaceLayout() {
   return (
     <div className="app-shell sh" data-home={isHome || undefined} data-own-header={ownHeader || undefined} data-ai={agentMode || undefined}>
       <a href="#workspace-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:bg-background focus:p-3 focus:rounded-lg">Skip to content</a>
-      <aside aria-label="Sidebar" className="sm sh-side">
-        <div className="sh-logo"><SalesMarsLogo to={base} /></div>
+      {drawer && <div className="sh-drawer-veil" data-testid="drawer-veil" aria-hidden="true" onMouseDown={() => setDrawer(false)} />}
+      <aside id="sh-drawer" ref={drawerRef} aria-label="Sidebar" className="sm sh-side" data-open={drawer || undefined} {...(drawer ? { role: "dialog", "aria-modal": "true" } : {})}>
+        <div className="sh-logo"><SalesMarsLogo to={base} /><button type="button" className="sh-icon sh-drawer-close" aria-label="Close menu" onClick={() => setDrawer(false)}>{ICONS.close}</button></div>
         {switcher(false)}
+        {/* Phone only: what the desktop top bar carries. */}
+        <div className="sh-drawer-only sh-drawer-tools">
+          <div role="group" aria-label="Mode" className="sh-mode">
+            <button type="button" aria-pressed={!agentMode} onClick={() => { setDrawer(false); setAgentMode(false); }}>Human mode</button>
+            <button type="button" aria-pressed={agentMode} onClick={() => { setDrawer(false); setAgentVisited(true); setAgentMode(true); }}>AI mode</button>
+          </div>
+          <ModelPicker compact value={ws.model_id} onChange={changeModel} />
+          {freeCalls && <Link className="sh-free" to={`/app/plans?ws=${wsId}`}>{freeCalls}</Link>}
+        </div>
         <nav aria-label="Main" className="sh-nav">{items.map((item) => navLink(item))}</nav>
         <div className="sh-side-foot">
           {isOwner && <PlanCard plan={plan} wsId={wsId} />}
           <Link className="sh-settings" to={`${base}/settings`} aria-current={active === "settings" ? "page" : undefined} data-testid="nav-settings">{ICONS.settings}Settings</Link>
+          <div className="sh-drawer-only sh-drawer-account">
+            <div className="sh-who"><span className="sh-avatar" aria-hidden="true">{initial}</span><span><b>{user?.name || "Account"}</b><span>{user?.email}</span></span></div>
+            <div className="sh-links"><Link to={`/app/plans?ws=${wsId}`}>Plans and billing</Link><Link to={`${base}/settings/workspace`}>Workspaces</Link>
+              {user?.role === "admin" && TOOLS.map(([to, label]) => <Link key={to} to={`${base}/${to}`}>{label}</Link>)}
+              {user?.role === "admin" && <Link to="/app/admin/metrics">Arevei admin</Link>}
+              <button type="button" data-testid="drawer-logout" onClick={signOut}>Log out</button></div>
+          </div>
         </div>
       </aside>
 
@@ -360,7 +385,7 @@ export default function WorkspaceLayout() {
           <div className="sh-aitop-end"><span>AI asks before changes that matter</span>{tools}</div>
         </header>}
         <header className="sm sh-top">
-          <div className="sh-top-phone">{switcher(true)}{freeCalls && <Link className="sh-free" to={`/app/plans?ws=${wsId}`}>{freeCalls}</Link>}</div>
+          <div className="sh-top-phone"><button type="button" ref={menuButton} className="sh-icon" data-testid="drawer-open" aria-label="Open menu" aria-controls="sh-drawer" aria-expanded={drawer} onClick={() => { setPanel(""); setDrawer(true); }}>{ICONS.menu}</button><SalesMarsLogo to={base} /></div>
           {ownHeader ? <nav aria-label="Breadcrumb" className="sh-top-title sh-trail">
             {subPage ? <><Link to={`${base}${home?.to ? `/${home.to}` : ""}`}>{home?.label || "Workspace"}</Link><span aria-hidden="true">›</span><span aria-current="page">{subPage}</span></> : <span aria-current="page">{home?.label || title}</span>}
           </nav> : <div className="sh-top-title">{parent && <Link className="sh-crumb" to={`${base}${parent[0] ? `/${parent[0]}` : ""}`}>← {parent[1]}</Link>}{isHome && !agentMode ? <h1>{title}</h1> : <p className="sh-h1">{title}</p>}{isHome && <p>{today} · {zoneLabel}</p>}</div>}
@@ -382,22 +407,8 @@ export default function WorkspaceLayout() {
         {agentVisited && <div hidden={!agentMode} className={agentMode ? "sh-main" : "hidden"}><AgentWorkspace key={ws.id} ws={ws} active={agentMode} /></div>}
         {!isBlogEditor && !agentMode && !isHome && <ManagerChatWidget ws={ws} />}
 
-        <nav aria-label="Main" className="sm sh-tabs">
-          {items.filter((item) => ["manager", "leads", "followups"].includes(item.key)).map((item) => navLink(item, { "data-testid": `tab-${item.key}` }))}
-          <button type="button" aria-expanded={panel === "more"} aria-current={!["manager", "leads", "followups"].includes(active) ? "page" : undefined} onClick={() => setPanel(panel === "more" ? "" : "more")}>{ICONS.more}<span>More</span></button>
-        </nav>
       </div>
 
-      {panel === "more" && <div className="sm sh-veil sh-veil-sheet" onMouseDown={(event) => { if (event.target === event.currentTarget) setPanel(""); }}>
-        <div className="sh-sheet" role="dialog" aria-modal="true" aria-label="More">
-          <nav aria-label="More pages" className="sh-nav">{items.filter((item) => !["manager", "leads", "followups"].includes(item.key)).map((item) => navLink(item, { "data-testid": `more-${item.key}` }))}
-            <Link to={`${base}/settings`} aria-current={active === "settings" ? "page" : undefined}>{ICONS.settings}<span>Settings</span></Link></nav>
-          {user?.role === "admin" && <p className="sh-panel-label">AREVEI TOOLS</p>}
-          {user?.role === "admin" && <div className="sh-links">{TOOLS.map(([to, label]) => <Link key={to} to={`${base}/${to}`}>{label}</Link>)}</div>}
-          <div className="sh-links sh-links-end"><button type="button" onClick={() => { setPanel(""); setAgentVisited(true); setAgentMode(true); }}>AI mode</button>
-            <Link to={`/app/plans?ws=${wsId}`}>Plans and billing</Link><button type="button" onClick={signOut}>Log out</button></div>
-        </div>
-      </div>}
       {panel === "new" && <NewWorkspace modelId={ws.model_id} onClose={() => setPanel("")} onCreated={workspaceCreated} />}
       {isOwner && <LimitPrompt data={plan} onBuy={buy} />}
     </div>

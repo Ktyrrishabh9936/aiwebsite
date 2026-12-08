@@ -14,7 +14,16 @@ import { callingSummary } from "./crm/CrmCalling";
 import "../../styles/salesmars.css";
 import "./Leads.css";
 
-const PAGE = 20;
+const PAGE_SIZES = [25, 50, 100];
+const SIZE_KEY = "salesmars.leads.pageSize";
+const savedSize = () => { try { const value = Number(window.localStorage.getItem(SIZE_KEY)); return PAGE_SIZES.includes(value) ? value : 25; } catch { return 25; } };
+/** Page numbers to show: always the first and last, the current one and its neighbours, "…" for the gaps. */
+export function pageList(page, pages) {
+  const wanted = [...new Set([1, page - 1, page, page + 1, pages])].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
+  return wanted.flatMap((n, index) => (index > 0 && n - wanted[index - 1] > 1 ? ["…", n] : [n]));
+}
+/** A click inside a button, link or form control does its own job and does not open the lead. */
+const ownControl = (event) => event.target.closest?.("button, a, input, select, textarea, label") && event.target.closest("button, a, input, select, textarea, label") !== event.currentTarget;
 const NO_FILTERS = { source: "", campaign: "", acquisition_channel: "", sales_agent_id: "", channel_partner_id: "", introduced_by_id: "", tags: "", created_from: "", created_before: "", lost: false, junk: false, test_leads: false, trashed: false };
 const fail = (e) => toast.error(formatError(e.response?.data?.detail || e.message));
 /** Query parameters for the lead list from the filter panel. */
@@ -335,6 +344,7 @@ function Pipeline({ base, stages, counts, onOpen, onMoved, revision, search, fil
       onDrop={(event) => { event.preventDefault(); const moved = drag; setDrag(null); setOver(""); if (moved) move(moved.id, moved.from, stage.key); }}>
       <p className="ld-col-head" data-tone={stageTone(stage.key)}>{stage.label.toUpperCase()}<span>{total}</span></p>
       {(column?.items || []).map((lead) => { const [line, tone] = leadStatusLine(lead, snapshots[lead.id]); return <div key={lead.id} className="ld-card" draggable data-dragging={drag?.id === lead.id || undefined}
+        onClick={(event) => { if (!ownControl(event)) onOpen(lead.id); }}
         onDragStart={(event) => { event.dataTransfer?.setData("text/plain", lead.id); if (event.dataTransfer) event.dataTransfer.effectAllowed = "move"; setDrag({ id: lead.id, from: stage.key }); }} onDragEnd={() => { setDrag(null); setOver(""); }}>
         <button type="button" className="ld-card-open" onClick={() => onOpen(lead.id)}><span>{leadName(lead)}</span><span>{company(lead) || source(lead)}</span>{line && <span data-tone={tone}>{line}</span>}</button>
         <select className="ld-card-move" aria-label={`Move ${leadName(lead)} to another stage`} value="" onChange={(event) => move(lead.id, stage.key, event.target.value)}><option value="">Move to…</option>{stages.filter((item) => item.key !== stage.key).map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}</select></div>; })}
@@ -359,7 +369,10 @@ export default function Leads() {
   const [picked, setPicked] = useState([]); // lead ids ticked for a bulk change
   const [bulkBusy, setBulkBusy] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
-  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(savedSize);
+  const [selecting, setSelecting] = useState(false); // checkboxes and bulk actions show only in select mode
+  const [shownKey, setShownKey] = useState(""); // which page/filter the rows on screen belong to
+  const listRef = useRef(null);
   const [dialog, setDialog] = useState(null); // "add" | "import" | { followUp: lead }
   const [revision, setRevision] = useState(0);
   const [calling, setCalling] = useState("");
@@ -367,6 +380,7 @@ export default function Leads() {
   const stage = params.get("stage") || "all";
   const view = params.get("view") === "pipeline" ? "pipeline" : "list";
   const selected = params.get("lead") || "";
+  const page = Math.max(1, Number.parseInt(params.get("page") || "1", 10) || 1);
   const patch = useCallback((changes) => { const next = new URLSearchParams(params); Object.entries(changes).forEach(([key, value]) => (value ? next.set(key, value) : next.delete(key))); setParams(next); }, [params, setParams]);
 
   useEffect(() => { cachedGet(`${base}/settings`, undefined, (next) => setSettings(next)).catch(() => {}); }, [base]);
@@ -379,16 +393,25 @@ export default function Leads() {
   const filterQuery = useMemo(() => filterParams(filters), [filters]);
   // The board has its own stage columns and never shows Trash, so Lost and Trash only filter the list.
   const boardQuery = useMemo(() => Object.fromEntries(Object.entries(filterQuery).filter(([key]) => key !== "status" && key !== "trashed")), [filterQuery]);
-  useEffect(() => { const timer = setTimeout(() => { setSearch(query.trim()); setPage(1); }, 350); return () => clearTimeout(timer); }, [query]);
-  useEffect(() => { setPage(1); setPicked([]); }, [stage, filters, search]);
+  useEffect(() => { const timer = setTimeout(() => setSearch(query.trim()), 350); return () => clearTimeout(timer); }, [query]);
+  // A new stage, filter or search starts again from page 1 with nothing ticked.
+  const listKey = `${stage}|${JSON.stringify(filters)}|${search}`;
+  const lastListKey = useRef(listKey);
+  useEffect(() => {
+    if (lastListKey.current === listKey) return;
+    lastListKey.current = listKey;
+    setPicked([]);
+    setParams((current) => { if (!current.get("page")) return current; const next = new URLSearchParams(current); next.delete("page"); return next; }, { replace: true });
+  }, [listKey, setParams]);
   const request = useRef(0);
   useEffect(() => {
     if (view === "pipeline" && !selected) return;
     const id = ++request.current;
-    const wanted = { page, limit: PAGE, ...(stage !== "all" ? { status: stage } : {}), ...(search ? { search } : {}), ...filterQuery };
-    cachedGet(`${base}/leads`, { params: wanted }, (next) => { if (id === request.current) { setData(next); setError(""); } })
+    const wanted = { page, limit: size, ...(stage !== "all" ? { status: stage } : {}), ...(search ? { search } : {}), ...filterQuery };
+    const key = JSON.stringify(wanted);
+    cachedGet(`${base}/leads`, { params: wanted }, (next) => { if (id === request.current) { setData(next); setShownKey(key); setError(""); } })
       .catch((e) => { if (id === request.current) setError(formatError(e.response?.data?.detail || e.message)); });
-  }, [base, view, selected, stage, search, filterQuery, page, revision]);
+  }, [base, view, selected, stage, search, filterQuery, page, size, revision]);
   useEffect(() => {
     if (view !== "pipeline" || selected) return undefined;
     let live = true;
@@ -430,12 +453,28 @@ export default function Leads() {
   };
   const agents = people.filter((person) => person.role === "sales_agent" && person.active);
   const partners = people.filter((person) => person.role === "channel_partner");
-  const pages = Math.max(1, Math.ceil((data?.total || 0) / PAGE));
+  const listTotal = data?.total || 0;
+  const pages = Math.max(1, Math.ceil(listTotal / size));
+  const wantedKey = JSON.stringify({ page, limit: size, ...(stage !== "all" ? { status: stage } : {}), ...(search ? { search } : {}), ...filterQuery });
+  const turning = Boolean(data) && shownKey !== wantedKey; // the old rows stay, dimmed, until the next page arrives
+  const goTo = (next) => {
+    const target = Math.min(Math.max(1, next), pages);
+    if (target === page) return;
+    patch({ page: target > 1 ? String(target) : "" });
+    const top = listRef.current;
+    if (top && top.getBoundingClientRect().top < 0) top.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const changeSize = (value) => { setSize(value); try { window.localStorage.setItem(SIZE_KEY, String(value)); } catch { /* private mode */ } patch({ page: "" }); };
+  const stopSelecting = () => { setSelecting(false); setPicked([]); };
+  const ticks = selecting && !filters.trashed;
+  const columns = ticks ? 6 : 5;
+  const openRow = (event, id) => { if (!ownControl(event)) patch({ lead: id }); };
+  const rowKey = (event, id) => { if ((event.key === "Enter" || event.key === " ") && event.target === event.currentTarget) { event.preventDefault(); patch({ lead: id }); } };
   const tabs = [["all", "All", total], ...open.map((state) => [state.key, state.label, counts[state.key] || 0])];
   const pipeline = view === "pipeline" && !selected;
 
   const stageTabs = (compact) => <div role="tablist" aria-label="Stage" className={compact ? "ld-chips" : "ld-tabs"}>{tabs.filter(([key]) => !compact || !selected || stageTone(key) !== "won").map(([key, label, count]) =>
-    <button key={key} role="tab" type="button" aria-selected={stage === key} onClick={() => patch({ stage: key === "all" ? "" : key })}>{label} {count}</button>)}</div>;
+    <button key={key} role="tab" type="button" aria-selected={stage === key} onClick={() => patch({ stage: key === "all" ? "" : key, page: "" })}>{label} {count}</button>)}</div>;
   const searchBox = (placeholder) => <label className="ld-search"><span className="ld-hidden">{placeholder}</span><span className="ld-search-icon">{searchIcon}</span>
     <input type="search" placeholder={placeholder} value={query} onChange={(event) => setQuery(event.target.value)} /></label>;
 
@@ -447,6 +486,7 @@ export default function Leads() {
       <nav aria-label="Leads and customers" className="ld-switch"><Link to={`/app/w/${ws.id}/leads`} aria-current="page">Leads</Link><Link to={`/app/w/${ws.id}/customers`}>Customers</Link></nav>
       <div className="ld-bar">{pipeline ? <div className="ld-board-info">{pipelineValue && <p className="ld-value">Pipeline value <b>{formatMoneyMinor(pipelineValue.value_minor, pipelineValue.currency)}</b></p>}<p className="ld-hint">Drag a card to change its stage</p></div> : stageTabs(false)}
         <div className="ld-tools">{searchBox("Search name, phone or campaign")}
+          {!pipeline && !filters.trashed && <button type="button" className="ld-btn" data-size="lg" aria-pressed={selecting} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>{selecting ? "Cancel" : "Select"}</button>}
           <button type="button" className="ld-btn" data-size="lg" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}>Filters{activeFilters ? ` · ${activeFilters}` : ""}</button>
           <div role="group" aria-label="View" className="ld-view"><button type="button" aria-pressed={view === "list"} onClick={() => patch({ view: "" })}>List</button><button type="button" aria-pressed={view === "pipeline"} onClick={() => patch({ view: "pipeline" })}>Pipeline</button></div></div></div>
       {showFilters && <section className="ld-filters" aria-label="Filters">
@@ -475,19 +515,21 @@ export default function Leads() {
         <LeadPanel key={selected} base={base} wsId={ws.id} leadId={selected} settings={settings} currency={ws.currency || "INR"} revision={revision} snapshot={snapshots[selected]} approval={aiActions[selected]} onSettings={setSettings} onClose={() => patch({ lead: "" })} onChanged={refresh} onFollowUp={(lead, autoSuggest) => setDialog({ followUp: lead, autoSuggest })} />
       </div>
     ) : <>
-      {picked.length > 0 && <section className="ld-bulk" aria-label="Bulk actions"><b>{picked.length} selected</b>
-        <select className="sm-input" aria-label="Change stage of the selected leads" disabled={bulkBusy} value="" onChange={(event) => event.target.value && bulk({ action: "stage", status: event.target.value }, "moved")}><option value="">Change stage…</option>{states.map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}</select>
-        <select className="sm-input" aria-label="Assign the selected leads" disabled={bulkBusy || !agents.length} value="" onChange={(event) => event.target.value && bulk({ action: "assign", sales_assignment: { sales_agent_id: event.target.value } }, "assigned")}><option value="">{agents.length ? "Assign to…" : "No sales agents yet"}</option>{agents.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select>
-        <button type="button" className="ld-btn" onClick={askManager}>Ask the AI Manager</button>
-        <button type="button" className="ld-btn" disabled={bulkBusy} onClick={() => window.confirm(`Move ${picked.length} lead${picked.length === 1 ? "" : "s"} to Trash? You can restore them from the Trash filter.`) && bulk({ action: "archive" }, "moved to Trash")}>Move to Trash</button>
-        <button type="button" className="sm-link" onClick={() => setPicked([])}>Clear</button></section>}
-      <section aria-label="Leads" className="ld-list"><div className="ld-scroll"><table>
-        <thead><tr><th scope="col" className="ld-tick">{!filters.trashed && <input type="checkbox" aria-label="Select all leads on this page" checked={allPicked} onChange={() => setPicked(allPicked ? [] : leads.map((lead) => lead.id))} />}</th><th scope="col">Lead</th><th scope="col">Stage</th><th scope="col">Last response</th><th scope="col">Next action</th><th scope="col"><span className="ld-hidden">Actions</span></th></tr></thead>
+      {ticks && <section className="ld-bulk" aria-label="Bulk actions"><b>{picked.length ? `${picked.length} selected` : "Tick the leads to change together"}</b>
+        <select className="sm-input" aria-label="Change stage of the selected leads" disabled={bulkBusy || !picked.length} value="" onChange={(event) => event.target.value && bulk({ action: "stage", status: event.target.value }, "moved")}><option value="">Change stage…</option>{states.map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}</select>
+        <select className="sm-input" aria-label="Assign the selected leads" disabled={bulkBusy || !agents.length || !picked.length} value="" onChange={(event) => event.target.value && bulk({ action: "assign", sales_assignment: { sales_agent_id: event.target.value } }, "assigned")}><option value="">{agents.length ? "Assign to…" : "No sales agents yet"}</option>{agents.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select>
+        <button type="button" className="ld-btn" disabled={!picked.length} onClick={askManager}>Ask the AI Manager</button>
+        <button type="button" className="ld-btn" disabled={bulkBusy || !picked.length} onClick={() => window.confirm(`Move ${picked.length} lead${picked.length === 1 ? "" : "s"} to Trash? You can restore them from the Trash filter.`) && bulk({ action: "archive" }, "moved to Trash")}>Move to Trash</button>
+        {picked.length > 0 && <button type="button" className="sm-link" onClick={() => setPicked([])}>Clear</button>}
+        <button type="button" className="ld-btn" onClick={stopSelecting}>Cancel</button></section>}
+      <section aria-label="Leads" className="ld-list" ref={listRef} data-turning={turning || undefined} aria-busy={turning || undefined}><div className="ld-scroll"><table>
+        <thead><tr>{ticks && <th scope="col" className="ld-tick"><input type="checkbox" aria-label="Select all leads on this page" checked={allPicked} onChange={() => setPicked(allPicked ? [] : leads.map((lead) => lead.id))} /></th>}<th scope="col">Lead</th><th scope="col">Stage</th><th scope="col">Last response</th><th scope="col">Next action</th><th scope="col"><span className="ld-hidden">Actions</span></th></tr></thead>
         <tbody>
           {leads.map((lead) => { const snapshot = snapshots[lead.id]; const next = snapshot?.next_action; const action = aiActions[lead.id]; const [line, tone] = leadStatusLine(lead, snapshot); const [owner, ownerTone] = nextOwner(lead, snapshot, action);
             const ownerText = owner && <span className="ld-owner" data-owner={ownerTone}> · {owner}</span>;
-            return <tr key={lead.id} data-picked={picked.includes(lead.id) || undefined}>
-              <td className="ld-tick">{!filters.trashed && <input type="checkbox" aria-label={`Select ${leadName(lead)}`} checked={picked.includes(lead.id)} onChange={() => toggle(lead.id)} />}</td>
+            return <tr key={lead.id} className="ld-row" tabIndex={0} aria-label={`Open ${leadName(lead)}`} data-picked={picked.includes(lead.id) || undefined}
+              onClick={(event) => openRow(event, lead.id)} onKeyDown={(event) => rowKey(event, lead.id)}>
+              {ticks && <td className="ld-tick"><input type="checkbox" aria-label={`Select ${leadName(lead)}`} checked={picked.includes(lead.id)} onChange={() => toggle(lead.id)} /></td>}
               <td><button type="button" className="ld-name" onClick={() => patch({ lead: lead.id })}>{leadName(lead)}</button><div>{[company(lead), source(lead)].filter(Boolean).join(" · ")}</div></td>
               <td><StagePill stage={lead.status} states={states} /></td>
               <td className="ld-last">{snapshot?.last_response ? <><p>{snapshot.last_response}</p><p>{[snapshot.last_response_source, dayLabel(snapshot.last_response_at)].filter(Boolean).join(" · ")}</p></> : <p className="ld-muted">—</p>}</td>
@@ -496,13 +538,20 @@ export default function Leads() {
                 : line ? <p><span data-tone={tone}>{line}</span>{ownerText}</p> : <p className="ld-muted">—</p>}</td>
               <td>{!filters.trashed && <button type="button" className="ld-mini" onClick={() => setDialog({ followUp: lead })}>Follow up</button>}</td>
             </tr>; })}
-          {data && leads.length === 0 && <tr><td colSpan={6} className="ld-none">{search || activeFilters || stage !== "all" ? "No leads match. Try another stage or clear the search." : "No leads yet. Add your first lead or connect a lead source in Settings."}</td></tr>}
-          {!data && !error && <tr><td colSpan={6} className="ld-none"><Loader2 size={16} className="sm-spin" /> Loading leads…</td></tr>}
+          {data && leads.length === 0 && <tr><td colSpan={columns} className="ld-none">{search || activeFilters || stage !== "all" ? "No leads match. Try another stage or clear the search." : "No leads yet. Add your first lead or connect a lead source in Settings."}</td></tr>}
+          {!data && !error && <tr><td colSpan={columns} className="ld-none"><Loader2 size={16} className="sm-spin" /> Loading leads…</td></tr>}
         </tbody></table></div></section>
       <div className="ld-cards">{stageTabs(true)}{searchBox("Search leads")}
         {leads.map((lead) => { const [line, tone] = leadStatusLine(lead, snapshots[lead.id]); return <button type="button" key={lead.id} className="ld-phone-card" onClick={() => patch({ lead: lead.id })}>
           <span><span>{leadName(lead)}</span><span>{company(lead) || source(lead)}</span>{line && <span data-tone={tone}>{line}</span>}</span><StagePill stage={lead.status} states={states} /></button>; })}</div>
-      {pages > 1 && <nav className="ld-pager" aria-label="Pages"><button type="button" className="ld-mini" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><span>Page {page} of {pages}</span><button type="button" className="ld-mini" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button></nav>}
+      {listTotal > 0 && <nav className="ld-pager" aria-label="Pages">
+        <span className="ld-pager-count" role="status">Showing {Math.min((page - 1) * size + 1, listTotal)}–{Math.min(page * size, listTotal)} of {listTotal}</span>
+        {pages > 1 && <div className="ld-pager-pages">
+          <button type="button" className="ld-page" aria-label="Previous page" disabled={page <= 1} onClick={() => goTo(page - 1)}>‹</button>
+          {pageList(page, pages).map((item, index) => item === "…" ? <span key={`gap${index}`} className="ld-page-gap" aria-hidden="true">…</span>
+            : <button key={item} type="button" className="ld-page" aria-label={`Page ${item}`} aria-current={item === page ? "page" : undefined} onClick={() => goTo(item)}>{item}</button>)}
+          <button type="button" className="ld-page" aria-label="Next page" disabled={page >= pages} onClick={() => goTo(page + 1)}>›</button></div>}
+        <label className="ld-pager-size">Rows<select className="sm-input" aria-label="Leads per page" value={size} onChange={(event) => changeSize(Number(event.target.value))}>{PAGE_SIZES.map((value) => <option key={value} value={value}>{value}</option>)}</select></label></nav>}
       <p className="ld-foot">Filters include created date, lead source, acquisition channel, sales agent, channel partner, tags, Lost, Junk, test leads and Trash. Select several leads to change stage, assign or ask the AI Manager to act on them together.</p>
     </>}
 

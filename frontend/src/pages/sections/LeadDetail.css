@@ -127,3 +127,13 @@ button.lx-tag { cursor: pointer; }
   .lx-phone-card .ld-btn, .lx-phone-toggle { width: 100%; height: 48px; justify-content: center; }
   .lx-qual, .lx-fields { grid-template-columns: 1fr; }
 }
+
+/* Phone widths (360-414px): fields, history and details shrink instead of pushing the page sideways. */
+@media (max-width: 760px) {
+  .lx-inline .sm-field { min-width: 0; flex-basis: 100%; }
+  .lx-history p:first-child { flex-wrap: wrap; }
+  .lx-details div { grid-template-columns: 84px minmax(0, 1fr); }
+  .lx-details dd { min-width: 0; overflow-wrap: anywhere; }
+  .lx .ld-box { padding: 16px; }
+  .lx-menu { max-width: calc(100vw - 32px); }
+}

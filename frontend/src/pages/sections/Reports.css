@@ -100,3 +100,12 @@
 .rp-quality-rows [data-kind="not_reviewed"] .rp-bar span { background: var(--sm-text-secondary); }
 .rp-quality-rows b { min-width: 36px; text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) { .rp-filters { flex-direction: column; align-items: stretch; } .rp-dates { flex-wrap: wrap; } .rp-quality-body { grid-template-columns: 1fr; } }
+
+/* Phone widths (360-414px): tables without their own scroll box scroll inside the card, never the page. */
+@media (max-width: 760px) {
+  .rp-sources td { width: auto; padding-left: 8px; }
+  .rp-table.rp-sources:not(.rp-roles):not(.rp-profiles) { display: block; max-width: 100%; overflow-x: auto; }
+  .rp-funnel > div > span:first-child { width: 84px; }
+  .rp-card-head > * { min-width: 0; }
+  .rp-dates .sm-input { min-width: 0; }
+}

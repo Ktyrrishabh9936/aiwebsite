@@ -252,3 +252,11 @@
   .sm .hm-ask { right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); }
   .hm-chat { inset: 0; width: auto; height: auto; border: 0; border-radius: 0; }
 }
+
+/* Phone widths (360-414px): header and alert buttons wrap instead of pushing the page sideways. */
+@media (max-width: 760px) {
+  .hm-head > * { min-width: 0; max-width: 100%; }
+  .hm-head-actions, .hm-alert-actions, .hm-need-actions { flex-wrap: wrap; }
+  .hm-head-actions > *, .hm-alert-actions > *, .hm-need-actions > * { min-width: 0; }
+  .hm-hero > div { flex-basis: 100%; min-width: 0; }
+}

@@ -1286,40 +1286,24 @@ async def log_call_note(db, ws_id, lead_id, payload, body):
     status = call_status or hangup_cause
     direction = str(body.get("call_direction") or payload.get("Direction") or "").strip() or "outbound"
     note_key = f"{call_uuid}:{status}:{body.get('event', 'call')}"
-    if call_uuid:
-        existing = await db.crm_leads.find_one({
-            "workspace_id": ws_id,
-            "_id": ObjectId(lead_id),
-            "lead_notes.call_key": note_key,
-        })
-        if existing:
-            return decorate_lead(lead, await ensure_crm_settings(db, ws_id))
     note_body = body.get("body") or f"{direction.title()} Plivo call {status or 'updated'}"
-    if hangup_cause and hangup_cause not in note_body:
-        note_body = f"{note_body} (hangup: {hangup_cause})"
-    note = normalize_lead_note({
-        "body": note_body,
+    # The call's one note is updated in place; every step is kept in COLLECTION below.
+    note_changes = {
         "author": "Plivo",
-        "source": "call_agent",
         "call_provider": "plivo",
         "call_id": call_uuid,
-        "direction": direction,
-        "duration": payload.get("Duration") or payload.get("RecordingDuration") or "",
-        "outcome": body.get("outcome") or status,
-        "transcript": payload.get("Transcription") or payload.get("transcript") or "",
-        "summary": body.get("summary") or status,
-    })
-    note.update({
-        "call_key": note_key,
-        "call_direction": direction,
         "call_uuid": call_uuid,
+        "direction": direction,
+        "call_direction": direction,
         "from_number": normalize_phone(payload.get("From") or payload.get("CallerName") or body.get("from_number")),
         "to_number": normalize_phone(payload.get("To") or body.get("to_number")),
         "status": status,
         "call_status": call_status,
         "hangup_cause": hangup_cause,
+        "duration": str(payload.get("Duration") or payload.get("RecordingDuration") or ""),
+        "transcript": payload.get("Transcription") or payload.get("transcript") or "",
         "recording_url": payload.get("RecordUrl") or payload.get("RecordingUrl") or "",
-    })
+    }
     set_updates = {"updated_at": now_iso()}
     recording_url = payload.get("RecordUrl") or payload.get("RecordingUrl") or payload.get("recording_url") or ""
     duration = payload.get("Duration") or payload.get("RecordingDuration") or payload.get("duration") or ""
@@ -1348,13 +1332,12 @@ async def log_call_note(db, ws_id, lead_id, payload, body):
     if duration:
         set_updates.setdefault("qualification_call.duration", str(duration))
         set_updates.setdefault("communication_summary.last_duration", str(duration))
-    await db.crm_leads.update_one(
-        {"workspace_id": ws_id, "_id": ObjectId(lead_id)},
-        {"$push": {"lead_notes": note}, "$set": set_updates},
-    )
+    from call_notes import refs_for, upsert_call_note
+    note = await upsert_call_note(db, ws_id, lead_id, refs_for("", call_uuid), note_changes,
+                                  label="Inbound call" if direction == "inbound" else "Call", extra_set=set_updates)
     await db[COLLECTION].update_one(
         {"workspace_id": ws_id, "lead_id": str(lead_id), "call_key": note_key},
-        {"$setOnInsert": {"created_at": now_iso()}, "$set": {"payload": dict(payload), "note": note, "updated_at": now_iso()}},
+        {"$setOnInsert": {"created_at": now_iso()}, "$set": {"payload": dict(payload), "note": note, "step": note_body, "updated_at": now_iso()}},
         upsert=True,
     )
     settings = await ensure_crm_settings(db, ws_id)
@@ -1871,20 +1854,12 @@ async def schedule_first_qualification_call(db, ws_id, lead_id, delay_minutes=No
         "auto_triggered": False,
         "updated_at": now,
     }
-    note = normalize_lead_note({
-        "body": f"AI qualification call scheduled for {scheduled['scheduled_for']}.",
-        "author": "System",
-        "source": "call_agent",
-        "call_provider": profile.voice_provider,
-        "direction": "outbound",
-        "outcome": "scheduled",
-        "summary": "AI qualification call scheduled",
-    })
-    note.update({"call_key": f"qualification_scheduled:{lead_id}:{scheduled['scheduled_for']}", "status": "scheduled", "call_status": "scheduled"})
-    await db.crm_leads.update_one(
-        {"workspace_id": ws_id, "_id": ObjectId(lead_id)},
-        {"$set": {"qualification_call": scheduled, "updated_at": now}, "$push": {"lead_notes": note}},
-    )
+    from call_notes import upsert_call_note, when_label
+    await upsert_call_note(db, ws_id, lead_id, [], {
+        "author": "System", "call_provider": profile.voice_provider, "direction": "outbound", "call_direction": "outbound",
+        "status": "scheduled", "call_status": "scheduled", "scheduled_for": scheduled["scheduled_for"],
+        "next_try": when_label(scheduled_at.astimezone(_workflow_zone(workflow))),
+    }, claim_scheduled=True, extra_set={"qualification_call": scheduled})
     settings = await ensure_crm_settings(db, ws_id)
     return {"status": "scheduled", "scheduled_for": scheduled["scheduled_for"], "lead": decorate_lead(await db.crm_leads.find_one({"workspace_id": ws_id, "_id": ObjectId(lead_id)}), settings)}
 
@@ -1898,20 +1873,11 @@ async def cancel_scheduled_qualification_call(db, ws_id, lead_id, cancelled_by="
         raise HTTPException(status_code=400, detail="Only scheduled qualification calls can be cancelled")
     now = now_iso()
     qualification.update({"status": "cancelled", "cancelled_at": now, "cancelled_by": str(cancelled_by or "admin"), "updated_at": now})
-    note = normalize_lead_note({
-        "body": "Scheduled AI qualification call cancelled by admin.",
-        "author": "System",
-        "source": "call_agent",
-        "call_provider": qualification.get("provider", "plivo"),
-        "direction": "outbound",
-        "outcome": "cancelled",
-        "summary": "Scheduled call cancelled",
-    })
-    note.update({"call_key": f"qualification_cancelled:{lead_id}:{now}", "status": "cancelled", "call_status": "cancelled"})
-    await db.crm_leads.update_one(
-        {"workspace_id": ws_id, "_id": ObjectId(lead_id)},
-        {"$set": {"qualification_call": qualification, "updated_at": now}, "$push": {"lead_notes": note}},
-    )
+    from call_notes import upsert_call_note
+    await upsert_call_note(db, ws_id, lead_id, [], {
+        "author": "System", "call_provider": qualification.get("provider", "plivo"),
+        "status": "cancelled", "call_status": "cancelled", "next_try": "", "error": "",
+    }, claim_scheduled=True, extra_set={"qualification_call": qualification})
     settings = await ensure_crm_settings(db, ws_id)
     return {"ok": True, "status": "cancelled", "lead": decorate_lead(await db.crm_leads.find_one({"workspace_id": ws_id, "_id": ObjectId(lead_id)}), settings)}
 
@@ -2023,31 +1989,31 @@ async def record_qualification_attempt(db, ws_id, lead_id, status, payload=None,
     identifiers = extract_provider_identifiers(response)
     call_uuid = identifiers.get("call_uuid") or identifiers.get("request_uuid") or ""
     agent_snapshot = agent_config_snapshot(agent_config) if agent_config else {}
-    note = normalize_lead_note({
-        "body": f"AI qualification call {status}" + (f": {error}" if error else ""),
-        "author": (agent_config or {}).get("provider", "plivo").title(),
-        "source": "call_agent",
-        "call_provider": (agent_config or {}).get("provider", "plivo"),
+    previous = ((await db.crm_leads.find_one({"workspace_id": ws_id, "_id": ObjectId(lead_id)}, {"qualification_call": 1})) or {}).get("qualification_call") or {}
+    provider = (agent_config or {}).get("provider", "plivo")
+    same_attempt = previous.get("status") == "scheduled" or bool(session_id) and previous.get("session_id") == str(session_id)
+    # One note per call attempt: placed, then rewritten in place as the call moves on. The steps stay in COLLECTION.
+    note_changes = {
+        "author": provider.title(),
+        "call_provider": provider,
         "call_id": call_uuid,
-        "direction": "outbound",
-        "outcome": status,
-        "summary": error or status,
-    })
-    note.update({
-        "call_key": f"qualification:{call_uuid or now}:{status}",
-        "call_direction": "outbound",
         "call_uuid": call_uuid,
+        "session_id": str(session_id or ""),
+        "direction": "outbound",
+        "call_direction": "outbound",
         "from_number": normalize_phone(payload.get("from_number")),
         "to_number": normalize_phone(payload.get("to_number") or payload.get("phone_number") or payload.get("to")),
         "status": status,
         "call_status": status,
+        "outcome": "",
+        "next_try": "",
+        "scheduled_for": "",
+        "error": error,
         "hangup_cause": response.get("HangupCause") or response.get("hangup_cause") or "",
-    })
-    if agent_snapshot:
-        note["agent_config_id"] = agent_snapshot.get("id") or ""
-        note["agent_display_name"] = agent_snapshot.get("display_name") or ""
-    if session_id:
-        note["session_id"] = str(session_id)
+        "attempt": previous.get("retry_attempt") if same_attempt else None,
+        "agent_config_id": agent_snapshot.get("id") or "",
+        "agent_display_name": agent_snapshot.get("display_name") or "",
+    }
     qualification = {
         "status": status,
         "provider": (agent_config or {}).get("provider", "plivo"),
@@ -2064,17 +2030,15 @@ async def record_qualification_attempt(db, ws_id, lead_id, status, payload=None,
         "trigger_response": response,
         "updated_at": now,
     }
-    await db.crm_leads.update_one(
-        {"workspace_id": ws_id, "_id": ObjectId(lead_id)},
-        {
-            "$set": {"qualification_call": qualification, "updated_at": now},
-            "$push": {"lead_notes": note},
-        },
-    )
+    if same_attempt and previous.get("retry_attempt"):
+        qualification["retry_attempt"] = previous["retry_attempt"]
+    from call_notes import refs_for, upsert_call_note
+    await upsert_call_note(db, ws_id, lead_id, refs_for(session_id, call_uuid), note_changes, claim_scheduled=True,
+                           extra_set={"qualification_call": qualification})
     await db[COLLECTION].insert_one({
         "workspace_id": ws_id,
         "lead_id": str(lead_id),
-        "call_key": note["call_key"],
+        "call_key": f"qualification:{call_uuid or now}:{status}",
         "kind": "ai_qualification",
         "status": status,
         "session_id": str(session_id or ""),
@@ -2408,19 +2372,9 @@ async def _start_qualification_call(db, ws_id, lead_id, request: Request, auto=F
             "lead_context": context,
             "lead_context_source": context_source,
             "lead_context_version": "v1",
+            # The briefing is a step of the call: it is kept on the call session, not as a lead note.
+            "lead_context_note": f"Lead context prepared using {context_source.replace('_', ' ')} mode",
         })
-        context_note = normalize_lead_note({
-            "body": "Prepared the dynamic campaign and CRM briefing for this qualification call.",
-            "author": "Lead Context Agent",
-            "source": "lead_context_agent",
-            "call_provider": provider.name,
-            "summary": f"Lead context prepared using {context_source.replace('_', ' ')} mode",
-        })
-        context_note.update({"call_key": f"lead_context:{session_id}", "context_source": context_source})
-        await db.crm_leads.update_one(
-            {"workspace_id": ws_id, "_id": ObjectId(lead_id)},
-            {"$push": {"lead_notes": context_note}, "$set": {"updated_at": now_iso()}},
-        )
     else:
         # No per-lead briefing is prepared for this voice set-up: say so on the call record instead of leaving it blank.
         await update_call_session(db, ws_id, session_id, {

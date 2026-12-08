@@ -57,7 +57,8 @@
 .lt-empty { padding: 20px; border: 1px dashed var(--sm-border); border-radius: var(--sm-radius-card); color: var(--sm-text-secondary); }
 
 /* Notes */
-.lt-notes { max-height: 440px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: var(--sm-radius-card); border: 1px solid var(--sm-border); background: var(--sm-bg-secondary); }
+/* The add box sits first and the list flows with the page or panel: one scroll, never a small box inside a scrolling panel. */
+.lt-notes { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: var(--sm-radius-card); border: 1px solid var(--sm-border); background: var(--sm-bg-secondary); }
 .lt-note { padding: 12px 14px; border-radius: var(--sm-radius-card); background: var(--sm-surface); border: 1px solid var(--sm-border); display: flex; flex-direction: column; gap: 6px; }
 .lt-note[data-kind="call"] { border-color: rgba(255, 90, 31, 0.4); }
 .lt-note-tag { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; color: var(--sm-text-secondary); }
@@ -71,7 +72,12 @@
 .sm .lt-icon-btn[data-kind="primary"] { border: 0; background: var(--sm-mars-orange); color: var(--sm-on-primary); }
 .sm .lt-icon-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .lt-note-add { display: flex; align-items: flex-end; gap: 8px; }
-.lt-note-add textarea { flex: 1; }
+.lt-note-add textarea { flex: 1; min-width: 0; }
+.sm .lt-note-add .lt-area { min-height: 56px; }
+
+/* Side panel: the panel body is the one scroll. The tab bar stays at its top, and on Notes the add box stays right under it. */
+.ld-panel-body > .lt > .lt-tabs { position: sticky; top: 0; z-index: 3; background: var(--sm-bg-secondary); }
+.ld-panel-body .lt-notes-tab .lt-note-add { position: sticky; top: 45px; z-index: 2; padding: 8px 0; margin: -8px 0 0; background: var(--sm-bg-secondary); }
 
 /* Qualification review */
 .lt-verdict { border: 0; margin: 0; padding: 0; min-width: 0; }
@@ -96,8 +102,6 @@
 
 @media (max-width: 760px) {
   .lt-verdict > div { grid-template-columns: 1fr; }
-  .lt-note-add { flex-direction: column; align-items: stretch; }
-  .sm .lt-note-add .lt-icon-btn { width: 100%; }
 }
 
 .lt-lost { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin: 4px 0 12px; }

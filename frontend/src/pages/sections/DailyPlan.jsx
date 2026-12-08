@@ -252,7 +252,7 @@ export default function DailyPlan() {
 }
 
 /** Change how, by whom and when a planned action is done, and what its email says. */
-function ActionEditor({ item, agents, wsId, zone, act, onClose, onRemove, quick = [], busy = "" }) {
+export function ActionEditor({ item, agents, wsId, zone, act, onClose, onRemove, quick = [], busy = "" }) {
   const kinds = (item.allowed?.length ? item.allowed : [item.kind]).filter((kind) => kind === "task" || agentsFor(agents, item, kind).length > 0 || kind === item.kind);
   const [kind, setKind] = useState(item.kind);
   const [agentId, setAgentId] = useState(item.agent_id || "");

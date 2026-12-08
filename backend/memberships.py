@@ -138,7 +138,8 @@ async def accept_invitation(token: str, request: Request):
 
 def visible_notes(lead):
     from qualification_service import audit_payload
-    return [audit_payload(note) for note in (lead.get("lead_notes") or []) if isinstance(note, dict) and note.get("source") not in {"private", "internal_private"}]
+    from call_notes import collapse_call_notes
+    return collapse_call_notes([audit_payload(note) for note in (lead.get("lead_notes") or []) if isinstance(note, dict) and note.get("source") not in {"private", "internal_private"}])
 
 
 def member_view(lead):

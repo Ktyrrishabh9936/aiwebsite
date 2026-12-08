@@ -127,7 +127,6 @@ class CRMLeadUpdateService:
         self.db = db
 
     async def apply(self, ws_id, lead, call, result, profile, profile_id, event, history_id, attempts):
-        from crm import normalize_lead_note
         from plivo_calls import ensure_calling_workflow_config, next_calling_window_start
         now = event["received_at"]
         model = result.model_dump(mode="json")
@@ -137,7 +136,7 @@ class CRMLeadUpdateService:
         category = "junk" if result.lead_status == LeadStatus.JUNK else "hot" if qualified and result.lead_temperature in {"HOT", "VERY_HOT"} else "warm" if qualified else ""
         q.update({"provider": call.provider, "call_uuid": call.provider_call_id, "status": "completed" if result.call_outcome in {Outcome.CONNECTED, Outcome.CALLBACK_REQUESTED, Outcome.DND_REQUESTED} else "failed", "qualification_status": qualification_status, "qualification_category": category, "qualification_score": result.qualification_score, "summary": result.conversation_summary or result.qualification_reason, "transcript": call.transcript, "recording_url": call.recording_url, "duration": str(call.duration_seconds), "call_timestamp": now, "result_status": "received", "crm_sync_status": "synced", "qualification_processing_status": result.lead_status.value.lower(), "qualification_profile_id": profile_id, "engine_result": model, "updated_at": now})
         q.pop("scheduled_for", None)
-        retry_note = ""
+        next_try = ""
         if result.next_action in {"RETRY_CALL", "CALLBACK"}:
             # Necessary work: retries and callbacks the lead asked for run on their own, whatever the daily plan says.
             from call_retry import HARD_CAP, next_retry, times_of
@@ -160,8 +159,8 @@ class CRMLeadUpdateService:
                     q.update({"status": "scheduled", "scheduled_for": at.isoformat(), "trigger_mode": "callback" if callback else "retry", "auto_triggered": False,
                               "retry_reason": reason, "retry_attempt": attempts + 1, "retry_limit": cap})
                     from call_retry import _zone
-                    local = at.astimezone(_zone(workflow))
-                    retry_note = f"{reason} Next try: {local.strftime('%a %d %b')}, {local.strftime('%I:%M %p').lstrip('0')}.".strip()
+                    from call_notes import when_label
+                    next_try = when_label(at.astimezone(_zone(workflow)))
         updates = {"last_call_outcome": result.call_outcome.value, "call_outcome": result.call_outcome.value,
             "last_call_at": (call.ended_at or call.started_at or parse_time(now)).isoformat(), "lead_status": result.lead_status.value,
             **{key: model[key] for key in ("qualification_score", "lead_temperature", "confidence_score", "qualification_reason", "disqualification_reason", "qualification_data", "next_action", "callback_at", "retry_eligible", "conversation_summary")},
@@ -177,11 +176,18 @@ class CRMLeadUpdateService:
             updates.pop("status", None)
         if result.call_outcome == Outcome.DND_REQUESTED:
             updates["do_not_call"] = True
-        note = normalize_lead_note({"body": f"{result.call_outcome.value} · {result.lead_status.value}: {result.qualification_reason}" + ("\n" + retry_note if retry_note else ""), "source": "call_agent", "author": "Qualification Engine", "call_provider": call.provider, "call_id": call.provider_call_id, "summary": result.conversation_summary, "transcript": call.transcript})
-        note.update({"id": str(event["_id"]), "created_at": now, "call_key": str(event["_id"]), "status": q["status"], "qualification_score": result.qualification_score, "recording_url": call.recording_url})
         from meta_fields import pending_sheet_sync
         updates.update(pending_sheet_sync(lead, updates.get("status", lead.get("status", "new"))))
-        await self.db.crm_leads.update_one({"_id": lead["_id"], "workspace_id": ws_id}, {"$set": updates, "$addToSet": {"lead_notes": note}})
+        # The result rewrites the call's one note in place ("AI call · no answer · 2nd try · next try …").
+        from call_notes import refs_for, upsert_call_note
+        same_call = (lead.get("qualification_call") or {}).get("call_uuid") == call.provider_call_id
+        await upsert_call_note(self.db, ws_id, str(lead["_id"]), refs_for(q.get("session_id") if same_call else "", call.provider_call_id), {
+            "author": "Qualification Engine", "call_provider": call.provider, "call_id": call.provider_call_id, "call_uuid": call.provider_call_id,
+            "status": q["status"], "outcome": result.call_outcome.value, "lead_status": result.lead_status.value, "error": "",
+            "summary": result.conversation_summary or result.qualification_reason, "transcript": call.transcript,
+            "recording_url": call.recording_url, "duration": str(call.duration_seconds or ""), "qualification_score": result.qualification_score,
+            "attempt": attempts, "next_try": next_try, "result_event_id": str(event["_id"]),
+        }, extra_set=updates)
         if result.next_action in {"FOLLOW_UP", "SALES_CALL", "SITE_VISIT", "BOOK_DEMO", "SEND_QUOTATION"} or result.next_action == "CALLBACK" and q["status"] != "scheduled":
             task_id = stable_id("qualification_action", ws_id, history_id, result.next_action)
             await self.db.tasks.update_one({"_id": task_id}, {"$setOnInsert": {"workspace_id": ws_id, "lead_id": str(lead["_id"]), "source": "qualification_engine", "call_history_id": str(history_id), "title": result.next_action.replace("_", " ").title(), "objective": result.qualification_reason, "agent": "sales", "deliverable_type": "crm_follow_up", "requires_approval": True, "status": "pending", "scheduled_time": now, "action_type": result.next_action, "created_at": now}}, upsert=True)

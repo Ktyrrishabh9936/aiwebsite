@@ -193,3 +193,11 @@
 @media (max-width: 1180px) { .sm .cw-flow { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .sm .cw-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sm .cw-tile { flex-basis: 40%; } }
 @media (max-width: 420px) { .sm .cw-flow { grid-template-columns: 1fr; } }
+
+/* Phone widths (360-414px): headings, banners and model rows wrap instead of pushing the page sideways. */
+@media (max-width: 760px) {
+  .sm .cw-head > *, .sm .cw-banner > *, .sm .cw-model > * { min-width: 0; max-width: 100%; }
+  .sm .cw-banner p { flex-basis: 100%; }
+  .sm .cw-hero h1 { font-size: 26px; line-height: 32px; }
+  .sm .cw-char-art { height: 200px; }
+}

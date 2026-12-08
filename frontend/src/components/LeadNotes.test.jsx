@@ -23,6 +23,7 @@ test("shared lead notes display call responses, transcripts and WhatsApp history
   expect(container.querySelector('[title="Remove note"]')).toBeNull();
   const remove = jest.fn();
   await act(async () => root.render(<LeadNotes notes={notes} onAdd={async () => true} onDelete={remove} />));
-  await act(async () => container.querySelector('[title="Remove note"]').click());
+  const removes = container.querySelectorAll('[title="Remove note"]');
+  await act(async () => removes[removes.length - 1].click()); // newest first: the call note is last
   expect(remove).toHaveBeenCalledWith("call");
 });

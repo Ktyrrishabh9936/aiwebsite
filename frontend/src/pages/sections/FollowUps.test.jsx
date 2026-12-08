@@ -4,10 +4,11 @@ import FollowUps, { dayKey, monthCells, taskKind } from "./FollowUps";
 import api from "../../lib/api";
 
 const mockShell = { reloadCounts: jest.fn() };
-jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: { id: "w1" }, shell: mockShell }), useSearchParams: () => [new URLSearchParams(""), jest.fn()],
+const mockSetParams = jest.fn();
+jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: { id: "w1" }, shell: mockShell }), useSearchParams: () => { const [query, setQuery] = require("react").useState(() => new URLSearchParams("")); return [query, (next) => { mockSetParams(next.toString()); setQuery(new URLSearchParams(next)); }]; },
   Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
 jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), post: jest.fn(), patch: jest.fn() } }));
-jest.mock("../../lib/timezone", () => ({ inputToUtc: (value) => `${value}:00Z` }));
+jest.mock("../../lib/timezone", () => ({ inputToUtc: (value) => `${value}:00Z`, zonedInput: (value) => String(value).slice(0, 16) }));
 jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn(), message: jest.fn() } }));
 
 const at = (days, hour) => { const date = new Date(); date.setHours(hour, 0, 0, 0); date.setDate(date.getDate() + days); return date.toISOString(); };
@@ -38,9 +39,9 @@ afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMo
 test("today mixes your follow-ups with the AI's, and the other tabs split them by time and owner", async () => {
   await act(async () => root.render(<FollowUps />));
   await flush();
-  expect([...container.querySelectorAll('[aria-label="When"] button')].map((tab) => tab.textContent)).toEqual(["Today 2", "Overdue 1", "This week 4", "Calendar", "Done"]);
+  expect([...container.querySelectorAll('[aria-label="When"] button')].map((tab) => tab.textContent)).toEqual(["Today 2", "Overdue 1", "This week 4", "Done"]);
   const rows = () => [...container.querySelectorAll(".fu-list li")].map((row) => row.textContent);
-  expect(rows()).toEqual(["11:00Priya SharmaSend the proposalYouDone", "16:00Ananya MehtaAI call: answer her question on timelinesAI · Ping"]);
+  expect(rows()).toEqual(["11:00Priya SharmaSend the proposalYouDone", "16:00Ananya MehtaAI call: answer her question on timelinesAI · PingEdit"]);
   expect(container.querySelector(".fu-list a").getAttribute("href")).toBe("/app/w/w1/leads/lead-r1");
   expect(container.querySelector(".fu-side").textContent).toContain("Rahul Kapoor: Chase the proposal — 4 days overdue.");
   expect(taskKind("Onboarding call")).toBe("won");
@@ -69,7 +70,7 @@ test("today mixes your follow-ups with the AI's, and the other tabs split them b
   await act(async () => button("Today 2").click());
 
   await act(async () => button("AI").click());
-  expect(rows()).toEqual(["16:00Ananya MehtaAI call: answer her question on timelinesAI · Ping"]);
+  expect(rows()).toEqual(["16:00Ananya MehtaAI call: answer her question on timelinesAI · PingEdit"]);
   await act(async () => button("Everyone").click());
   await act(async () => button("Done").click());
   await flush();
@@ -81,9 +82,12 @@ test("today mixes your follow-ups with the AI's, and the other tabs split them b
   await flush();
   expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/crm/reminders/c1", { status: "pending" });
 
-  // The calendar counts what is due each day (cancelled left out, today's AI work in) and lists the chosen day.
+  // Calendar is a view, not a tab: it hides the When tabs and is kept in the address.
   await act(async () => button("Calendar").click());
   await flush();
+  expect(mockSetParams).toHaveBeenLastCalledWith("view=calendar");
+  expect(container.querySelector('[aria-label="When"]')).toBeNull();
+  // The calendar counts what is due each day (cancelled left out, today's AI work in) and lists the chosen day.
   const today = dayKey(new Date());
   const cell = container.querySelector(`.fu-cal-grid button[aria-pressed="true"]`);
   expect(cell.getAttribute("aria-label")).toMatch(/: 3 due$/);
@@ -111,4 +115,61 @@ test("marking a follow-up done records what happened", async () => {
   await flush();
   expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/crm/reminders/r1", { status: "done", outcome: "Sent it" });
   expect(mockShell.reloadCounts).toHaveBeenCalled();
+});
+
+test("AI work waiting for approval is approved, changed or skipped in place", async () => {
+  const waiting = (id, lead, hour) => ({ id, kind: "call", status: "awaiting_approval", lead_id: `lead-${id}`, lead_name: lead, agent_id: "g1", agent_name: "Rova", stage: "new",
+    reason: "Untouched new lead, first conversation needed", scheduled_for: at(0, hour) });
+  const TODAY = { actions: [waiting("w1", "Meera Iyer", 17), waiting("w2", "Arjun Das", 18)], meetings: [], agents: [{ id: "g1", name: "Rova", enabled: true, actions: ["call"], stages: ["new"] }],
+    settings: { enabled: true, plan_approval: "review", calls: "auto", lead_emails: "auto", timezone: "UTC" } };
+  const reminders = api.get.getMockImplementation();
+  api.get.mockImplementation((url, options) => (url.endsWith("/ai-ops/today") ? Promise.resolve({ data: TODAY }) : reminders(url, options)));
+  // The server's side: approve schedules the action, cancel removes it.
+  api.post.mockImplementation((url) => { const [, id, verb] = url.match(/actions\/([^/]+)\/(\w+)$/); const list = TODAY.actions; const index = list.findIndex((item) => item.id === id);
+    if (verb === "approve") list[index] = { ...list[index], status: "scheduled" }; else list.splice(index, 1); return Promise.resolve({ data: {} }); });
+  await act(async () => root.render(<FollowUps />));
+  await flush();
+  const row = (lead) => [...container.querySelectorAll(".fu-list li")].find((node) => node.textContent.includes(lead));
+  const inRow = (lead, text) => [...row(lead).querySelectorAll("button")].find((node) => node.textContent === text);
+  expect(row("Meera Iyer").textContent).toContain("Needs approval");
+  expect(container.querySelector(".fu-waiting").textContent).toContain("2 AI actions are waiting for your approval.");
+  expect(container.querySelector('[data-testid="fu-how"]').textContent).toContain("Necessary work never waits for approval");
+
+  await act(async () => inRow("Meera Iyer", "Approve").click());
+  expect(row("Meera Iyer").textContent).not.toContain("Needs approval");   // changes before the reload
+  await flush();
+  expect(api.post).toHaveBeenCalledWith("/workspaces/w1/ai-ops/actions/w1/approve");
+
+  await act(async () => inRow("Arjun Das", "Skip").click());
+  expect(row("Arjun Das")).toBeUndefined();
+  await flush();
+  expect(api.post).toHaveBeenCalledWith("/workspaces/w1/ai-ops/actions/w2/cancel");
+
+  // Edit opens the plan's own editor in a dialog and saves through the same endpoint.
+  api.patch.mockResolvedValue({ data: {} });
+  await act(async () => inRow("Meera Iyer", "Edit").click());
+  const dialog = container.ownerDocument.querySelector('[role="dialog"]');
+  expect(dialog.textContent).toContain("Edit action for Meera Iyer");
+  const time = dialog.querySelector('input[aria-label="Planned time"]');
+  act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(time, "2030-01-02T10:30"); time.dispatchEvent(new Event("input", { bubbles: true })); });
+  const save = [...dialog.querySelectorAll("button")].find((node) => /^Save/.test(node.textContent));
+  await act(async () => save.click());
+  await flush();
+  expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/ai-ops/actions/w1", { scheduled_for: "2030-01-02T10:30:00Z" });
+});
+
+test("Approve all waiting approves every waiting row shown", async () => {
+  const waiting = (id, hour) => ({ id, kind: "email", status: "awaiting_approval", lead_id: `lead-${id}`, lead_name: `Lead ${id}`, scheduled_for: at(0, hour) });
+  const TODAY = { actions: [waiting("e1", 17), waiting("e2", 18)], meetings: [], agents: [] };
+  const reminders = api.get.getMockImplementation();
+  api.get.mockImplementation((url, options) => (url.endsWith("/ai-ops/today") ? Promise.resolve({ data: TODAY }) : reminders(url, options)));
+  // The server's side: approve schedules the action, cancel removes it.
+  api.post.mockImplementation((url) => { const [, id, verb] = url.match(/actions\/([^/]+)\/(\w+)$/); const list = TODAY.actions; const index = list.findIndex((item) => item.id === id);
+    if (verb === "approve") list[index] = { ...list[index], status: "scheduled" }; else list.splice(index, 1); return Promise.resolve({ data: {} }); });
+  await act(async () => root.render(<FollowUps />));
+  await flush();
+  await act(async () => button("Approve all waiting").click());
+  await flush();
+  expect(api.post.mock.calls.map(([url]) => url)).toEqual(["/workspaces/w1/ai-ops/actions/e1/approve", "/workspaces/w1/ai-ops/actions/e2/approve"]);
+  expect(container.querySelector(".fu-waiting")).toBeNull();
 });

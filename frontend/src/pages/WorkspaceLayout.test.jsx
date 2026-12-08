@@ -108,3 +108,46 @@ test("every page keeps the top bar: trail on the left, AI model, activity and ac
   expect(menu.querySelector('[data-testid="model-picker"]')).toBeNull();
   expect([...menu.querySelectorAll("a")].map((link) => link.textContent)).toEqual(["Plan and usage", "Plans and billing", "Workspaces", "Settings"]);
 });
+
+test("on a phone the menu button opens the sidebar as a drawer holding the mode, AI model, workspace and account", async () => {
+  serve();
+  mockLocation = { pathname: "/app/w/w1/leads", search: "" };
+  await act(async () => root.render(<WorkspaceLayout />));
+  await flush();
+  expect(container.querySelector(".sh-tabs")).toBeNull();
+  const side = container.querySelector('[aria-label="Sidebar"]');
+  const opener = container.querySelector('[data-testid="drawer-open"]');
+  expect(container.querySelector(".sh-top-phone").contains(opener)).toBe(true);
+  expect(side.hasAttribute("data-open")).toBe(false);
+  expect(side.querySelector('[aria-label="Switch workspace"]')).not.toBeNull();
+  expect(side.querySelector('[aria-label="Mode"]')).not.toBeNull();
+  expect(side.querySelector('[data-testid="model-picker"]')).not.toBeNull();
+  expect(side.querySelector('[data-testid="drawer-logout"]')).not.toBeNull();
+  expect(side.querySelector(".sh-drawer-account").textContent).toContain("sarah@example.com");
+
+  await act(async () => opener.click());
+  expect(side.getAttribute("data-open")).toBe("true");
+  expect(side.getAttribute("aria-modal")).toBe("true");
+  expect(opener.getAttribute("aria-expanded")).toBe("true");
+  expect(document.body.style.overflow).toBe("hidden");
+  expect(side.contains(document.activeElement)).toBe(true);
+  await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  expect(side.hasAttribute("data-open")).toBe(false);
+  expect(document.body.style.overflow).toBe("");
+  expect(document.activeElement).toBe(opener);
+
+  await act(async () => opener.click());
+  await act(async () => container.querySelector('[data-testid="drawer-veil"]').dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
+  expect(side.hasAttribute("data-open")).toBe(false);
+  expect(container.querySelector('[data-testid="drawer-veil"]')).toBeNull();
+
+  await act(async () => opener.click());
+  await act(async () => side.querySelector('[aria-label="Close menu"]').click());
+  expect(side.hasAttribute("data-open")).toBe(false);
+
+  await act(async () => opener.click());
+  mockLocation = { pathname: "/app/w/w1/follow-ups", search: "" };
+  await act(async () => root.render(<WorkspaceLayout />));
+  await flush();
+  expect(side.hasAttribute("data-open")).toBe(false);
+});

@@ -1,4 +1,4 @@
-/* SalesMars app shell: sidebar, top bar, phone header and tab bar (Home and HomePhone boards). */
+/* SalesMars app shell: sidebar, top bar, and on a phone a menu-button drawer (Home and HomePhone boards). */
 .sh { display: grid; grid-template-columns: 248px minmax(0, 1fr); height: 100vh; height: 100dvh; overflow: hidden; background: var(--sm-deep-space); }
 .sh-body { display: flex; flex-direction: column; min-width: 0; height: 100vh; height: 100dvh; }
 .sh-main { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
@@ -6,7 +6,8 @@
 
 /* Sidebar */
 .sm.sh-side { background: var(--sm-bg-secondary); border-right: 1px solid var(--sm-border); padding: 20px 14px; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; }
-.sh-logo { padding: 4px 8px; }
+.sh-logo { padding: 4px 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sh-drawer-only, .sh-drawer-close, .sh-drawer-veil { display: none; }
 .sh-switch { position: relative; }
 .sm .sh-ws {
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--sm-border);
@@ -106,44 +107,49 @@
 .sm .sh-links :is(a, button):hover { background: var(--sm-surface-hover); }
 .sh-links-end { border-top: 1px solid var(--sm-border); padding-top: 8px; }
 
-/* Dialogs and the phone "More" sheet */
+/* Dialogs */
 .sm.sh-veil { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(16, 8, 6, 0.7); }
 .sh-dialog { width: 100%; max-width: 460px; padding: 28px; border-radius: var(--sm-radius-feature); background: var(--sm-surface-elevated); border: 1px solid var(--sm-border); box-shadow: 0 40px 100px rgba(0, 0, 0, 0.6); display: flex; flex-direction: column; gap: 18px; }
 .sh-dialog h2 { margin: 0 0 6px; font-size: 22px; line-height: 30px; font-weight: 700; }
 .sh-dialog p { margin: 0; font-size: 14px; line-height: 21px; color: var(--sm-text-secondary); }
 .sh-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; }
 .sm .sh-dialog-actions :is(.sm-pri, .sm-sec) { width: auto; height: 44px; }
-.sm.sh-veil-sheet { align-items: flex-end; padding: 0; }
-.sh-sheet { width: 100%; max-height: 80dvh; overflow-y: auto; padding: 12px 8px 20px; border-radius: var(--sm-radius-feature) var(--sm-radius-feature) 0 0; background: var(--sm-bg-secondary); border-top: 1px solid var(--sm-border); }
-
-/* Phone tab bar */
-.sm.sh-tabs { display: none; flex: none; border-top: 1px solid var(--sm-border); background: var(--sm-bg-secondary); padding: 4px 8px calc(8px + env(safe-area-inset-bottom)); }
-.sm .sh-tabs :is(a, button), .sm.sh-tabs :is(a, button) { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; border: 0; background: none; color: var(--sm-text-secondary); text-decoration: none; font: 600 11px var(--sm-font); cursor: pointer; }
-.sm.sh-tabs :is(a, button)[aria-current="page"] { color: var(--sm-mars-orange); }
-.sm.sh-tabs svg { width: 22px; height: 22px; }
-.sm.sh-tabs .sh-count { position: absolute; top: 2px; left: calc(50% + 6px); margin: 0; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--sm-radius-pill); background: var(--sm-mars-orange); color: var(--sm-on-primary); font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
 
 @media (max-width: 760px) {
-  .sh { grid-template-columns: 1fr; }
-  .sm.sh-side { display: none; }
-  .sm.sh-top, .sh:not([data-home]) .sm.sh-top { flex-wrap: nowrap; padding: calc(12px + env(safe-area-inset-top)) 16px 12px; border-bottom: 1px solid var(--sm-surface-hover); }
-  .sh[data-own-header] .sm.sh-top { padding: calc(12px + env(safe-area-inset-top)) 16px 12px; }
-  .sh-top-title, .sh-top-actions .sh-mode { display: none; }
+  .sh { grid-template-columns: minmax(0, 1fr); }
+  /* The sidebar becomes a drawer opened from the menu button in the top bar. */
+  .sm.sh-side { position: fixed; top: 0; bottom: 0; left: 0; z-index: 80; width: min(300px, 86vw); padding: calc(16px + env(safe-area-inset-top)) 14px calc(16px + env(safe-area-inset-bottom)); box-shadow: 24px 0 60px rgba(0, 0, 0, 0.5); transform: translateX(-102%); visibility: hidden; transition: transform 0.2s ease-out, visibility 0s linear 0.2s; }
+  .sm.sh-side[data-open] { transform: none; visibility: visible; transition: transform 0.2s ease-out; }
+  .sh-drawer-veil { display: block; position: fixed; inset: 0; z-index: 79; background: rgba(16, 8, 6, 0.6); }
+  .sh-drawer-close { display: inline-flex; }
+  .sh-drawer-only { display: flex; flex-direction: column; gap: 10px; }
+  .sh-drawer-tools .sh-mode button { flex: 1; justify-content: center; }
+  .sh-drawer-tools .sm.va-model-chip { max-width: none; width: 100%; }
+  .sh-drawer-account { border-top: 1px solid var(--sm-border); padding-top: 10px; }
+  .sh-drawer-account .sh-who { display: flex; align-items: center; gap: 10px; padding: 4px 8px; border: 0; min-width: 0; }
+  .sh-drawer-account .sh-who > span:last-child { min-width: 0; }
+  .sh-drawer-account .sh-links { padding: 0; }
+  .sm .sh-free { align-self: flex-start; padding: 4px 10px; border-radius: var(--sm-radius-pill); border: 1px solid rgba(255, 90, 31, 0.5); color: var(--sm-solar-amber); font-size: 12px; font-weight: 600; text-decoration: none; }
+  /* Top bar: menu, brand, alerts. Mode, AI model, workspace and account live in the drawer. */
+  .sm.sh-top, .sh:not([data-home]) .sm.sh-top { flex-wrap: nowrap; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; border-bottom: 1px solid var(--sm-surface-hover); }
+  .sh[data-own-header] .sm.sh-top { padding: calc(10px + env(safe-area-inset-top)) 16px 10px; }
+  .sh-top-title, .sh-top-actions .sh-mode, .sh-top-actions .va-model-chip, .sh-top-actions .sh-pop-account { display: none; }
   .sh-top-actions { flex: none; gap: 8px; }
-  .sh-top-phone { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
-  .sh-top-phone .sh-switch { min-width: 0; }
-  .sm .sh-ws-compact { max-width: 100%; min-width: 0; }
-  .sh-ws-compact .sh-ws-name { min-width: 0; }
-  .sm.va-model-chip { max-width: 112px; padding: 0 10px; gap: 6px; }
-  .sm .sh-free { flex: none; padding: 4px 10px; border-radius: var(--sm-radius-pill); border: 1px solid rgba(255, 90, 31, 0.5); color: var(--sm-solar-amber); font-size: 12px; font-weight: 600; text-decoration: none; }
-  .sm.sh-tabs { display: flex; }
+  .sh-top-phone { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
+  /* No floating chat on a phone: it covered content and pushed the page sideways. AI mode is in the drawer. */
+  .sh .sp-chat, .sh .hm-ask { display: none; }
+  /* Nothing may make the page itself scroll sideways. */
+  .sh-body, .sm.sh-main, .sh-main > * { min-width: 0; max-width: 100%; }
+  .sm.sh-main, .sh-main { overflow-x: hidden; }
+  .sh-main { overflow-wrap: break-word; }
+  .sh-main :is(img, video) { max-width: 100%; height: auto; }
 }
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) { .sm.sh-side, .sm.sh-side[data-open] { transition: none; } }
 
-@media (max-width: 430px) { .sm .sh-free { display: none; } .sm.va-model-chip { max-width: 84px; } }
 
 /* AI mode takes the whole screen (AIMode board). */
 .sh[data-ai] { grid-template-columns: minmax(0, 1fr); }
-.sh[data-ai] :is(.sh-side, .sh-top, .sh-tabs) { display: none; }
+.sh[data-ai] :is(.sh-side, .sh-top, .sh-drawer-veil) { display: none; }
 .sm.sh-aitop { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 24px; border-bottom: 1px solid var(--sm-surface-hover); background: var(--sm-deep-space); }
 .sh-aitop-brand { display: flex; align-items: center; gap: 16px; }
 .sh-aitop-brand > span { font-size: 13px; color: var(--sm-text-secondary); }
@@ -153,3 +159,6 @@
 .sh-aitop-end { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--sm-text-secondary); }
 @media (max-width: 760px) { .sm.sh-aitop { padding: calc(12px + env(safe-area-inset-top)) 16px 12px; } .sh-aitop-end > span:first-child, .sh-aitop-brand > span { display: none; } .sh-aitop-end { gap: 8px; margin-left: auto; } }
 .sh-page-wait { min-height: 40vh; display: grid; place-items: center; color: var(--sm-text-secondary); }
+
+/* The AI model list opens above the phone drawer. */
+.sm.va-menu { z-index: 90; }

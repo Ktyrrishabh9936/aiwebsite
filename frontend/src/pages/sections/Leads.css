@@ -67,7 +67,22 @@
 .ld-list td p span[data-tone] { font-weight: 600; }
 .ld-last { max-width: 300px; }
 .ld-list td.ld-none { padding: 28px 20px; text-align: center; color: var(--sm-text-secondary); }
-.ld-pager { display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 13px; color: var(--sm-text-secondary); }
+.ld-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 18px; font-size: 13px; color: var(--sm-text-secondary); }
+.ld-pager-count { font-variant-numeric: tabular-nums; min-width: 150px; }
+.ld-pager-pages { display: flex; align-items: center; gap: 4px; }
+.ld-page { min-width: 32px; height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--sm-text); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease; }
+.ld-page:hover:not(:disabled) { background: var(--sm-surface-elevated); }
+.ld-page[aria-current="page"] { border-color: var(--sm-border); background: var(--sm-surface-elevated); font-weight: 700; }
+.ld-page:disabled { opacity: 0.35; cursor: default; }
+.ld-page-gap { min-width: 20px; text-align: center; }
+.ld-pager-size { display: flex; align-items: center; gap: 8px; }
+.ld-pager-size select { width: auto; height: 32px; padding: 0 8px; }
+/* Next page loading: the old rows stay, dimmed, so nothing jumps. */
+.ld-list { transition: opacity 0.18s ease; }
+.ld-list[data-turning] { opacity: 0.5; pointer-events: none; }
+.ld-list tbody tr.ld-row { cursor: pointer; }
+.ld-list tbody tr.ld-row:focus-visible { outline: 2px solid var(--sm-accent, currentColor); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) { .ld-list { transition: none; } }
 .ld-foot { margin: 0; font-size: 13px; color: var(--sm-text-secondary); }
 .ld-cards { display: none; }
 .ld-list :is(th, td).ld-tick { width: 36px; padding-right: 0; }
@@ -87,7 +102,7 @@
 .ld-col-head[data-tone="qualified"], .ld-col-head[data-tone="won"] { color: var(--sm-success); }
 .ld-col-head[data-tone="meeting"] { color: var(--sm-info); }
 .ld-col-head[data-tone="proposal"] { color: var(--sm-solar-amber); }
-.ld-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--sm-surface); border: 1px solid var(--sm-border); color: var(--sm-warm-ivory); cursor: grab; }
+.ld-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--sm-surface); border: 1px solid var(--sm-border); color: var(--sm-warm-ivory); cursor: pointer; }
 .ld-card[data-dragging] { opacity: 0.5; }
 .ld-card-open { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: left; font-family: var(--sm-font); cursor: pointer; }
 .ld-card-move { align-self: flex-start; height: 26px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--sm-border); background: var(--sm-bg-secondary); color: var(--sm-text-secondary); font: 500 11px var(--sm-font); color-scheme: dark; }
@@ -197,4 +212,17 @@
 @media (max-width: 1100px) {
   .sm .ld-calling { width: 40px; padding: 0; }
   .ld-calling span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+
+/* Phone widths (360-414px): the header buttons, card text and lead panel wrap instead of pushing the page sideways. */
+@media (max-width: 760px) {
+  .ld-head > *, .ld-head-actions { min-width: 0; max-width: 100%; }
+  .ld-head-actions { flex-wrap: wrap; }
+  .ld-phone-card > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .ld-phone-card > :last-child { flex: none; }
+  .ld-cards .ld-search, .ld-cards .ld-search input { width: 100%; min-width: 0; }
+  .ld-panel-top { flex-wrap: wrap; }
+  .ld-panel-top > :first-child { min-width: 0; }
+  .ld-panel-buttons { flex-wrap: wrap; }
+  .ld-panel-head, .ld-panel-body { padding-left: 16px; padding-right: 16px; }
 }

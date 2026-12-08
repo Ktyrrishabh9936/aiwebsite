@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate, useOutletContext } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
-import { money, openBillingPortal, startCheckout } from "../../lib/checkout";
+import { money, openBillingPortal } from "../../lib/checkout";
 import { useAuth } from "../../context/AuthContext";
 import SettingsNav, { canManage } from "../../components/SettingsNav";
 import AIUsageDashboard from "../../components/AIUsageDashboard";
 import BillingDashboard from "../../components/BillingDashboard";
+
+// Add-ons are arranged by the team for now: desktop opens Gmail compose, phones open the mail app.
+const CONTACT = {
+  email: "vinay@arevei.com",
+  mobile: () => typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent),
+  link: () => (CONTACT.mobile() ? "mailto:vinay@arevei.com" : "https://mail.google.com/mail/u/0/?to=vinay%40arevei.com&su=SalesMars+Contact&fs=1&tf=cm"),
+};
 
 const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const longDay = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
@@ -21,25 +28,13 @@ function Meter({ label, used, limit, text, note }) {
 
 export default function SettingsUsage() {
   const { ws } = useOutletContext();
-  const navigate = useNavigate();
   const [plan, setPlan] = useState(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState("");
   const { user } = useAuth();
   const load = useCallback(() => api.get("/plans", { params: { workspace_id: ws.id } }).then(({ data }) => setPlan(data)).catch((e) => setError(formatError(e.response?.data?.detail || e.message))), [ws.id]);
   useEffect(() => { load(); }, [load]);
 
   const plansLink = `/app/plans?ws=${ws.id}`;
-  const add = async (addon) => {
-    if (!plan.billing_country) { navigate(plansLink); return; }
-    setBusy(addon.id);
-    try {
-      const result = await startCheckout({ addon: addon.id }, plan.billing_country);
-      if (result.status === "active") { setPlan(result.plan); toast.success(`${addon.label.replace("+", "")} added to your plan.`); }
-      else if (result.status === "unavailable") toast.message(result.message);
-    } catch (e) { toast.error(e.message); }
-    finally { setBusy(""); }
-  };
   const download = async (invoice) => {
     try {
       const { data } = await api.get(`/plans/invoices/${invoice.payment_id}/pdf`, { responseType: "blob" });
@@ -76,9 +71,10 @@ export default function SettingsUsage() {
         </div><p className="st-muted" style={{ marginTop: 16 }}>{paid ? "AI calls run on your own connected voice agent and are billed by that provider." : "AI calls during the trial run on Arevei’s voice agent."}</p></section>
       </div>
       <div className="st-col">
-        <section className="st-card"><h2>Add-ons</h2>
-          {addons.length === 0 ? <p className="st-muted">Add-ons for extra leads and team members come with the Growth and Growth Pro plans.</p>
-            : <ul className="st-rows">{addons.map((addon) => <li key={addon.id}><span>{addon.label}<span>{money(region, addon.price)}/month{tax}</span></span><button type="button" className="st-btn" disabled={Boolean(busy)} onClick={() => add(addon)}>{busy === addon.id ? "Adding…" : "Add"}</button></li>)}</ul>}</section>
+        <section className="st-card" aria-label="More leads or team members"><h2>More leads or team members</h2>
+          <p className="st-muted">Need extra leads or seats on your plan? Write to us and we will add them for you.</p>
+          {addons.length > 0 && <ul className="st-rows">{addons.map((addon) => <li key={addon.id}><span>{addon.label}<span>{money(region, addon.price)}/month{tax}</span></span></li>)}</ul>}
+          <div className="st-actions"><a className="st-btn" data-kind="primary" href={CONTACT.link()} target={CONTACT.mobile() ? undefined : "_blank"} rel="noreferrer">Contact us</a><span className="st-muted">{CONTACT.email}</span></div></section>
         <section className="st-card"><h2>Invoices</h2>
           {plan.invoices.length === 0 ? <p className="st-muted">Invoices appear here after your first payment.</p> : <table className="st-table"><tbody>{plan.invoices.map((invoice) => <tr key={invoice.number}>
             <td>{day(invoice.date)}</td><td>{invoice.description}</td><td>{money({ symbol: { INR: "₹", USD: "$", GBP: "£", EUR: "€" }[invoice.currency] || `${invoice.currency} `, code: invoice.currency === "INR" ? "IN" : "" }, invoice.amount)}</td>

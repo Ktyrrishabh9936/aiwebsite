@@ -900,11 +900,14 @@ def merged_variables(variables, lead):
     return merged
 
 
-async def add_note(db, ws_id, lead_id, body, **extra):
-    from crm import normalize_lead_note
-    note = normalize_lead_note({"body": body, "source": "sarvam_inbound", "author": "Inbound calls"})
-    note.update({"created_at": now_iso(), **extra})
-    await db.crm_leads.update_one({"_id": ObjectId(lead_id), "workspace_id": ws_id}, {"$addToSet": {"lead_notes": note}, "$set": {"updated_at": now_iso()}})
+async def add_note(db, ws_id, lead_id, body, status="", duration="", **extra):
+    """The inbound call's one note: the qualification result already made it, this adds what the caller wanted."""
+    from call_notes import refs_for, upsert_call_note
+    text = str(body or "").strip()
+    await upsert_call_note(db, ws_id, lead_id, refs_for("", extra.get("call_id")), {
+        **extra, "author": "Inbound calls", "label": "Inbound call", "call_provider": "sarvam", "direction": "inbound", "call_direction": "inbound",
+        "summary": text[len("Inbound call: "):] if text.startswith("Inbound call: ") else text, "status": status, "duration": str(duration or ""),
+    }, label="Inbound call")
 
 
 async def create_caller_lead(db, ws_id, phone, name):
@@ -992,7 +995,8 @@ async def handle_call(db, ws_id, payload):
     words, duration = user_words(payload), float(payload.get("duration") or 0)
     if words == 0 or (duration < MIN_DURATION_SECONDS and words < MIN_USER_WORDS):
         if lead:
-            await add_note(db, ws_id, str(lead["_id"]), f"Short inbound call ({int(duration)}s) with no conversation.", call_id=payload["interaction_id"])
+            await add_note(db, ws_id, str(lead["_id"]), "Short inbound call with no conversation.", call_id=payload["interaction_id"],
+                           status="no_conversation", duration=int(duration))
         return {"status": "ignored", "reason": "short_or_silent", "lead_id": str(lead["_id"]) if lead else None}
     created = False
     if not lead:
