@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
 import { inputToUtc, zonedInput } from "../../lib/timezone";
 import DailyAiSettings from "../../components/DailyAiSettings";
+import Modal from "../../components/Modal";
 import "../../styles/salesmars.css";
 import "./DailyPlan.css";
 
@@ -59,7 +60,7 @@ export default function DailyPlan() {
 
   const working = ["strategy", "ready"].includes(data?.run?.status);
   // Check often while a plan is being written, otherwise twice a minute for action results.
-  useEffect(() => { load(); const timer = setInterval(load, working ? 5000 : 30000); return () => clearInterval(timer); }, [load, working]);
+  useEffect(() => { load(); const timer = setInterval(() => { if (!document.hidden) load(); }, working ? 5000 : 30000); return () => clearInterval(timer); }, [load, working]);
   useEffect(() => {
     // Email links point at one meeting or request: bring it into view once loaded.
     const target = params.get("meeting") || params.get("request");
@@ -127,7 +128,7 @@ export default function DailyPlan() {
   const approve = () => act("approve-plan", () => api.post(`/workspaces/${wsId}/ai-ops/plan/approve`, { skip: [...left].filter((id) => groups.waiting.some((item) => item.id === id)) }),
     (r) => `Plan approved. ${plural(r.data.approved, "action")} will run at the planned times.`).then((result) => { if (result) setLeft(new Set()); });
   const toggle = (id) => setLeft((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
-  const addButton = !preparing && run && <button type="button" className="dp-btn" aria-expanded={adding} onClick={() => setAdding((open) => !open)}>Add to the plan</button>;
+  const addButton = !preparing && run && <button type="button" className="dp-btn" aria-haspopup="dialog" onClick={() => setAdding(true)}>Add to the plan</button>;
   const planner = agents.find((agent) => /strateg|planner|manager/i.test(agent.role || ""))?.name || "Your AI Manager";
 
   const toggleMany = (items) => setLeft((current) => {
@@ -162,11 +163,11 @@ export default function DailyPlan() {
           {item.kind === "email" && open && editing !== item.id && item.payload?.subject && <span className="dp-why">Email: {item.payload.subject}</span>}
         </span>
         <span className="dp-item-actions">
-          {(open || suggestion) && <button type="button" className="dp-mini" aria-expanded={editing === item.id} aria-label={`Edit action for ${item.lead_name}`} onClick={() => setEditing(editing === item.id ? null : item.id)}>Edit</button>}
+          {(open || suggestion) && <button type="button" className="dp-mini" aria-haspopup="dialog" aria-label={`Edit action for ${item.lead_name}`} onClick={() => setEditing(item.id)}>Edit</button>}
         </span>
       </div>
-      {editing === item.id && <ActionEditor key={item.updated_at} item={item} agents={agents} wsId={wsId} zone={zone} act={act} quick={quick} busy={busy} onClose={() => setEditing(null)}
-        onRemove={open ? () => action(item.id, "cancel").then(() => setEditing(null)) : null} />}
+      {editing === item.id && <Modal size="lg" title={`Edit action for ${item.lead_name}`} onClose={() => setEditing(null)}><ActionEditor key={item.updated_at} item={item} agents={agents} wsId={wsId} zone={zone} act={act} quick={quick} busy={busy} onClose={() => setEditing(null)}
+        onRemove={open ? () => action(item.id, "cancel").then(() => setEditing(null)) : null} /></Modal>}
     </li>;
   };
 
@@ -187,7 +188,7 @@ export default function DailyPlan() {
           : groups.rows.length ? "Your agents are working through it." : "No calls or emails are planned for today."}</p></div>
       <div className="dp-banner-actions">{addButton}</div>
     </section>}
-    {adding && <AddLead wsId={wsId} agents={agents} act={act} onDone={() => setAdding(false)} />}
+    {adding && <Modal title="Add to the plan" onClose={() => setAdding(false)}><AddLead wsId={wsId} agents={agents} act={act} onDone={() => setAdding(false)} /></Modal>}
 
     <div className="dp-split">
       <div className="dp-col">

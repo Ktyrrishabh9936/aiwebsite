@@ -407,6 +407,8 @@ async def google_oauth_callback(request: Request, code: str = None, state: str =
 
 @router.get("/workspaces/{ws_id}")
 async def get_connection_status(ws_id: str, request: Request):
+    from crm import require_workspace_access
+    await require_workspace_access(request, ws_id)
     db = request.app.state.db if hasattr(request.app.state, "db") else request.app.extra.get("db")
     conn = await db.google_sheet_connections.find_one({"workspace_id": ws_id})
     if not conn:
@@ -433,6 +435,8 @@ async def get_connection_status(ws_id: str, request: Request):
 
 @router.delete("/workspaces/{ws_id}")
 async def disconnect_google(ws_id: str, request: Request):
+    from crm import require_workspace_access
+    await require_workspace_access(request, ws_id)
     db = request.app.state.db if hasattr(request.app.state, "db") else request.app.extra.get("db")
     conn = await db.google_sheet_connections.find_one({"workspace_id": ws_id})
     if conn:
@@ -446,6 +450,8 @@ async def disconnect_google(ws_id: str, request: Request):
 
 @router.get("/workspaces/{ws_id}/spreadsheets")
 async def list_spreadsheets(ws_id: str, request: Request):
+    from crm import require_workspace_access
+    await require_workspace_access(request, ws_id)
     db = request.app.state.db if hasattr(request.app.state, "db") else request.app.extra.get("db")
     conn = await db.google_sheet_connections.find_one({"workspace_id": ws_id})
     if not conn:
@@ -474,6 +480,8 @@ async def list_spreadsheets(ws_id: str, request: Request):
 
 @router.get("/workspaces/{ws_id}/spreadsheets/{spreadsheet_id}/tabs")
 async def list_spreadsheet_tabs(ws_id: str, spreadsheet_id: str, request: Request):
+    from crm import require_workspace_access
+    await require_workspace_access(request, ws_id)
     db = request.app.state.db if hasattr(request.app.state, "db") else request.app.extra.get("db")
     conn = await db.google_sheet_connections.find_one({"workspace_id": ws_id})
     if not conn:
@@ -505,6 +513,8 @@ async def list_spreadsheet_tabs(ws_id: str, spreadsheet_id: str, request: Reques
 
 @router.post("/workspaces/{ws_id}/bind")
 async def bind_sheet(ws_id: str, request: Request, body: dict):
+    from crm import require_workspace_access
+    await require_workspace_access(request, ws_id)
     db = request.app.state.db if hasattr(request.app.state, "db") else request.app.extra.get("db")
     conn = await db.google_sheet_connections.find_one({"workspace_id": ws_id})
     if not conn:
@@ -612,6 +622,8 @@ async def suggest_column_map(ws_id: str, request: Request):
 
 @router.patch("/workspaces/{ws_id}/column_map")
 async def update_column_map(ws_id: str, request: Request, body: dict):
+    from crm import require_workspace_access
+    await require_workspace_access(request, ws_id)
     db = request.app.state.db if hasattr(request.app.state, "db") else request.app.extra.get("db")
     settings = await ensure_crm_settings(db, ws_id)
     allowed = {f["key"] for f in active_fields(settings)}
@@ -829,16 +841,47 @@ async def drain_with_lease(db, ws_id, conn):
         )
 
 
+def recovery_poll_can_wait(conn, now=None):
+    """True when Google is already telling us about changes and the Sheet was checked a moment ago.
+
+    The Drive webhook is the fast path: a new row is imported as soon as Google reports it. This recovery poll only
+    catches a missed notification, so with a working webhook it asks Google every SHEET_RECOVERY_POLL_SECONDS
+    (two minutes by default) instead of on every tick. Without a working webhook, or after an error, it polls every tick.
+    """
+    try:
+        wait = int(os.environ.get("SHEET_RECOVERY_POLL_SECONDS", "120"))
+    except ValueError:
+        wait = 120
+    if wait <= 0 or conn.get("drive_watch_status") != "active" or not drive_watch_is_fresh(conn) or conn.get("last_sheet_error"):
+        return False
+    try:
+        checked = datetime.fromisoformat(str(conn.get("last_sheet_check_at") or "").replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if checked.tzinfo is None:
+        checked = checked.replace(tzinfo=timezone.utc)
+    return (now or datetime.now(timezone.utc)) - checked < timedelta(seconds=wait)
+
+
 async def sync_active_sheet_connections(db, workspace_ids=None, max_connections=100):
     """Recover missed/coalesced Drive notifications and renew expiring watches."""
     query = {"kind": "ads_to_crm", "status": "published"}
     if workspace_ids:
         query["workspace_id"] = {"$in": workspace_ids}
     summary = {"connections": 0, "created": 0, "reviewed": 0, "failed": 0}
-    async for workflow in db.workflows.find(query).limit(max_connections):
+    workflows = await db.workflows.find(query, {"workspace_id": 1}).limit(max_connections).to_list(max_connections)
+    if not workflows:
+        return summary
+    # One read for every connection, instead of one read per workspace on every tick.
+    connections = {}
+    async for row in db.google_sheet_connections.find({"workspace_id": {"$in": [workflow["workspace_id"] for workflow in workflows]}}):
+        connections.setdefault(row["workspace_id"], row)
+    for workflow in workflows:
         ws_id = workflow["workspace_id"]
-        conn = await db.google_sheet_connections.find_one({"workspace_id": ws_id})
+        conn = connections.get(ws_id)
         if not conn or not conn.get("spreadsheet_id") or not conn.get("sheet_name"):
+            continue
+        if recovery_poll_can_wait(conn):
             continue
         try:
             conn = await ensure_drive_watch(db, conn)

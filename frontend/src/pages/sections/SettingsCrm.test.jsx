@@ -13,7 +13,7 @@ const SETTINGS = { states: STATES, fields: [{ key: "full_name", label: "Name", t
   organization: { company_name: "Northlight" }, templates: [{ id: "t1", name: "Receipt", button_label: "Download Receipt", html: "<p>x</p>" }] };
 let root, container;
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
-const button = (text) => [...container.querySelectorAll("button")].find((node) => node.textContent.trim() === text);
+const button = (text) => [...document.querySelectorAll("button")].find((node) => node.textContent.trim() === text);
 const type = (input, value) => act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
 beforeEach(() => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -27,16 +27,16 @@ afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMo
 test("shows stages and fields, renames a stage and reorders it", async () => {
   await act(async () => root.render(<SettingsCrm />));
   await flush();
-  expect(container.querySelector('[aria-label="Settings sections"] [aria-current="page"]').textContent).toBe("CRM setup");
-  expect([...container.querySelectorAll(".st-stages li > span:nth-child(3)")].map((node) => node.textContent)).toEqual(["New", "Qualified", "Won"]);
-  expect([...container.querySelectorAll(".st-fields tr")].map((row) => row.textContent)).toEqual(["NameTextRequiredEdit", "PhonePhone + country codeRequiredEdit", "BudgetNumberEdit"]);
-  await act(async () => container.querySelector('[aria-label="Edit Qualified"]').click());
-  await type(container.querySelector('[aria-label="Stage name"]'), "Hot lead");
+  expect(document.querySelector('[aria-label="Settings sections"] [aria-current="page"]').textContent).toBe("CRM setup");
+  expect([...document.querySelectorAll(".st-stages li > span:nth-child(3)")].map((node) => node.textContent)).toEqual(["New", "Qualified", "Won"]);
+  expect([...document.querySelectorAll(".st-fields tr")].map((row) => row.textContent)).toEqual(["NameTextRequiredEdit", "PhonePhone + country codeRequiredEdit", "BudgetNumberEdit"]);
+  await act(async () => document.querySelector('[aria-label="Edit Qualified"]').click());
+  await type(document.querySelector('[aria-label="Stage name"]'), "Hot lead");
   await act(async () => button("Save").click());
   await flush();
   expect(api.put).toHaveBeenCalledWith("/workspaces/w1/crm/settings/states", { states: [STATES[0], { ...STATES[1], label: "Hot lead" }, STATES[2]] });
   expect(container.textContent).toContain("Hot lead");
-  await act(async () => container.querySelector('[aria-label="Move Won up"]').click());
+  await act(async () => document.querySelector('[aria-label="Move Won up"]').click());
   await flush();
   expect(api.put.mock.calls[1][1].states.map((state) => [state.key, state.order])).toEqual([["new", 1], ["won", 2], ["ai_qualified", 3]]);
 });
@@ -45,7 +45,7 @@ test("saves organisation details; Plivo agents are not on this page", async () =
   await act(async () => root.render(<SettingsCrm />));
   await flush();
   await act(async () => button("Edit details").click());
-  const name = [...container.querySelectorAll("label")].find((label) => label.textContent === "Legal name").querySelector("input");
+  const name = [...document.querySelectorAll("label")].find((label) => label.textContent === "Legal name").querySelector("input");
   expect(name.value).toBe("Northlight");
   await type(name, "Northlight Studio LLP");
   await act(async () => button("Save details").click());
@@ -60,8 +60,8 @@ test("picks a stage colour from six swatches and deletes a template", async () =
   window.confirm = jest.fn(() => true);
   await act(async () => root.render(<SettingsCrm />));
   await flush();
-  await act(async () => container.querySelector('[aria-label="Edit New"]').click());
-  const swatches = [...container.querySelectorAll('[aria-label="Stage colour"] [role="radio"]')];
+  await act(async () => document.querySelector('[aria-label="Edit New"]').click());
+  const swatches = [...document.querySelectorAll('[aria-label="Stage colour"] [role="radio"]')];
   expect(swatches.map((node) => node.getAttribute("data-color"))).toEqual(["blue", "cyan", "amber", "emerald", "red", "slate"]);
   await act(async () => swatches[1].click());
   await act(async () => button("Save").click());

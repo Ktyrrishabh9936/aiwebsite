@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { CheckCircle2, Loader2, MessageSquare, PhoneCall } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatError } from "../lib/api";
+import Modal from "./Modal";
 import "../styles/salesmars.css";
 import "./SettingsPanels.css";
 
@@ -96,10 +97,10 @@ export default function ConnectorsSettings({ wsId, onOpenVoice }) {
         status={ownEmail ? `Sending from ${email.sending_from}` : email.platform_ready ? `Working now from ${email.sending_from}. Nothing to set up.` : "Not available yet. Connect your own email."}
         action={ownEmail
           ? <button type="button" disabled={busy === "mail-off"} onClick={() => run("mail-off", () => (email.mode === "smtp" ? api.delete(`/workspaces/${wsId}/connectors/email/smtp`) : api.patch(`/workspaces/${wsId}/connectors/google`, { send_email: false })), "Back to the built-in email")} className="sp-btn">{spinner("mail-off")}Disconnect</button>
-          : <button type="button" onClick={() => setOpen(open === "email" ? "" : "email")} aria-expanded={open === "email"} className="sp-btn">Use my own email</button>}>
+          : <button type="button" onClick={() => setOpen("email")} aria-haspopup="dialog" className="sp-btn">Use my own email</button>}>
         {email.smtp?.last_error && <p role="alert" className="sp-warn">The last email from your account failed, so the built-in email was used. Reconnect with the correct password.</p>}
         {open === "email" && !ownEmail && (
-          <div className="sp-fold">
+          <Modal title="Use my own email" subtitle="Emails to leads then go from your address." bodyClassName="sp" onClose={() => setOpen("")} locked={busy === "mail"}>
             <button type="button" disabled={busy === "google"} onClick={() => (services.includes("gmail") ? run("gmail-on", () => api.patch(`/workspaces/${wsId}/connectors/google`, { send_email: true }), "Sending from your Gmail") : google([...new Set([...services, "gmail"])]))} className="sp-btn" data-kind="primary" style={{ alignSelf: "flex-start" }}>{spinner("google")}Continue with Gmail</button>
             <form onSubmit={connectMail} className="sp-form">
               <p className="sp-label">Or another email account</p>
@@ -109,9 +110,9 @@ export default function ConnectorsSettings({ wsId, onOpenVoice }) {
                 {mail.email.includes("@") && !knownServer && <label className="sp-field sp-wide">Mail server<input value={mail.host || serverFor(mail.email)} onChange={(e) => setMail({ ...mail, host: e.target.value })} className="sp-input" /><span>We guessed this from your address. Change it only if your email provider gave you a different one.</span></label>}
               </div>
               <p className="sp-small">Some providers need an “app password” instead of your normal one. The password is stored encrypted.</p>
-              <button disabled={busy === "mail"} className="sp-btn" data-kind="primary" style={{ alignSelf: "flex-start" }}>{spinner("mail")}Connect</button>
+              <div className="sp-actions" style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}><button type="button" className="sp-btn" onClick={() => setOpen("")}>Cancel</button><button disabled={busy === "mail"} className="sp-btn" data-kind="primary">{spinner("mail")}Connect</button></div>
             </form>
-          </div>
+          </Modal>
         )}
         <button type="button" disabled={busy === "test"} onClick={() => run("test", () => api.post(`/workspaces/${wsId}/connectors/email/test`), (r) => `Test sent to ${r.data.sent_to}`)} className="sp-linkbtn">{busy === "test" ? "Sending…" : "Send me a test email"}</button>
       </Row>
@@ -125,13 +126,13 @@ export default function ConnectorsSettings({ wsId, onOpenVoice }) {
       <Row mark="calendly" name="Calendly" connected={calendly.connected}
         status={calendly.connected ? `${calendly.url.replace("https://", "")}. Leads who ask for a meeting get this link.` : "Leads who ask for a meeting get your booking link."}
         action={calendly.connected
-          ? <><button type="button" onClick={() => setOpen(open === "calendly" ? "" : "calendly")} className="sp-btn">Change</button><button type="button" disabled={busy === "calendly-off"} onClick={() => run("calendly-off", () => api.delete(`/workspaces/${wsId}/connectors/calendly`), "Calendly disconnected")} className="sp-btn">{spinner("calendly-off")}Disconnect</button></>
-          : <button type="button" onClick={() => setOpen(open === "calendly" ? "" : "calendly")} aria-expanded={open === "calendly"} className="sp-btn" data-kind="primary">Connect</button>}>
+          ? <><button type="button" onClick={() => setOpen("calendly")} aria-haspopup="dialog" className="sp-btn">Change</button><button type="button" disabled={busy === "calendly-off"} onClick={() => run("calendly-off", () => api.delete(`/workspaces/${wsId}/connectors/calendly`), "Calendly disconnected")} className="sp-btn">{spinner("calendly-off")}Disconnect</button></>
+          : <button type="button" onClick={() => setOpen("calendly")} aria-haspopup="dialog" className="sp-btn" data-kind="primary">Connect</button>}>
         {open === "calendly" && (
-          <form onSubmit={connectCalendly} className="sp-inline">
+          <Modal as="form" title="Calendly" subtitle="Leads who ask for a meeting get this link." bodyClassName="sp" onClose={() => setOpen("")} locked={busy === "calendly"} onSubmit={connectCalendly}
+            footer={<><button type="button" className="sp-btn" onClick={() => setOpen("")}>Cancel</button><button disabled={busy === "calendly"} className="sp-btn" data-kind="primary">{spinner("calendly")}Save</button></>}>
             <label className="sp-field">Your Calendly link<input required value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://calendly.com/your-name/30min" aria-label="Your Calendly link" className="sp-input" /></label>
-            <button disabled={busy === "calendly"} className="sp-btn" data-kind="primary">{spinner("calendly")}Save</button>
-          </form>
+          </Modal>
         )}
       </Row>
 

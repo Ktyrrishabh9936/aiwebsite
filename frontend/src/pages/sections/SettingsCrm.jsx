@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
 import SettingsNav from "../../components/SettingsNav";
 import { moveLeadStateToPosition } from "../../lib/leadStates";
+import Modal from "../../components/Modal";
 
 const FIELD_TYPES = { text: "Text", long_text: "Long text", email: "Email", phone: "Phone + country code", number: "Number", currency: "Amount", date: "Date", datetime: "Date and time", boolean: "Yes / no", select: "One choice", multi_select: "Several choices", url: "Link", json: "Data" };
 const COLOURS = { blue: "Blue", cyan: "Teal", amber: "Amber", emerald: "Green", red: "Red", slate: "Grey" };
@@ -28,10 +29,10 @@ function Stages({ states, save }) {
     if (edit.key) run(states.map((state) => (state.key === edit.key ? { ...state, label: edit.label.trim(), color: edit.color } : state)), "Stage saved");
     else run([...states, { label: edit.label.trim(), key: "", color: edit.color, order: states.length + 1 }], "Stage added");
   };
-  const form = <form className="st-inline" onSubmit={submit}>
-    <input className="sm-input" aria-label="Stage name" autoFocus required value={edit?.label || ""} onChange={(event) => setEdit({ ...edit, label: event.target.value })} placeholder="Stage name" />
-    <span className="st-swatches" role="radiogroup" aria-label="Stage colour">{Object.entries(COLOURS).map(([key, name]) => <button key={key} type="button" role="radio" aria-checked={(edit?.color || "blue") === key} aria-label={name} title={name} className="st-dot" data-color={key} onClick={() => setEdit({ ...edit, color: key })} />)}</span>
-    <button type="submit" className="st-btn" data-kind="primary" disabled={busy || !edit?.label.trim()}>{busy ? "Saving…" : "Save"}</button><button type="button" className="st-btn" onClick={() => setEdit(null)}>Cancel</button></form>;
+  const form = edit && <Modal as="form" bodyClassName="st" title={edit.key ? "Edit stage" : "Add stage"} onClose={() => setEdit(null)} locked={busy} onSubmit={submit}
+    footer={<><button type="button" className="st-btn" onClick={() => setEdit(null)}>Cancel</button><button type="submit" className="st-btn" data-kind="primary" disabled={busy || !edit.label.trim()}>{busy ? "Saving…" : "Save"}</button></>}>
+    <label className="sm-field">Stage name<input className="sm-input" aria-label="Stage name" required value={edit.label || ""} onChange={(event) => setEdit({ ...edit, label: event.target.value })} placeholder="Stage name" /></label>
+    <div className="sm-field">Colour<span className="st-swatches" role="radiogroup" aria-label="Stage colour">{Object.entries(COLOURS).map(([key, name]) => <button key={key} type="button" role="radio" aria-checked={(edit.color || "blue") === key} aria-label={name} title={name} className="st-dot" data-color={key} onClick={() => setEdit({ ...edit, color: key })} />)}</span></div></Modal>;
   return <section className="st-card"><div className="st-head"><h2>Lead stages</h2><button type="button" className="sm-link" onClick={() => setEdit({ key: "", label: "", color: "blue" })}>+ Add stage</button></div>
     <p className="st-muted">New SalesMars workspaces start with six stages. Rename, recolour, drag to reorder or add your own — existing workspaces keep the stages they already have.</p>
     <ol className="st-stages">{states.map((state, index) => <li key={state.key} data-drag={drag === state.key || undefined} data-drop={(drag && drag !== state.key) || undefined}
@@ -41,9 +42,7 @@ function Stages({ states, save }) {
         <button type="button" className="st-mini st-kbd" aria-label={`Move ${state.label} up`} disabled={index === 0 || busy || Boolean(edit)} onClick={() => move(state.key, index - 1)}>↑</button>
         <button type="button" className="st-mini st-kbd" aria-label={`Move ${state.label} down`} disabled={index === states.length - 1 || busy || Boolean(edit)} onClick={() => move(state.key, index + 1)}>↓</button></span>
       <span className="st-dot" data-color={state.color} /><span>{state.label}</span>
-      <button type="button" className="st-mini" aria-label={`Edit ${state.label}`} disabled={busy} onClick={() => setEdit({ key: state.key, label: state.label || "", color: state.color || "blue" })}>Edit</button>
-      {edit?.key === state.key && form}</li>)}
-      {edit && !edit.key && <li>{form}</li>}</ol></section>;
+      <button type="button" className="st-mini" aria-label={`Edit ${state.label}`} disabled={busy} onClick={() => setEdit({ key: state.key, label: state.label || "", color: state.color || "blue" })}>Edit</button></li>)}</ol>{form}</section>;
 }
 
 function Fields({ base, fields, onSettings }) {
@@ -61,18 +60,16 @@ function Fields({ base, fields, onSettings }) {
   };
   const remove = (field) => { if (window.confirm(`Remove the “${field.label}” field? Values already saved on leads are kept.`)) run(() => api.delete(`${base}/settings/fields/${field.key}`), "Field removed"); };
   const locked = edit?.key === "phone";
-  const form = <form className="st-inline" onSubmit={submit}>
-    <input className="sm-input" aria-label="Field name" autoFocus required value={edit?.label || ""} onChange={(event) => setEdit({ ...edit, label: event.target.value })} placeholder="Field name" />
-    <select className="sm-input" aria-label="Field type" disabled={locked} value={edit?.type || "text"} onChange={(event) => setEdit({ ...edit, type: event.target.value })}>{Object.entries(FIELD_TYPES).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select>
-    <label className="st-check"><input type="checkbox" disabled={locked} checked={Boolean(edit?.required)} onChange={(event) => setEdit({ ...edit, required: event.target.checked })} />Required</label>
-    <button type="submit" className="st-btn" data-kind="primary" disabled={busy || !edit?.label.trim()}>{busy ? "Saving…" : "Save"}</button>
-    {edit?.key && !locked && <button type="button" className="st-btn" disabled={busy} onClick={() => remove(fields.find((field) => field.key === edit.key))}>Remove</button>}
-    <button type="button" className="st-btn" onClick={() => setEdit(null)}>Cancel</button></form>;
+  const form = edit && <Modal as="form" bodyClassName="st" title={edit.key ? "Edit field" : "Add field"} onClose={() => setEdit(null)} locked={busy} onSubmit={submit}
+    footer={<><button type="button" className="st-btn" onClick={() => setEdit(null)}>Cancel</button>
+      {edit.key && !locked && <button type="button" className="st-btn" disabled={busy} onClick={() => remove(fields.find((field) => field.key === edit.key))}>Remove</button>}
+      <button type="submit" className="st-btn" data-kind="primary" disabled={busy || !edit.label.trim()}>{busy ? "Saving…" : "Save"}</button></>}>
+    <label className="sm-field">Field name<input className="sm-input" aria-label="Field name" required value={edit.label || ""} onChange={(event) => setEdit({ ...edit, label: event.target.value })} placeholder="Field name" /></label>
+    <label className="sm-field">Field type<select className="sm-input" aria-label="Field type" disabled={locked} value={edit.type || "text"} onChange={(event) => setEdit({ ...edit, type: event.target.value })}>{Object.entries(FIELD_TYPES).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
+    <label className="st-check"><input type="checkbox" disabled={locked} checked={Boolean(edit.required)} onChange={(event) => setEdit({ ...edit, required: event.target.checked })} />Required</label></Modal>;
   return <section className="st-card"><div className="st-head"><h2>Lead fields</h2><button type="button" className="sm-link" onClick={() => setEdit({ key: "", label: "", type: "text", required: false })}>+ Add field</button></div>
-    <table className="st-fields"><tbody>{fields.map((field) => edit?.key === field.key ? <tr key={field.key}><td colSpan={4}>{form}</td></tr>
-      : <tr key={field.key}><td>{field.label}</td><td>{FIELD_TYPES[field.type] || field.type}</td><td>{[field.required && "Required", (field.from_source || field.key === "source" || (field.system && field.key !== "phone" && !field.required)) && "From lead source"].filter(Boolean).join(" · ")}</td>
-        <td><button type="button" className="st-mini" aria-label={`Edit ${field.label}`} onClick={() => setEdit({ key: field.key, label: field.label || "", type: field.type || "text", required: Boolean(field.required) })}>Edit</button></td></tr>)}
-      {edit && !edit.key && <tr><td colSpan={4}>{form}</td></tr>}</tbody></table></section>;
+    <table className="st-fields"><tbody>{fields.map((field) => <tr key={field.key}><td>{field.label}</td><td>{FIELD_TYPES[field.type] || field.type}</td><td>{[field.required && "Required", (field.from_source || field.key === "source" || (field.system && field.key !== "phone" && !field.required)) && "From lead source"].filter(Boolean).join(" · ")}</td>
+        <td><button type="button" className="st-mini" aria-label={`Edit ${field.label}`} onClick={() => setEdit({ key: field.key, label: field.label || "", type: field.type || "text", required: Boolean(field.required) })}>Edit</button></td></tr>)}</tbody></table>{form}</section>;
 }
 
 export default function SettingsCrm() {
@@ -92,7 +89,6 @@ export default function SettingsCrm() {
     setBusy(true);
     try { const { data } = await request(); apply(data); toast.success(message); } catch (e) { failed(e); } finally { setBusy(false); }
   };
-  const toggle = (name) => setOpen(open === name ? "" : name);
 
   if (!settings) return <div className="sm st"><SettingsNav ws={ws} current="crm" />{error ? <p role="alert" className="sm-alert">{error}</p> : <p className="st-muted">Loading your CRM setup…</p>}</div>;
   const fields = (settings.fields || []).filter((field) => field.active !== false);
@@ -104,20 +100,25 @@ export default function SettingsCrm() {
       <div className="st-col">
         <Fields base={base} fields={fields} onSettings={apply} />
         <section className="st-card"><h2>Organisation details</h2><p className="st-muted">Shown on receipts and invoices: legal name, address, GSTIN, logo.</p>
-          {open !== "org" ? <button type="button" className="st-btn" onClick={() => toggle("org")}>Edit details</button> : <form onSubmit={(event) => { event.preventDefault(); save(() => api.patch(`${base}/settings/organization`, org), "Organisation details saved"); }}>
-            <div className="st-formgrid">{ORG_FIELDS.map(([key, label]) => <Text key={key} label={label} wide={["address", "bank_details"].includes(key)} value={org[key] || ""} onChange={(value) => setOrg({ ...org, [key]: value })} />)}</div>
-            <div className="st-actions" style={{ marginTop: 12 }}><button type="submit" className="st-btn" data-kind="primary" disabled={busy}>Save details</button><button type="button" className="st-btn" onClick={() => setOpen("")}>Close</button></div></form>}</section>
+          <button type="button" className="st-btn" aria-haspopup="dialog" onClick={() => setOpen("org")}>Edit details</button></section>
         <section className="st-card"><h2>Receipt and invoice templates</h2><p className="st-muted">HTML templates for payment receipts and the final invoice.</p>
-          {open !== "templates" ? <button type="button" className="st-btn" onClick={() => toggle("templates")}>Edit templates</button> : <form onSubmit={(event) => { event.preventDefault(); save(() => api.post(`${base}/settings/templates`, template), "Template saved"); }}>
-            {templates.length > 0 && <div className="st-actions" style={{ marginTop: 12 }}>{templates.map((item) => <button key={item.id} type="button" className="st-btn" aria-pressed={template.id === item.id} onClick={() => setTemplate(item)}>{item.button_label || item.name}</button>)}
-              <button type="button" className="st-btn" onClick={() => setTemplate(NEW_TEMPLATE)}>+ New template</button></div>}
-            <div className="st-formgrid"><Text label="Template name" value={template.name || ""} onChange={(value) => setTemplate({ ...template, name: value })} required /><Text label="Button label" value={template.button_label || ""} onChange={(value) => setTemplate({ ...template, button_label: value })} />
-              <label className="sm-field">Template type<select className="sm-input" value={template.type || "document"} onChange={(event) => setTemplate({ ...template, type: event.target.value })}>{Object.entries({ ...TEMPLATE_TYPES, ...(template.type && !TEMPLATE_TYPES[template.type] ? { [template.type]: template.type } : {}) }).map(([key, name]) => <option key={key} value={key} label={name} />)}</select></label>
-              <label className="sm-field st-wide">HTML<textarea className="sm-input" rows={8} value={template.html || ""} onChange={(event) => setTemplate({ ...template, html: event.target.value })} /></label></div>
-            <p className="st-muted" style={{ marginTop: 8 }}>Placeholders: {fields.slice(0, 8).map((field) => `{{${field.key}}}`).join(" ")} {"{{payment_plan.stages}}"}</p>
-            <div className="st-actions" style={{ marginTop: 12 }}><button type="submit" className="st-btn" data-kind="primary" disabled={busy}>Save template</button>
-              {template.id && <button type="button" className="st-btn" disabled={busy} onClick={() => { if (window.confirm(`Delete the “${template.name}” template? Leads will no longer show its button.`)) save(() => api.delete(`${base}/settings/templates/${template.id}`), "Template deleted").then(() => setTemplate(NEW_TEMPLATE)); }}>Delete template</button>}<button type="button" className="st-btn" onClick={() => setOpen("")}>Close</button></div></form>}</section>
+          <button type="button" className="st-btn" aria-haspopup="dialog" onClick={() => setOpen("templates")}>Edit templates</button></section>
       </div>
     </div>
+    {open === "org" && <Modal as="form" size="lg" bodyClassName="st" title="Organisation details" subtitle="Shown on receipts and invoices." onClose={() => setOpen("")} locked={busy}
+      onSubmit={(event) => { event.preventDefault(); save(() => api.patch(`${base}/settings/organization`, org), "Organisation details saved"); }}
+      footer={<><button type="button" className="st-btn" onClick={() => setOpen("")}>Close</button><button type="submit" className="st-btn" data-kind="primary" disabled={busy}>Save details</button></>}>
+      <div className="st-formgrid" style={{ marginTop: 0 }}>{ORG_FIELDS.map(([key, label]) => <Text key={key} label={label} wide={["address", "bank_details"].includes(key)} value={org[key] || ""} onChange={(value) => setOrg({ ...org, [key]: value })} />)}</div></Modal>}
+    {open === "templates" && <Modal as="form" size="lg" bodyClassName="st" title="Receipt and invoice templates" subtitle="HTML templates for payment receipts and the final invoice." onClose={() => setOpen("")} locked={busy}
+      onSubmit={(event) => { event.preventDefault(); save(() => api.post(`${base}/settings/templates`, template), "Template saved"); }}
+      footer={<><button type="button" className="st-btn" onClick={() => setOpen("")}>Close</button>
+        {template.id && <button type="button" className="st-btn" disabled={busy} onClick={() => { if (window.confirm(`Delete the “${template.name}” template? Leads will no longer show its button.`)) save(() => api.delete(`${base}/settings/templates/${template.id}`), "Template deleted").then(() => setTemplate(NEW_TEMPLATE)); }}>Delete template</button>}
+        <button type="submit" className="st-btn" data-kind="primary" disabled={busy}>Save template</button></>}>
+      {templates.length > 0 && <div className="st-actions">{templates.map((item) => <button key={item.id} type="button" className="st-btn" aria-pressed={template.id === item.id} onClick={() => setTemplate(item)}>{item.button_label || item.name}</button>)}
+        <button type="button" className="st-btn" onClick={() => setTemplate(NEW_TEMPLATE)}>+ New template</button></div>}
+      <div className="st-formgrid" style={{ marginTop: 0 }}><Text label="Template name" value={template.name || ""} onChange={(value) => setTemplate({ ...template, name: value })} required /><Text label="Button label" value={template.button_label || ""} onChange={(value) => setTemplate({ ...template, button_label: value })} />
+        <label className="sm-field">Template type<select className="sm-input" value={template.type || "document"} onChange={(event) => setTemplate({ ...template, type: event.target.value })}>{Object.entries({ ...TEMPLATE_TYPES, ...(template.type && !TEMPLATE_TYPES[template.type] ? { [template.type]: template.type } : {}) }).map(([key, name]) => <option key={key} value={key} label={name} />)}</select></label>
+        <label className="sm-field st-wide">HTML<textarea className="sm-input" rows={8} value={template.html || ""} onChange={(event) => setTemplate({ ...template, html: event.target.value })} /></label></div>
+      <p className="st-muted">Placeholders: {fields.slice(0, 8).map((field) => `{{${field.key}}}`).join(" ")} {"{{payment_plan.stages}}"}</p></Modal>}
   </div>;
 }

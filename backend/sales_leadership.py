@@ -571,12 +571,15 @@ async def insights(ws_id: str, lead_id: str, request: Request):
 async def lead_insights(db, ws, lead):
     """Grounded lead insight shared by the owner CRM and the shared sales portal."""
     ws_id, lead_id = str(ws["_id"]), str(lead["_id"])
-    tasks = await db.tasks.find({"workspace_id": ws_id, "lead_id": lead_id, "status": {"$in": ["pending", "awaiting_approval"]}}).to_list(200)
-    result = lead_insight(lead, tasks, ws.get("sales_profile") or {})
     from customer_lifecycle import customer_history
     customer_id = lead.get("customer_id") or (lead_id if lead.get("customer_status") == "customer" or lead.get("status") == "won" else None)
-    if customer_id and not lead.get("is_test_lead"):
-        result["customer"] = await customer_history(db, ws_id, customer_id, ws.get("currency") or "INR")
+    wants_customer = bool(customer_id and not lead.get("is_test_lead"))
+    tasks, customer = await asyncio.gather(
+        db.tasks.find({"workspace_id": ws_id, "lead_id": lead_id, "status": {"$in": ["pending", "awaiting_approval"]}}).to_list(200),
+        customer_history(db, ws_id, customer_id, ws.get("currency") or "INR") if wants_customer else asyncio.sleep(0))
+    result = lead_insight(lead, tasks, ws.get("sales_profile") or {})
+    if wants_customer:
+        result["customer"] = customer
         result["opportunity_kind"] = lead.get("opportunity_kind") or "initial"
         result["request"] = lead.get("repeat_request") or ""
     return result

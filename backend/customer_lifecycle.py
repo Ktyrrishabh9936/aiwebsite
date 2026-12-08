@@ -66,13 +66,18 @@ async def customer_history(db, ws_id, customer_id, currency="INR"):
     return result
 
 
+MONEY_FIELDS = {"customer_id": 1, "receipts": 1, "conversion_type": 1, "payment_plan": 1, "payment_summary": 1}
+
+
 async def customer_totals(db, ws_id):
     """Collected and outstanding money across every customer of the workspace, not one page of them."""
-    roots = await db.crm_leads.find({"workspace_id": ws_id, "customer_id": None, "customer_deleted_at": None, "is_test_lead": {"$ne": True},
-                                     "$or": [{"customer_status": "customer"}, {"status": "won"}]}).to_list(None)
+    import asyncio
+    # Only the money fields are read; archived repeat deals stay in, the same as in each customer's own lifetime value.
+    roots, repeats = await asyncio.gather(
+        db.crm_leads.find({"workspace_id": ws_id, "customer_id": None, "customer_deleted_at": None, "is_test_lead": {"$ne": True},
+                           "$or": [{"customer_status": "customer"}, {"status": "won"}]}, MONEY_FIELDS).to_list(None),
+        db.crm_leads.find({"workspace_id": ws_id, "customer_id": {"$nin": [None, ""]}, "is_test_lead": {"$ne": True}}, MONEY_FIELDS).to_list(None))
     ids = {str(root["_id"]) for root in roots}
-    # Archived repeat deals stay in, the same as in each customer's own lifetime value.
-    repeats = await db.crm_leads.find({"workspace_id": ws_id, "customer_id": {"$nin": [None, ""]}, "is_test_lead": {"$ne": True}}).to_list(None)
     collected = outstanding = Decimal(0)
     for lead in [*roots, *(deal for deal in repeats if deal.get("customer_id") in ids)]:
         paid, due, _ = payment_state(lead)
@@ -91,15 +96,28 @@ async def customers(ws_id: str, request: Request, page: int = 1, limit: int = 25
     if search.strip():
         query["$and"] = [{"$or": [{key: {"$regex": re.escape(search.strip()[:200]), "$options": "i"}} for key in
                                  ["field_values.full_name", "field_values.phone", "field_values.email"]]}]
-    total = await db.crm_leads.count_documents(query)
-    roots = await db.crm_leads.find(query).sort("converted_at", -1).skip((page - 1) * limit).limit(limit).to_list(limit)
-    ws = await db.workspaces.find_one({"_id": oid(ws_id)}) or {}
-    rows = [await customer_history(db, ws_id, str(root["_id"]), ws.get("currency") or "INR") for root in roots]
+    import asyncio
     # Open upsell, cross-sell and repeat leads across the whole workspace, not only this page.
-    open_upsells = await db.crm_leads.count_documents({
-        "workspace_id": ws_id, "customer_id": {"$nin": [None, ""]}, "deleted_at": None, "is_test_lead": {"$ne": True},
-        "status": {"$nin": ["won", "lost"]}, "customer_status": {"$ne": "customer"}})
-    return {"items": rows, "total": total, "page": page, "limit": limit, "open_upsells": open_upsells, **await customer_totals(db, ws_id)}
+    upsell_query = {"workspace_id": ws_id, "customer_id": {"$nin": [None, ""]}, "deleted_at": None, "is_test_lead": {"$ne": True},
+                    "status": {"$nin": ["won", "lost"]}, "customer_status": {"$ne": "customer"}}
+    total, roots, ws, open_upsells, totals = await asyncio.gather(
+        db.crm_leads.count_documents(query),
+        db.crm_leads.find(query).sort("converted_at", -1).skip((page - 1) * limit).limit(limit).to_list(limit),
+        db.workspaces.find_one({"_id": oid(ws_id)}, {"currency": 1}),
+        db.crm_leads.count_documents(upsell_query),
+        customer_totals(db, ws_id))
+    currency = (ws or {}).get("currency") or "INR"
+    # Every repeat deal of this page's customers in one read, not two reads per customer.
+    root_ids = [str(root["_id"]) for root in roots]
+    deals = await db.crm_leads.find({"workspace_id": ws_id, "customer_id": {"$in": root_ids}, "is_test_lead": {"$ne": True}}).to_list(None) if root_ids else []
+    by_customer = {}
+    for deal in deals:
+        by_customer.setdefault(deal.get("customer_id"), []).append(deal)
+    rows = []
+    for root in roots:
+        repeats = by_customer.get(str(root["_id"]), [])
+        rows.append({**customer_summary(root, [root, *repeats[:5000]], currency), "capped": len(repeats) > 5000})
+    return {"items": rows, "total": total, "page": page, "limit": limit, "open_upsells": open_upsells, **totals}
 
 
 @router.get("/{customer_id}")

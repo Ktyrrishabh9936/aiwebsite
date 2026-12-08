@@ -355,6 +355,15 @@ LEAD_SUMMARY_FIELDS = {
 }
 
 
+# What build_crm_analytics reads from a lead, and nothing else.
+LEAD_ANALYTICS_FIELDS = {
+    "is_test_lead": 1, "created_at": 1, "status": 1, "customer_status": 1, "field_values": 1, "full_name": 1, "phone": 1,
+    "sales_assignment": 1, "receipts": 1, "conversion_type": 1, "payment_plan": 1, "payment_summary": 1,
+    "qualification_call.status": 1, "qualification_call.scheduled_for": 1,
+    "qualification_call.qualification_category": 1, "qualification_call.qualification_score": 1,
+}
+
+
 LEAD_SEARCH_FIELDS = (
     "field_values.full_name", "full_name", "field_values.phone", "phone",
     "field_values.email", "email", "tags", "meta_campaign_name", "campaign_name",
@@ -1475,9 +1484,11 @@ async def update_organization(ws_id: str, request: Request, body: dict = Body(..
 @router.get("/analytics/overview")
 async def crm_analytics_overview(ws_id: str, request: Request):
     db = db_from(request)
-    settings = await ensure_crm_settings(db, ws_id)
     # Every lead is counted: a capped read made the totals wrong for a workspace with more leads than the cap.
-    docs = await db.crm_leads.find(lead_query(ws_id, exclude_test=True)).to_list(None)
+    # Only the fields the numbers are built from are read, so call transcripts, notes and plans stay in the database.
+    settings, docs = await asyncio.gather(
+        ensure_crm_settings(db, ws_id),
+        db.crm_leads.find(lead_query(ws_id, exclude_test=True), LEAD_ANALYTICS_FIELDS).to_list(None))
     leads = [decorate_lead(doc, settings) for doc in docs]
     return build_crm_analytics(leads, zone_name=request.headers.get("X-App-Timezone", "UTC"))
 
@@ -1584,8 +1595,7 @@ async def create_lead(ws_id: str, request: Request, body: dict = Body(...)):
 @router.get("/leads/{lead_id}")
 async def get_lead(ws_id: str, lead_id: str, request: Request):
     db = db_from(request)
-    settings = await ensure_crm_settings(db, ws_id)
-    doc = await db.crm_leads.find_one({"workspace_id": ws_id, "_id": oid(lead_id)})
+    settings, doc = await asyncio.gather(ensure_crm_settings(db, ws_id), db.crm_leads.find_one({"workspace_id": ws_id, "_id": oid(lead_id)}))
     if not doc:
         raise HTTPException(status_code=404, detail="Lead not found")
     return decorate_lead(doc, settings)

@@ -85,6 +85,26 @@ async def migrate():
         (db.sarvam_inbound_routes, "agent_phone_number", {"unique": True}),
         (db.sarvam_inbound_events, [("status", 1), ("received_at", 1)], {}),
         (db.sarvam_inbound_events, [("workspace_id", 1), ("received_at", -1)], {}),
+        # ---- speed round, 2026-12-08: every one of these backs a query that runs on a page load or a scheduler tick
+        (db.workspaces, [("user_id", 1), ("created_at", -1)], {}),                                  # workspace list, plan usage
+        (db.notifications, [("workspace_id", 1), ("created_at", -1)], {}),                           # shell bell
+        (db.tasks, [("workspace_id", 1), ("source", 1), ("status", 1), ("scheduled_time", 1)], {}),  # follow-ups, due count
+        (db.tasks, [("workspace_id", 1), ("lead_id", 1), ("status", 1)], {}),                        # lead insights
+        (db.tasks, [("status", 1), ("requires_approval", 1), ("scheduled_time", 1)], {}),            # 5-second scheduler tick
+        (db.crm_leads, [("qualification_call.status", 1), ("qualification_call.scheduled_for", 1)], {"sparse": True}),  # scheduler tick, due calls
+        (db.crm_leads, [("workspace_id", 1), ("customer_id", 1)], {}),                               # customers and their repeat deals
+        (db.crm_leads, [("google_sheet_sync_status", 1), ("google_sheet_sync_next_attempt_at", 1)], {}),  # sheet status retries
+        (db.lead_plans, [("workspace_id", 1), ("status", 1), ("created_at", -1)], {}),               # Home, waiting plans
+        (db.ai_ops_actions, [("workspace_id", 1), ("status", 1), ("scheduled_for", 1)], {}),         # Home, today's actions
+        (db.ai_ops_meetings, [("workspace_id", 1), ("status", 1), ("created_at", -1)], {}),          # Home, meeting requests
+        (db.workspace_memberships, [("workspace_id", 1), ("active", 1)], {}),                        # plan usage, team size
+        (db.account_plans, "user_id", {}),                                                           # plan card, setup strip
+        (db.plan_invoices, [("user_id", 1), ("date", -1)], {}),                                      # plan card
+        (db.google_sheet_connections, "workspace_id", {}),                                           # lead sources, sheet poller
+        (db.workflows, [("kind", 1), ("status", 1)], {}),                                            # sheet poller
+        (db.crm_sales_people, [("workspace_id", 1), ("active", 1)], {}),                             # team lists
+        (db.automations, [("workspace_id", 1), ("enabled", 1)], {}),                                 # Automations
+        (db.activity_events, [("workspace_id", 1), ("user_id", 1), ("kind", 1), ("hour", 1)], {}),   # hourly activity upsert
     ]
     for collection, keys, options in indexes:
         name = await collection.create_index(keys, **options)

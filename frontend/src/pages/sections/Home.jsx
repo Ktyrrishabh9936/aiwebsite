@@ -3,6 +3,7 @@ import { Link, useOutletContext, useSearchParams } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
+import { cachedGet } from "../../lib/cache";
 import { useAuth } from "../../context/AuthContext";
 import { useAiStatus, aiErrorMessage } from "../../components/AiStatus";
 import { ChatText } from "../../components/ChatText";
@@ -81,9 +82,9 @@ export default function Home() {
   const feed = useRef(null);
   const zone = plan?.settings?.timezone || shell?.zone || "UTC";
 
-  const load = useCallback(() => api.get(`/workspaces/${ws.id}/ai-ops/today`).then(({ data }) => setPlan(data)).catch(() => setPlan((current) => current || { actions: [], meetings: [] })), [ws.id]);
+  const load = useCallback(() => cachedGet(`/workspaces/${ws.id}/ai-ops/today`, undefined, (data) => setPlan(data)).catch(() => setPlan((current) => current || { actions: [], meetings: [] })), [ws.id]);
   useEffect(() => { load(); const timer = setInterval(() => { if (!document.hidden) load(); }, 30000); return () => clearInterval(timer); }, [load]);
-  useEffect(() => { api.get(`/workspaces/${ws.id}/crm/settings`).then(({ data }) => setStates(data.states || [])).catch(() => {}); }, [ws.id]);
+  useEffect(() => { cachedGet(`/workspaces/${ws.id}/crm/settings`, undefined, (data) => setStates(data.states || [])).catch(() => {}); }, [ws.id]);
   useEffect(() => { if (messages.length) feed.current?.scrollTo?.(0, feed.current.scrollHeight); }, [messages]);
   // The same conversation continues from AI mode and the chat on other pages.
   useEffect(() => {

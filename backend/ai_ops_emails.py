@@ -3,7 +3,7 @@ import html
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from mailer import _base_email, frontend_url
+from mailer import SM, _base_email, business_email, frontend_url
 
 
 def esc(value):
@@ -44,27 +44,22 @@ def plan_url(ws_id, query=""):
     return f"{frontend_url()}/app/w/{ws_id}/daily-plan{query}"
 
 
-def lead_email(business_name, body_text, footer_note=""):
-    """A plain, personal-looking message to a lead, without platform call-to-action chrome."""
-    footer = esc(footer_note or f"Sent on behalf of {business_name}. Reply to this email to reach the team.")
-    return f"""<!doctype html>
-<html><body style="margin:0;background:#ffffff;padding:24px 16px;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto">
-<tr><td style="font-size:15px;line-height:24px;color:#1e293b">{paragraphs(body_text)}</td></tr>
-<tr><td style="padding-top:18px;border-top:1px solid #e2e8f0;color:#64748b;font-size:12px;line-height:18px">{footer}</td></tr>
-</table></body></html>"""
+def lead_email(business_name, body_text, footer_note="", accent=""):
+    """A plain, personal-looking message from a business to its lead: its name on top, no SalesMars branding or buttons."""
+    footer = footer_note or f"Sent on behalf of {business_name}. Reply to this email to reach the team."
+    return business_email(business_name, paragraphs(body_text), footer=footer, accent=accent)
 
 
 def _rows(items, columns):
     if not items:
         return ""
-    head = "".join(f'<th align="left" style="padding:8px 10px;border-bottom:2px solid #e2e8f0;color:#64748b;font-size:12px;text-transform:uppercase;letter-spacing:.06em">{esc(label)}</th>' for label, _ in columns)
-    body = "".join("<tr>" + "".join(f'<td style="padding:9px 10px;border-bottom:1px solid #eef2f7;font-size:14px;vertical-align:top">{esc(getter(item))}</td>' for _, getter in columns) + "</tr>" for item in items)
+    head = "".join(f'<th align="left" style="padding:8px 10px;border-bottom:1px solid {SM["border"]};color:{SM["muted"]};font-size:11px;line-height:16px;font-weight:600;text-transform:uppercase;letter-spacing:.08em">{esc(label)}</th>' for label, _ in columns)
+    body = "".join("<tr>" + "".join(f'<td style="padding:9px 10px;border-bottom:1px solid {SM["rule"]};color:{SM["text"]};font-size:14px;line-height:20px;vertical-align:top">{esc(getter(item))}</td>' for _, getter in columns) + "</tr>" for item in items)
     return f'<table role="presentation" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;margin:0 0 18px"><tr>{head}</tr>{body}</table>'
 
 
 def _heading(text):
-    return f'<h2 style="margin:22px 0 10px;font-size:17px;line-height:24px;color:#0f172a">{esc(text)}</h2>'
+    return f'<h2 style="margin:22px 0 10px;font-size:17px;line-height:24px;font-weight:700;color:{SM["text"]}">{esc(text)}</h2>'
 
 
 ACTION_LABELS = {"call": "AI call", "email": "Email", "task": "For you", "lead_request": "Lead request"}
@@ -102,7 +97,7 @@ def daily_brief_email(ws, run, actions, meetings, zone_name, approve_link=""):
         for action in planned:  # one block per agent, in the order the plan runs
             teams.setdefault(action.get("agent_name") or "AI Manager", []).append(action)
         for name, items in teams.items():
-            parts.append(f'<p style="margin:16px 0 6px;font-weight:700;color:#0f172a">{esc(name)} <span style="font-weight:400;color:#64748b">· {len(items)} action{"s" if len(items) != 1 else ""}</span></p>')
+            parts.append(f'<p style="margin:16px 0 6px;font-weight:700;color:{SM["text"]}">{esc(name)} <span style="font-weight:400;color:{SM["muted"]}">· {len(items)} action{"s" if len(items) != 1 else ""}</span></p>')
             parts.append(_rows(items[:25], columns))
     if manual:
         parts.append(_heading(f"For you and your team ({len(manual)})"))
@@ -110,7 +105,7 @@ def daily_brief_email(ws, run, actions, meetings, zone_name, approve_link=""):
     if not (planned or manual):
         parts.append('<p style="margin:0 0 14px">No lead needs action today. I will check again tomorrow.</p>')
     if stats.get("resting"):
-        parts.append(f'<p style="margin:0 0 14px;color:#64748b;font-size:13px">{esc(stats["resting"])} leads are left alone today because they have no current requirement or were already followed up enough.</p>')
+        parts.append(f'<p style="margin:0 0 14px;color:{SM["muted"]};font-size:13px">{esc(stats["resting"])} leads are left alone today because they have no current requirement or were already followed up enough.</p>')
     if meetings:
         parts.append(_heading("Upcoming meetings"))
         parts.append(_rows(meetings[:20], [("When", lambda m: when_text(m.get("start"), zone_name)), ("Lead", lambda m: m.get("lead_name")),
@@ -125,11 +120,11 @@ def daily_brief_email(ws, run, actions, meetings, zone_name, approve_link=""):
         parts.append(_heading("Watch out for"))
         parts.append('<ul style="margin:0 0 14px;padding-left:20px">' + "".join(f'<li style="margin:0 0 6px">{esc(item)}</li>' for item in risks) + "</ul>")
     if run.get("strategy_source") != "ai":
-        parts.append('<p style="margin:14px 0 0;color:#64748b;font-size:13px">The AI model was unavailable for this run, so this plan was built from your CRM rules only.</p>')
+        parts.append(f'<p style="margin:14px 0 0;color:{SM["muted"]};font-size:13px">The AI model was unavailable for this run, so this plan was built from your CRM rules only.</p>')
     title = strategy.get("headline") or f"Daily plan for {ws.get('name') or 'your business'}"
     app_link = plan_url(str(ws["_id"]))
     if waiting:
-        parts.append(f'<p style="margin:14px 0 0;font-size:14px">To change an action, a lead or an email before approving, <a href="{esc(app_link)}" style="color:#075cff">edit the plan in the app</a>.</p>')
+        parts.append(f'<p style="margin:14px 0 0;font-size:14px">To change an action, a lead or an email before approving, <a href="{esc(app_link)}" style="color:{SM["link"]}">edit the plan in the app</a>.</p>')
         return _base_email(title[:120], f"Daily AI plan · {run.get('day', '')}", "".join(parts), "Review and approve the plan", approve_link or app_link)
     return _base_email(title[:120], f"Daily AI plan · {run.get('day', '')}", "".join(parts), "Open today's plan", app_link)
 

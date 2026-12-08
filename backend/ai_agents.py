@@ -220,13 +220,17 @@ async def team(db, ws_id, ws=None):
     """Everything the agent panel shows."""
     from ai_ops import OPEN, settings_out, utcnow
     from crm import ensure_crm_settings
-    agents, channels, crm_settings = await asyncio.gather(ensure_agents(db, ws_id), channel_status(db, ws_id, ws), ensure_crm_settings(db, ws_id))
+    since = (utcnow() - timedelta(days=PERFORMANCE_DAYS)).isoformat()
+    # Everything the panel needs is independent, so it is read in one round trip.
+    agents, channels, crm_settings, recent, strategist, calling, run = await asyncio.gather(
+        ensure_agents(db, ws_id), channel_status(db, ws_id, ws), ensure_crm_settings(db, ws_id),
+        db.ai_ops_actions.find({"workspace_id": ws_id, "created_at": {"$gte": since}, "agent_id": {"$exists": True}},
+                               {"agent_id": 1, "agent_role": 1, "kind": 1, "status": 1, "updated_at": 1, "skip_reason": 1, "call_outcome": 1,
+                                "call_session_id": 1}).to_list(5000),
+        strategist_performance(db, ws_id, since), calling_performance(db, ws_id, since),
+        db.ai_ops_runs.find_one({"workspace_id": ws_id}, {"day": 1, "strategy.headline": 1, "status": 1, "approval.status": 1}, sort=[("created_at", -1)]))
     ws = ws or await db.workspaces.find_one({"_id": ObjectId(ws_id)}) or {}
     stages = stage_list(crm_settings.get("states"))
-    since = (utcnow() - timedelta(days=PERFORMANCE_DAYS)).isoformat()
-    recent = await db.ai_ops_actions.find({"workspace_id": ws_id, "created_at": {"$gte": since}, "agent_id": {"$exists": True}},
-                                          {"agent_id": 1, "agent_role": 1, "kind": 1, "status": 1, "updated_at": 1, "skip_reason": 1, "call_outcome": 1,
-                                           "call_session_id": 1}).to_list(5000)
     role_of = {str(agent["_id"]): agent.get("role") or "custom" for agent in agents}
     activity, roles = {}, {}
     for action in recent:
@@ -235,9 +239,7 @@ async def team(db, ws_id, ws=None):
         count_action(activity.setdefault(action["agent_id"], blank_activity()), action, OPEN)
         count_action(roles.setdefault(action.get("agent_role") or role_of.get(str(action["agent_id"])) or "custom", blank_activity()), action, OPEN)
     views = [agent_view(agent, channels, stages, activity.get(str(agent["_id"]))) for agent in agents]
-    strategist, calling = await asyncio.gather(strategist_performance(db, ws_id, since), calling_performance(db, ws_id, since))
     owners = Counter(stage["key"] for view in views if view["enabled"] for stage in view["stages"])
-    run = await db.ai_ops_runs.find_one({"workspace_id": ws_id}, sort=[("created_at", -1)])
     return {"agents": views, "channels": channels, "stages": stages,
             # Counted from stored actions, plans, call sessions and insights of the last PERFORMANCE_DAYS days. A role nobody worked in is absent.
             "performance": {"days": PERFORMANCE_DAYS, "since": since, "roles": roles, "strategist": strategist, "calling": calling},

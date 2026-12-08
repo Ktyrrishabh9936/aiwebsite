@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef, Suspense } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Outlet, useParams, useNavigate, Link, useLocation } from "react-router-dom";
 import { Loader2 } from "lucide-react";
@@ -32,6 +32,13 @@ const ICONS = {
   bell: icon(<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4" />),
 };
 const chevron = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B9A99C" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>;
+
+// The pages a workspace owner opens most. The paths match the lazy imports in App.js, so each is the same file.
+const PAGE_FILES = [
+  () => import("./sections/Home"), () => import("./sections/Leads"), () => import("./sections/LeadDetail"), () => import("./sections/FollowUps"),
+  () => import("./sections/Crew"), () => import("./sections/Reports"), () => import("./sections/Brain"), () => import("./sections/SettingsSources"),
+  () => import("./sections/Customers"), () => import("./sections/DailyPlan"),
+];
 
 /** The catalogue page depends on the workspace's module. */
 export function catalogItem(modules) {
@@ -232,9 +239,26 @@ export default function WorkspaceLayout() {
   useEffect(() => {
     if (!isOwner) return undefined;
     loadCounts(); loadPlan();
-    const timer = setInterval(() => { if (!document.hidden) { refresh(); loadCounts(); } }, 60000);
-    return () => clearInterval(timer);
+    // The sidebar numbers are checked every minute. The whole workspace (it carries the business brain) only every
+    // three minutes: anything that changes it in this tab already reloads it straight away.
+    let ticks = 0;
+    let lastCheck = Date.now();
+    const check = () => { lastCheck = Date.now(); ticks += 1; loadCounts(); if (ticks % 3 === 0) refresh(); };
+    const timer = setInterval(() => { if (!document.hidden) check(); }, 60000);
+    // Nothing is asked while the tab is in the background; coming back to it catches up at once.
+    const seen = () => { if (!document.hidden && Date.now() - lastCheck > 60000) { refresh(); check(); } };
+    document.addEventListener("visibilitychange", seen);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", seen); };
   }, [isOwner, refresh, loadCounts, loadPlan]);
+  // Each page is its own file, fetched on first visit. Once the shell is up and the browser is idle, the main
+  // pages are fetched in the background, so the first click on Leads or Reports does not wait for a download.
+  useEffect(() => {
+    if (!isOwner || process.env.NODE_ENV === "test" || navigator.connection?.saveData) return undefined;
+    const fetchPages = () => PAGE_FILES.forEach((load) => { load().catch(() => {}); });
+    if (window.requestIdleCallback) { const id = window.requestIdleCallback(fetchPages, { timeout: 5000 }); return () => window.cancelIdleCallback?.(id); }
+    const id = setTimeout(fetchPages, 2500);
+    return () => clearTimeout(id);
+  }, [isOwner]);
   useEffect(() => {
     if (ws?.brain_status !== "building") return undefined;
     const timer = setInterval(() => { if (!document.hidden) refresh(); }, 15000);
@@ -353,7 +377,10 @@ export default function WorkspaceLayout() {
         {isOwner && <SetupStatus wsId={wsId} path={location.pathname} />}
 
         <main id="workspace-content" tabIndex={-1} hidden={agentMode} className={`sh-main ${agentMode ? "hidden" : ""} ${isBlogEditor ? "sh-main-fixed" : ""}`}>
-          <Outlet key={dataVersion} context={{ ws, setWs, refresh, loadNotes, shell: { analytics, plan, zone, reloadCounts: loadCounts } }} />
+          {/* A page file that is still downloading shows a spinner here; the sidebar and top bar stay on screen. */}
+          <Suspense fallback={<div className="sh-page-wait" role="status" aria-label="Loading page"><Loader2 size={20} className="sm-spin" /></div>}>
+            <Outlet key={dataVersion} context={{ ws, setWs, refresh, loadNotes, shell: { analytics, plan, zone, reloadCounts: loadCounts } }} />
+          </Suspense>
         </main>
         {agentVisited && <div hidden={!agentMode} className={agentMode ? "sh-main" : "hidden"}><AgentWorkspace key={ws.id} ws={ws} active={agentMode} /></div>}
         {!isBlogEditor && !agentMode && !isHome && <ManagerChatWidget ws={ws} />}

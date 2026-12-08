@@ -3,12 +3,14 @@ import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
+import { cachedGet } from "../../lib/cache";
 import { inputToUtc } from "../../lib/timezone";
 import LeadSmsCompose from "../../components/LeadSmsCompose";
 import LeadWhatsAppCompose from "../../components/LeadWhatsAppCompose";
 import LeadTabs from "../../components/LeadTabs";
 import { factRows } from "../../components/LeadParts";
 import { dayLabel, leadName, stageTone } from "./Leads";
+import Modal from "../../components/Modal";
 import "../../styles/salesmars.css";
 import "./Leads.css";
 import "./LeadDetail.css";
@@ -43,9 +45,9 @@ export default function LeadDetail() {
   const loadSnapshot = useCallback(() => api.get(`${base}/follow-ups/snapshots`, { params: { lead_ids: leadId } }).then(({ data }) => setSnapshot(data?.[leadId] || {})).catch(() => setSnapshot({})), [base, leadId]);
   useEffect(() => {
     let live = true; setLead(null); setError(""); setInsight(null); setApproval(null);
-    api.get(`${base}/leads/${leadId}`).then(({ data }) => { if (live) setLead(unwrap(data)); }).catch((e) => { if (live) setError(formatError(e.response?.data?.detail || e.message)); });
-    api.get(`${base}/settings`).then(({ data }) => { if (live) setSettings(data); }).catch(() => {});
-    api.get(`/workspaces/${wsId}/sales/leads/${leadId}/insights`).then(({ data }) => { if (live) setInsight(data); }).catch(() => { if (live) setInsight({}); });
+    cachedGet(`${base}/leads/${leadId}`, undefined, (data) => { if (live) setLead(unwrap(data)); }).catch((e) => { if (live) setError(formatError(e.response?.data?.detail || e.message)); });
+    cachedGet(`${base}/settings`, undefined, (data) => { if (live) setSettings(data); }).catch(() => {});
+    cachedGet(`/workspaces/${wsId}/sales/leads/${leadId}/insights`, undefined, (data) => { if (live) setInsight(data); }).catch(() => { if (live) setInsight({}); });
     api.get(`/workspaces/${wsId}/ai-ops/today`).then(({ data }) => { if (live) setApproval((Array.isArray(data?.actions) ? data.actions : []).find((item) => item.lead_id === leadId && item.status === "awaiting_approval") || null); }).catch(() => {});
     loadSnapshot();
     window.addEventListener("arevei:follow-up-changed", loadSnapshot);
@@ -157,12 +159,14 @@ export default function LeadDetail() {
           <div><p className="ld-eyebrow" data-tone="warn">NEXT ACTION{next?.due_at ? ` · ${stamp(next.due_at).toUpperCase()}` : ""}</p><p><b>{next?.title || snapshot?.suggested_action || "No follow-up planned"}</b></p>
             {approval && <p className="ld-muted">Waiting for your yes: {approval.purpose_label || approval.reason || `AI ${approval.kind}`}{approval.agent_name ? ` · ${approval.agent_name}` : ""}</p>}</div></div>
           {!trashed && <div className="ld-box-actions">{approveButton}
-            {next && <button type="button" className="ld-btn" data-kind={approval ? undefined : "primary"} onClick={() => setPanel(panel === "outcome" ? "" : "outcome")}>Record the outcome</button>}
-            <button type="button" className="ld-btn" data-kind={next || approval ? undefined : "primary"} onClick={() => { setPanel(panel === "reschedule" || panel === "plan" ? "" : next ? "reschedule" : "plan"); setTitle(next?.title || ""); }}>{next ? "Reschedule" : "Plan a follow-up"}</button>
+            {next && <button type="button" className="ld-btn" data-kind={approval ? undefined : "primary"} aria-haspopup="dialog" onClick={() => setPanel("outcome")}>Record the outcome</button>}
+            <button type="button" className="ld-btn" data-kind={next || approval ? undefined : "primary"} aria-haspopup="dialog" onClick={() => { setPanel(next ? "reschedule" : "plan"); setTitle(next?.title || ""); }}>{next ? "Reschedule" : "Plan a follow-up"}</button>
             <button type="button" className="ld-btn" disabled={busy === "suggest"} onClick={suggest}>Suggest next action with AI</button></div>}
-          {panel === "outcome" && next && <form className="lx-inline" onSubmit={recordOutcome}><label className="sm-field">What happened?<input className="sm-input" autoFocus value={outcome} onChange={(event) => setOutcome(event.target.value)} maxLength={1000} placeholder="Spoke to her; wants the proposal by Wednesday" /></label><button type="submit" className="ld-btn" data-kind="primary" disabled={busy === "outcome"}>Save outcome</button></form>}
-          {(panel === "plan" || panel === "reschedule") && <form className="lx-inline" onSubmit={planNext}><label className="sm-field">What to do<input className="sm-input" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} required /></label>
-            <label className="sm-field">When<input className="sm-input" type="datetime-local" value={when} onChange={(event) => setWhen(event.target.value)} required /></label><button type="submit" className="ld-btn" data-kind="primary" disabled={busy === "plan"}>Save follow-up</button></form>}
+          {panel === "outcome" && next && <Modal as="form" title="Record the outcome" subtitle={next.title} onClose={() => setPanel("")} locked={busy === "outcome"} onSubmit={recordOutcome}
+            footer={<><button type="button" className="ld-btn" onClick={() => setPanel("")}>Cancel</button><button type="submit" className="ld-btn" data-kind="primary" disabled={busy === "outcome"}>Save outcome</button></>}><label className="sm-field">What happened?<input className="sm-input" value={outcome} onChange={(event) => setOutcome(event.target.value)} maxLength={1000} placeholder="Spoke to her; wants the proposal by Wednesday" /></label></Modal>}
+          {(panel === "plan" || panel === "reschedule") && <Modal as="form" title={panel === "reschedule" ? "Reschedule the follow-up" : "Plan a follow-up"} onClose={() => setPanel("")} locked={busy === "plan"} onSubmit={planNext}
+            footer={<><button type="button" className="ld-btn" onClick={() => setPanel("")}>Cancel</button><button type="submit" className="ld-btn" data-kind="primary" disabled={busy === "plan"}>Save follow-up</button></>}><label className="sm-field">What to do<input className="sm-input" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} required /></label>
+            <label className="sm-field">When<input className="sm-input" type="datetime-local" value={when} onChange={(event) => setWhen(event.target.value)} required /></label></Modal>}
           <p className="lx-note">AI suggestions are drafts. Nothing is sent until you save or approve it.</p></section>
         <LeadTabs wsId={wsId} base={base} lead={lead} settings={settings} currency={currency} revision={revision} onLead={merge} onSettings={setSettings} onCopyLink={copyLink} />
       </div>

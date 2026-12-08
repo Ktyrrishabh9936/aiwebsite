@@ -3,6 +3,7 @@ import { Building2, ChevronLeft, ChevronRight, Loader2, Plus, Search, Trash2 } f
 import { toast } from "sonner";
 import { Link, useOutletContext } from "react-router-dom";
 import api, { formatError } from "../../lib/api";
+import { cachedGet } from "../../lib/cache";
 import { formatMoney } from "../../lib/currency";
 import { shortMoney } from "./ProductsServices";
 import PropertyUnits from "../../components/PropertyUnits";
@@ -55,12 +56,16 @@ export default function Properties() {
   const load = useCallback(async () => {
     if (!enabled) { setLoading(false); return; }
     try {
-      const { data } = await api.get(`/workspaces/${ws.id}/properties`, { params: { search } });
-      setProperties(data.items || []);
-      setCurrency(data.currency || ws.currency || "INR");
+      // The project list and the linked counts are asked for together; the last list shows while they load.
+      const list = cachedGet(`/workspaces/${ws.id}/properties`, { params: { search } }, (data) => {
+        setProperties(data.items || []);
+        setCurrency(data.currency || ws.currency || "INR");
+        setLoading(false);
+      });
+      cachedGet(`/workspaces/${ws.id}/catalog/linked-properties`, undefined, (data) => setLinked(data?.counts || {})).catch(() => {});
+      await list;
     } catch (error) { toast.error(formatError(error.response?.data?.detail)); }
     finally { setLoading(false); }
-    api.get(`/workspaces/${ws.id}/catalog/linked-properties`).then(({ data }) => setLinked(data?.counts || {})).catch(() => {});
   }, [enabled, search, ws.currency, ws.id]);
 
   useEffect(() => { load(); }, [load]);

@@ -3,6 +3,7 @@ from bson import ObjectId
 from fastapi import HTTPException
 
 MEMBER_ROLES = {"sales_agent", "channel_partner"}
+WORKSPACE_LIST_FIELDS = {"name": 1, "user_id": 1, "website_url": 1, "created_at": 1}
 
 
 async def resolve_access(db, user, workspace):
@@ -18,11 +19,21 @@ async def resolve_access(db, user, workspace):
 
 
 async def member_context(request, db, ws_id):
-    from auth import get_current_user
-    user = await get_current_user(request, db)
+    import asyncio
+    from auth import access_token_payload
+    payload = access_token_payload(request)
+    try:
+        user_id = ObjectId(payload["sub"])
+    except Exception:
+        raise HTTPException(401, "Invalid token")
     if not ObjectId.is_valid(ws_id):
+        if not await db.users.find_one({"_id": user_id}, {"_id": 1}):
+            raise HTTPException(401, "User not found")
         raise HTTPException(404, "Workspace not found")
-    workspace = await db.workspaces.find_one({"_id": ObjectId(ws_id)})
+    # One round trip instead of two: the person and the workspace do not depend on each other.
+    user, workspace = await asyncio.gather(db.users.find_one({"_id": user_id}), db.workspaces.find_one({"_id": ObjectId(ws_id)}))
+    if not user:
+        raise HTTPException(401, "User not found")
     if not workspace:
         raise HTTPException(404, "Workspace not found")
     access = await resolve_access(db, user, workspace)
@@ -32,16 +43,19 @@ async def member_context(request, db, ws_id):
 
 
 async def accessible_workspaces(db, user):
-    owned = await db.workspaces.find({"user_id": str(user["_id"])}).sort("created_at", -1).to_list(100)
+    import asyncio
+    # The list needs four small fields; a full workspace document carries the whole business brain.
+    owned, memberships = await asyncio.gather(
+        db.workspaces.find({"user_id": str(user["_id"])}, WORKSPACE_LIST_FIELDS).sort("created_at", -1).to_list(100),
+        db.workspace_memberships.find({"user_id": str(user["_id"]), "active": True}).to_list(100))
     rows = [{"id": str(doc["_id"]), "name": doc.get("name", "Workspace"), "access_role": "owner"} for doc in owned]
-    memberships = await db.workspace_memberships.find({"user_id": str(user["_id"]), "active": True}).to_list(100)
     existing = {row["id"] for row in rows}
     shared = {}
     for member in memberships:
         ws_id = member.get("workspace_id", "")
         if ws_id in existing or not ObjectId.is_valid(ws_id):
             continue
-        workspace = await db.workspaces.find_one({"_id": ObjectId(ws_id)})
+        workspace = await db.workspaces.find_one({"_id": ObjectId(ws_id)}, WORKSPACE_LIST_FIELDS)
         if not workspace:
             continue
         try:
@@ -65,14 +79,23 @@ async def describe_workspaces(db, rows, owned, shared):
     for doc in owned:
         by_id[str(doc["_id"])].update({"website_url": doc.get("website_url", ""), "lead_count": 0, "lead_sources": []})
     if owned_ids:
-        async for group in db.crm_leads.aggregate([{"$match": {"workspace_id": {"$in": owned_ids}, "deleted_at": None, "is_test_lead": {"$ne": True}}},
-                                                   {"$group": {"_id": "$workspace_id", "count": {"$sum": 1}}}]):
+        import asyncio
+
+        async def rows_of(cursor):
+            return [row async for row in cursor]
+        # Three independent reads, sent together.
+        groups, sheets, forms = await asyncio.gather(
+            rows_of(db.crm_leads.aggregate([{"$match": {"workspace_id": {"$in": owned_ids}, "deleted_at": None, "is_test_lead": {"$ne": True}}},
+                                            {"$group": {"_id": "$workspace_id", "count": {"$sum": 1}}}])),
+            rows_of(db.google_sheet_connections.find({"workspace_id": {"$in": owned_ids}}, {"workspace_id": 1, "spreadsheet_id": 1})),
+            rows_of(db.lead_forms.find({"workspace_id": {"$in": owned_ids}, "status": "active"}, {"workspace_id": 1})))
+        for group in groups:
             if group["_id"] in by_id:
                 by_id[group["_id"]]["lead_count"] = group["count"]
-        async for sheet in db.google_sheet_connections.find({"workspace_id": {"$in": owned_ids}}, {"workspace_id": 1, "spreadsheet_id": 1}):
+        for sheet in sheets:
             if sheet.get("spreadsheet_id") and sheet.get("workspace_id") in by_id:
                 by_id[sheet["workspace_id"]]["lead_sources"].append("Google Sheet")
-        async for form in db.lead_forms.find({"workspace_id": {"$in": owned_ids}, "status": "active"}, {"workspace_id": 1}):
+        for form in forms:
             sources = by_id.get(form.get("workspace_id"), {}).get("lead_sources")
             if sources is not None and "website" not in sources:
                 sources.append("website")

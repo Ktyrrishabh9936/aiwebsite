@@ -325,13 +325,14 @@ async def workspace_bootstrap(ws_id: str, request: Request):
     if membership["role"] != "owner":
         return {"workspace": await workspace_shell(db, ws, membership), "workspaces": await accessible_workspaces(db, user), "notifications": []}
     async with timed(request, "db_bootstrap"):
-        workspace_docs, notification_docs = await asyncio.gather(
-            db.workspaces.find({"user_id": str(user["_id"])}).sort("created_at", -1).to_list(100),
+        # The workspace list and the notifications are read together; the list was read twice before.
+        workspaces, notification_docs = await asyncio.gather(
+            accessible_workspaces(db, user),
             db.notifications.find({"workspace_id": ws_id}).sort("created_at", -1).to_list(50),
         )
     return {
         "workspace": {**workspace_out(ws), "access_role": "owner"},
-        "workspaces": await accessible_workspaces(db, user),
+        "workspaces": workspaces,
         "notifications": [doc_out(doc) for doc in notification_docs],
     }
 

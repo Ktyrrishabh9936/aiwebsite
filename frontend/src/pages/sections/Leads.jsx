@@ -3,6 +3,7 @@ import { Link, useNavigate, useOutletContext, useSearchParams } from "react-rout
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
+import { cachedGet } from "../../lib/cache";
 import { inputToUtc } from "../../lib/timezone";
 import { useSalesPeople } from "../../components/SalesTeam";
 import LeadTabs from "../../components/LeadTabs";
@@ -31,7 +32,7 @@ function useAiActions(wsId, revision) {
   const [actions, setActions] = useState({});
   useEffect(() => {
     let live = true;
-    api.get(`/workspaces/${wsId}/ai-ops/today`).then(({ data }) => { if (!live) return; const map = {};
+    cachedGet(`/workspaces/${wsId}/ai-ops/today`, undefined, (data) => { if (!live) return; const map = {};
       (Array.isArray(data?.actions) ? data.actions : []).filter((item) => item.lead_id && ["awaiting_approval", "scheduled", "approved", "running"].includes(item.status)).forEach((item) => { if (!map[item.lead_id] || item.status === "awaiting_approval") map[item.lead_id] = item; });
       setActions(map); }).catch(() => {});
     return () => { live = false; };
@@ -93,13 +94,13 @@ function useSnapshots(base, leads, revision) {
   useEffect(() => {
     if (!ids) return undefined;
     let live = true;
-    api.get(`${base}/follow-ups/snapshots`, { params: { lead_ids: ids } }).then(({ data }) => { if (live) setSnapshots((current) => ({ ...current, ...data })); }).catch(() => {});
+    cachedGet(`${base}/follow-ups/snapshots`, { params: { lead_ids: ids } }, (data) => { if (live) setSnapshots((current) => ({ ...current, ...data })); }).catch(() => {});
     return () => { live = false; };
   }, [base, ids, revision]);
   return snapshots;
 }
 
-function AddLead({ base, fields, onClose, onSaved }) {
+export function AddLead({ base, fields, onClose, onSaved }) {
   const shown = fields.filter((field) => field.active !== false && field.editable !== false && !["assigned_salesperson"].includes(field.key)).slice(0, 8);
   const [values, setValues] = useState({});
   const [callNow, setCallNow] = useState(true);
@@ -140,7 +141,7 @@ export function parseCsv(text) {
   return { headers: rows[0] || [], rows: rows.slice(1) };
 }
 
-function ImportCsv({ base, fields, onClose, onDone }) {
+export function ImportCsv({ base, fields, onClose, onDone }) {
   const [file, setFile] = useState(null); // { name, headers, rows }
   const [callNow, setCallNow] = useState(false);
   const [progress, setProgress] = useState(null); // { done, failed, total }
@@ -225,7 +226,7 @@ function LeadPanel({ base, wsId, leadId, settings, currency, revision, snapshot,
   const [compose, setCompose] = useState(""); // "whatsapp" | "sms"
   useEffect(() => {
     let live = true; setLead(null); setError("");
-    api.get(`${base}/leads/${leadId}`).then(({ data }) => { if (live) setLead(data.lead || data); }).catch((e) => { if (live) setError(formatError(e.response?.data?.detail || e.message)); });
+    cachedGet(`${base}/leads/${leadId}`, undefined, (data) => { if (live) setLead(data.lead || data); }).catch((e) => { if (live) setError(formatError(e.response?.data?.detail || e.message)); });
     return () => { live = false; };
   }, [base, leadId]);
   if (error) return <section className="ld-panel"><p role="alert" className="sm-alert ld-pad">{error}</p></section>;
@@ -311,8 +312,8 @@ function Pipeline({ base, stages, counts, onOpen, onMoved, revision, search }) {
   const [columns, setColumns] = useState({}); // stage -> { items, limit }
   const [drag, setDrag] = useState(null); // { id, from }
   const [over, setOver] = useState("");
-  const load = useCallback((stage, limit) => api.get(`${base}/leads`, { params: { status: stage, page: 1, limit, ...(search ? { search } : {}) } })
-    .then(({ data }) => setColumns((current) => ({ ...current, [stage]: { items: data.items || [], limit, total: data.total || 0 } }))).catch(() => {}), [base, search]);
+  const load = useCallback((stage, limit) => cachedGet(`${base}/leads`, { params: { status: stage, page: 1, limit, ...(search ? { search } : {}) } },
+    (data) => setColumns((current) => ({ ...current, [stage]: { items: data.items || [], limit, total: data.total || 0 } }))).catch(() => {}), [base, search]);
   const keys = stages.map((stage) => stage.key).join(",");
   useEffect(() => { keys.split(",").filter(Boolean).forEach((stage) => load(stage, 3)); }, [keys, load, revision]);
   const snapshots = useSnapshots(base, Object.values(columns).flatMap((column) => column.items), revision);
@@ -364,7 +365,7 @@ export default function Leads() {
   const selected = params.get("lead") || "";
   const patch = useCallback((changes) => { const next = new URLSearchParams(params); Object.entries(changes).forEach(([key, value]) => (value ? next.set(key, value) : next.delete(key))); setParams(next); }, [params, setParams]);
 
-  useEffect(() => { api.get(`${base}/settings`).then(({ data: next }) => setSettings(next)).catch(() => {}); }, [base]);
+  useEffect(() => { cachedGet(`${base}/settings`, undefined, (next) => setSettings(next)).catch(() => {}); }, [base]);
   useEffect(() => { const timer = setTimeout(() => { setSearch(query.trim()); setPage(1); }, 350); return () => clearTimeout(timer); }, [query]);
   useEffect(() => { setPage(1); setPicked([]); }, [stage, filters, search]);
   const request = useRef(0);
@@ -372,7 +373,7 @@ export default function Leads() {
     if (view === "pipeline" && !selected) return;
     const id = ++request.current;
     const wanted = { page, limit: PAGE, ...(stage !== "all" ? { status: stage } : {}), ...(search ? { search } : {}), ...filterParams(filters) };
-    api.get(`${base}/leads`, { params: wanted }).then(({ data: next }) => { if (id === request.current) { setData(next); setError(""); } })
+    cachedGet(`${base}/leads`, { params: wanted }, (next) => { if (id === request.current) { setData(next); setError(""); } })
       .catch((e) => { if (id === request.current) setError(formatError(e.response?.data?.detail || e.message)); });
   }, [base, view, selected, stage, search, filters, page, revision]);
   useEffect(() => {

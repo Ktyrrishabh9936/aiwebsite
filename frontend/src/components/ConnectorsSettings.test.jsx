@@ -23,16 +23,16 @@ const type = async (element, value) => act(async () => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(element, value);
   element.dispatchEvent(new Event("input", { bubbles: true }));
 });
-const button = (text, scope = container) => [...scope.querySelectorAll("button")].find((item) => item.textContent.trim() === text);
-const row = (name) => [...container.querySelectorAll("li")].find((item) => item.querySelector("p").textContent.startsWith(name));
+const button = (text, scope = document) => [...scope.querySelectorAll("button")].find((item) => item.textContent.trim() === text);
+const row = (name) => [...document.querySelectorAll("li")].find((item) => item.querySelector("p").textContent.startsWith(name));
 
 test("lists every connector with its state and one button each", async () => {
   await act(async () => root.render(<ConnectorsSettings wsId="ws" />));
-  expect([...container.querySelectorAll("li")].map((item) => item.querySelector("p").textContent.replace("Connected", ""))).toEqual(["Email", "Google Calendar", "Calendly", "Voice agent", "SMS"]);
+  expect([...document.querySelectorAll("li")].map((item) => item.querySelector("p").textContent.replace("Connected", ""))).toEqual(["Email", "Google Calendar", "Calendly", "Voice agent", "SMS"]);
   expect(row("Email").textContent).toContain("Working now from hello@arevei.test. Nothing to set up.");
   expect(button("Connect", row("Google Calendar"))).toBeTruthy();
   expect(row("Voice agent").querySelector("a").getAttribute("href")).toBe("/app/w/ws/agents/voice");
-  expect(container.querySelector('input[type="password"]')).toBeNull(); // no form until the owner asks for one
+  expect(document.querySelector('input[type="password"]')).toBeNull(); // no form until the owner asks for one
 });
 
 test("your own email needs only the address and password", async () => {
@@ -40,10 +40,10 @@ test("your own email needs only the address and password", async () => {
   await act(async () => root.render(<ConnectorsSettings wsId="ws" />));
   await act(async () => button("Use my own email").click());
   expect(button("Continue with Gmail")).toBeTruthy();
-  await type(container.querySelector('input[type="email"]'), "sales@gmail.com");
-  await type(container.querySelector('input[type="password"]'), "app-password");
-  expect(container.textContent).not.toContain("Mail server"); // known provider: nothing technical to fill in
-  await act(async () => row("Email").querySelector("form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  await type(document.querySelector('input[type="email"]'), "sales@gmail.com");
+  await type(document.querySelector('input[type="password"]'), "app-password");
+  expect(document.body.textContent).not.toContain("Mail server"); // known provider: nothing technical to fill in
+  await act(async () => document.querySelector('[role="dialog"] form').dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
   expect(api.put).toHaveBeenCalledWith("/workspaces/ws/connectors/email/smtp", { host: "smtp.gmail.com", port: 587, username: "sales@gmail.com", password: "app-password", from_email: "sales@gmail.com", from_name: "" });
   expect(row("Email").textContent).toContain("Sending from sales@gmail.com");
   expect(button("Disconnect", row("Email"))).toBeTruthy();
@@ -53,11 +53,11 @@ test("an unknown email provider shows the guessed mail server, and Calendly take
   api.put.mockResolvedValue({ data: status({ calendly: { connected: true, url: "https://calendly.com/studio/demo" }, calendar: { connected: true, google: false, provider: "calendly" } }) });
   await act(async () => root.render(<ConnectorsSettings wsId="ws" />));
   await act(async () => button("Use my own email").click());
-  await type(container.querySelector('input[type="email"]'), "sales@studio.example");
-  expect(row("Email").querySelector('label:last-of-type input').value).toBe("smtp.studio.example");
+  await type(document.querySelector('input[type="email"]'), "sales@studio.example");
+  expect(document.querySelector('[role="dialog"] label:last-of-type input').value).toBe("smtp.studio.example");
   await act(async () => button("Connect", row("Calendly")).click());
-  await type(container.querySelector('[aria-label="Your Calendly link"]'), "calendly.com/studio/demo");
-  await act(async () => row("Calendly").querySelector("form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  await type(document.querySelector('[aria-label="Your Calendly link"]'), "calendly.com/studio/demo");
+  await act(async () => document.querySelector('form[role="dialog"]').dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
   expect(api.put).toHaveBeenCalledWith("/workspaces/ws/connectors/calendly", { url: "calendly.com/studio/demo" });
   expect(row("Calendly").textContent).toContain("calendly.com/studio/demo. Leads who ask for a meeting get this link.");
 });

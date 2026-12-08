@@ -58,9 +58,6 @@ const Blogs = lazy(() => import("./pages/sections/Blogs"));
 const BlogEditor = lazy(() => import("./pages/sections/BlogEditor"));
 const Embed = lazy(() => import("./pages/sections/Embed"));
 const PublicBlog = lazy(() => import("./pages/PublicBlog"));
-const LeadSourceAdd = lazy(() => import("./pages/sections/LeadSourceAdd"));
-const LeadSourceSheet = lazy(() => import("./pages/sections/LeadSourceSheet"));
-const LeadSourceForms = lazy(() => import("./pages/sections/LeadSourceForms"));
 const Projects = lazy(() => import("./pages/sections/Projects"));
 const Properties = lazy(() => import("./pages/sections/Properties"));
 const ProductsServices = lazy(() => import("./pages/sections/ProductsServices"));
@@ -78,12 +75,6 @@ function CrmRoute() {
   if (params.get("tab") === "settings") return <Navigate to="../settings/crm" replace />;
   if (params.get("tab") === "performance") return <Navigate to="../reports?view=performance" replace />;
   return <Navigate to="../leads" replace />;
-}
-
-// Old lead-source addresses open the Settings page that replaced them, with the same query string.
-function Moved({ to }) {
-  const { search, hash } = useLocation();
-  return <Navigate to={`../${to}${search}${hash}`} replace />;
 }
 
 function Protected() {
@@ -154,12 +145,12 @@ function App() {
                   <Route path="blogs" element={<Blogs />} />
                   <Route path="blogs/:blogId" element={<BlogEditor />} />
                   <Route path="embed" element={<Embed />} />
-                  <Route path="settings/sources/add" element={<LeadSourceAdd />} />
-                  <Route path="settings/sources/meta-sheet" element={<LeadSourceSheet />} />
-                  <Route path="settings/sources/forms" element={<LeadSourceForms />} />
-                  <Route path="workflows" element={<Moved to="settings/sources/add" />} />
-                  <Route path="workflows/ads-to-crm" element={<Moved to="settings/sources/meta-sheet" />} />
-                  <Route path="workflows/landing-forms" element={<Moved to="settings/sources/forms" />} />
+                  <Route path="settings/sources/add" element={<Navigate to="../settings" replace />} />
+                  <Route path="settings/sources/meta-sheet" element={<Navigate to="../settings?source=sheet" replace />} />
+                  <Route path="settings/sources/forms" element={<Navigate to="../settings?source=forms" replace />} />
+                  <Route path="workflows" element={<Navigate to="../settings" replace />} />
+                  <Route path="workflows/ads-to-crm" element={<Navigate to="../settings?source=sheet" replace />} />
+                  <Route path="workflows/landing-forms" element={<Navigate to="../settings?source=forms" replace />} />
                   <Route path="setup" element={<Navigate to=".." replace />} />
                   <Route path="settings" element={<SettingsSources />} />
                   <Route path="settings/voice" element={<SettingsVoice />} />

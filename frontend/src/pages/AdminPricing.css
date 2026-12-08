@@ -1,5 +1,5 @@
 /* Arevei admin — region pricing (AdminPricing board). */
-.ad-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.ad-hidden { position: fixed; top: 0; left: 0; width: 1px; height: 1px; margin: 0; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); pointer-events: none; }
 .ad-info { margin: 0; padding: 14px 18px; border-radius: var(--sm-radius-card); background: var(--sm-surface); border: 1px solid var(--sm-border); font-size: 13px; line-height: 20px; color: var(--sm-text-secondary); }
 .ad-info[data-tone="warn"] { border-color: var(--sm-warning); color: var(--sm-warning); }
 .ad-scroll { overflow-x: auto; border-radius: var(--sm-radius-panel); border: 1px solid var(--sm-border); background: var(--sm-surface); }

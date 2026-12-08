@@ -1,7 +1,7 @@
 /* AI Manager home (Home and HomePhone boards). */
 .sm.hm { height: 100%; padding: 20px 28px 24px; display: flex; flex-direction: column; min-height: 0; }
 .hm-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; }
-.hm-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.hm-hidden { position: fixed; top: 0; left: 0; width: 1px; height: 1px; margin: 0; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); pointer-events: none; }
 
 /* Chat */
 .hm-chat { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-radius: var(--sm-radius-panel); background: var(--sm-bg-secondary); border: 1px solid var(--sm-border); overflow: hidden; }

@@ -1,6 +1,5 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import LeadSourceAdd from "./LeadSourceAdd";
 import LeadSourceSheet from "./LeadSourceSheet";
 import LeadSourceForms from "./LeadSourceForms";
 import api from "../../lib/api";
@@ -41,45 +40,21 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMocks(); });
 
-test("Add a lead source shows each source with its real state and a working link", async () => {
-  await act(async () => root.render(<LeadSourceAdd />));
-  await flush();
-  const cards = [...container.querySelectorAll(".ls-card")];
-  expect(cards.map((card) => card.querySelector("h2").textContent)).toEqual(["Google Sheet (Meta lead ads or any sheet)", "Landing page form", "CSV import", "Add by hand", "API or webhook"]);
-  expect(cards[0].querySelector(".st-pill").textContent).toBe("Connected");
-  expect(cards[1].textContent).toContain("1 form live");
-  expect(cards[1].textContent).toContain("4 leads from 1 form");
-  expect(cards.map((card) => card.querySelector("a").getAttribute("href"))).toEqual(["/app/w/w1/settings/sources/meta-sheet", "/app/w/w1/settings/sources/forms",
-    "/app/w/w1/leads", "/app/w/w1/leads", "/app/w/w1/settings/sources/forms"]);
-});
-
-test("Add a lead source says so when nothing is connected", async () => {
-  data["/google/workspaces/w1"] = { connected: false };
-  data["/workspaces/w1/lead-forms"] = { items: [] };
-  data["/workspaces/w1/workflows"] = [];
-  await act(async () => root.render(<LeadSourceAdd />));
-  await flush();
-  const cards = [...container.querySelectorAll(".ls-card")];
-  expect(cards[0].querySelector(".st-pill").textContent).toBe("Not connected");
-  expect(cards[1].querySelector(".st-pill").textContent).toBe("Not set up");
-  expect(cards[1].querySelector("a").textContent).toBe("Create form");
-});
-
-test("the sheet page shows the four steps and pauses the source", async () => {
+test("the sheet set-up shows the four steps and pauses the source", async () => {
   api.post.mockResolvedValue({ data: { kind: "ads_to_crm", status: "draft" } });
   await act(async () => root.render(<LeadSourceSheet />));
   await flush();
   expect([...container.querySelectorAll(".ls-step-head")].map((node) => node.textContent)).toEqual(["1Connect GoogleDone", "2Choose sheetDone", "3Map columnsDone", "4Turn onDone"]);
   expect(container.textContent).toContain("Connected as owner@example.com");
-  expect(container.querySelector(".sn-actions .st-pill").textContent).toBe("On");
+  expect(container.querySelector(".ls-bar .st-pill").textContent).toBe("On");
   await act(async () => button("Pause").click());
   await flush();
   expect(api.post).toHaveBeenCalledWith("/workspaces/w1/workflows/ads-to-crm/unpublish");
-  expect(container.querySelector(".sn-actions .st-pill").textContent).toBe("Off");
+  expect(container.querySelector(".ls-bar .st-pill").textContent).toBe("Off");
   expect(button("Turn on")).toBeTruthy();
 });
 
-test("the sheet page saves the column mapping", async () => {
+test("the sheet set-up saves the column mapping", async () => {
   api.patch.mockResolvedValue({ data: {} });
   await act(async () => root.render(<LeadSourceSheet />));
   await flush();
@@ -88,17 +63,17 @@ test("the sheet page saves the column mapping", async () => {
   expect(api.patch).toHaveBeenCalledWith("/google/workspaces/w1/column_map", { column_map: { full_name: "Name", phone: "Phone" } });
 });
 
-test("the sheet page asks to connect Google when it is not connected", async () => {
+test("the sheet set-up asks to connect Google when it is not connected", async () => {
   data["/google/workspaces/w1"] = { connected: false };
   data["/workspaces/w1/workflows"] = [];
   await act(async () => root.render(<LeadSourceSheet />));
   await flush();
   expect(button("Connect Google account")).toBeTruthy();
-  expect(container.querySelector(".sn-actions .st-pill")).toBeNull();
+  expect(container.querySelector(".ls-bar .st-pill")).toBeNull();
   expect(container.querySelector('[role="switch"]').disabled).toBe(true);
 });
 
-test("the forms page lists forms, saves an edit and shows the install code", async () => {
+test("the forms set-up lists forms, saves an edit and shows the install code", async () => {
   api.patch.mockImplementation((url, body) => Promise.resolve({ data: { ...FORM, ...body } }));
   await act(async () => root.render(<LeadSourceForms />));
   await flush();
@@ -115,7 +90,7 @@ test("the forms page lists forms, saves an edit and shows the install code", asy
   expect(container.querySelector(".ls-form").textContent).toContain("Diwali launch");
 });
 
-test("the forms page pauses a form and sends a test lead", async () => {
+test("the forms set-up pauses a form and sends a test lead", async () => {
   api.patch.mockImplementation((url, body) => Promise.resolve({ data: { ...FORM, ...body } }));
   api.post.mockResolvedValue({ data: { lead_id: "l1" } });
   await act(async () => root.render(<LeadSourceForms />));
@@ -128,7 +103,7 @@ test("the forms page pauses a form and sends a test lead", async () => {
   expect(api.post).toHaveBeenCalledWith("/workspaces/w1/lead-forms/f1/test", {});
 });
 
-test("the forms page offers to create the first form when there is none", async () => {
+test("the forms set-up offers to create the first form when there is none", async () => {
   data["/workspaces/w1/lead-forms"] = { items: [] };
   api.post.mockResolvedValue({ data: FORM });
   await act(async () => root.render(<LeadSourceForms />));

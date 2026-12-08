@@ -144,10 +144,10 @@ async def snapshots_for(db, ws_id, scope, lead_ids, prepare=lambda lead: lead):
     if not ids or len(ids) > 100:
         raise HTTPException(422, "Select between 1 and 100 leads")
     object_ids = [oid(value) for value in ids]
-    leads = await db.crm_leads.find({**scope, "_id": {"$in": object_ids}},
-                                    {"status": 1, "customer_status": 1, "lead_notes": 1,
-                                     "communication_summary": 1}).to_list(100)
-    tasks = await db.tasks.find({"workspace_id": ws_id, "source": "crm_reminder", "lead_id": {"$in": ids}}).sort("updated_at", -1).to_list(1000)
+    leads, tasks = await asyncio.gather(
+        db.crm_leads.find({**scope, "_id": {"$in": object_ids}},
+                          {"status": 1, "customer_status": 1, "lead_notes": 1, "communication_summary": 1}).to_list(100),
+        db.tasks.find({"workspace_id": ws_id, "source": "crm_reminder", "lead_id": {"$in": ids}}).sort("updated_at", -1).to_list(1000))
     by_lead = {}
     for task in tasks:
         by_lead.setdefault(task.get("lead_id"), []).append(task)
@@ -264,9 +264,9 @@ async def reminder_page(db, ws_id, lead_id, start, end, status, overdue, offset,
         query["scheduled_time"] = {"$lt": now_iso()}
     elif start or end:
         query["scheduled_time"] = {**({"$gte": start.astimezone(timezone.utc).isoformat()} if start else {}), **({"$lt": end.astimezone(timezone.utc).isoformat()} if end else {})}
-    total = await db.tasks.count_documents(query)
     sort_fields = [("updated_at", -1), ("_id", -1)] if lead_id and status == "all" and not start and not end and not overdue else [("scheduled_time", 1), ("_id", 1)]
-    docs = await db.tasks.find(query).sort(sort_fields).skip(offset).limit(limit).to_list(limit)
+    total, docs = await asyncio.gather(db.tasks.count_documents(query),
+                                       db.tasks.find(query).sort(sort_fields).skip(offset).limit(limit).to_list(limit))
     ids = [oid(doc["lead_id"]) for doc in docs]
     leads = await db.crm_leads.find({"workspace_id": ws_id, "_id": {"$in": ids}}, {"full_name": 1, "phone": 1, "field_values.full_name": 1, "field_values.phone": 1, "deleted_at": 1}).to_list(limit)
     by_id = {str(lead["_id"]): lead for lead in leads}

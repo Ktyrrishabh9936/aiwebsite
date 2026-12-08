@@ -118,7 +118,8 @@ def build_message(to_email, subject, html_body, from_email, from_name="", reply_
     message["To"] = to_email
     if valid_email(reply_to):
         message["Reply-To"] = valid_email(reply_to)
-    message.attach(MIMEText("Please view this email in an HTML-capable email client.", "plain"))
+    from mailer import _plain_text
+    message.attach(MIMEText(_plain_text(html_body), "plain"))
     message.attach(MIMEText(html_body, "html"))
     return message
 

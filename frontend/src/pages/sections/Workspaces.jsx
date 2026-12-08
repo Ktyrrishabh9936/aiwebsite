@@ -3,6 +3,7 @@ import { useNavigate, useOutletContext } from "react-router-dom";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
 import SettingsNav from "../../components/SettingsNav";
+import Modal from "../../components/Modal";
 
 const MODULES = [["agency", "Agency", "Products and services linked to opportunities and stock"], ["real_estate", "Real Estate", "Property inventory linked to opportunities and sales"]];
 const CURRENCIES = ["INR", "USD", "GBP", "EUR", "AED", "AUD", "CAD", "SGD"];
@@ -50,10 +51,10 @@ export default function Workspaces() {
   return <div className="sm st">
     <SettingsNav ws={ws} current="workspace" title="Workspaces" subtitle="Each workspace is one campaign." actions={<button type="button" className="st-btn" data-kind="primary" onClick={() => setAdding(true)}>+ New workspace</button>} />
     <div className="st-banner"><b>One workspace runs one campaign</b> with its own AI agent, questions and lead sources. To run a different campaign, add a workspace — or duplicate one to copy its setup.</div>
-    {adding && <form className="st-card st-form" onSubmit={create}><h2 style={{ margin: 0 }}>New workspace</h2>
-      <label className="sm-field">Website<input className="sm-input" autoFocus required value={url} onChange={(event) => setUrl(event.target.value)} placeholder="yourcompany.com" /></label>
-      <p className="st-muted">Paste a website URL; we train its business brain.</p>
-      <div className="st-actions"><button type="submit" className="st-btn" data-kind="primary" disabled={busy === "new" || !url.trim()}>{busy === "new" ? "Creating…" : "Create workspace"}</button><button type="button" className="st-btn" onClick={() => setAdding(false)}>Cancel</button></div></form>}
+    {adding && <Modal as="form" bodyClassName="st" title="New workspace" subtitle="One workspace runs one campaign." onClose={() => setAdding(false)} locked={busy === "new"} onSubmit={create}
+      footer={<><button type="button" className="st-btn" onClick={() => setAdding(false)}>Cancel</button><button type="submit" className="st-btn" data-kind="primary" disabled={busy === "new" || !url.trim()}>{busy === "new" ? "Creating…" : "Create workspace"}</button></>}>
+      <label className="sm-field">Website<input className="sm-input" required value={url} onChange={(event) => setUrl(event.target.value)} placeholder="yourcompany.com" /></label>
+      <p className="st-muted">Paste a website URL; we train its business brain.</p></Modal>}
     <div className="st-two">
       <section className="st-card"><h2>Modules for this workspace</h2><ul className="st-rows">{MODULES.map(([key, name, text]) => { const on = Boolean(ws.modules?.[key]); return <li key={key}><span><b>{name}</b><span>{text}</span></span>
         {on ? <span className="st-actions"><span className="st-on">On</span><button type="button" className="st-btn" disabled={busy === key} onClick={() => save(key, { modules: { ...ws.modules, [key]: false } }, `${name} turned off`)}>Turn off</button></span>

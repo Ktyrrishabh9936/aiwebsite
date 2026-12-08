@@ -62,7 +62,7 @@ export default function Projects() {
 
   useEffect(() => {
     if (!projects.some((p) => p.sandbox_status === "provisioning")) return undefined;
-    const t = setInterval(load, 4000);
+    const t = setInterval(() => { if (!document.hidden) load(); }, 4000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projects]);

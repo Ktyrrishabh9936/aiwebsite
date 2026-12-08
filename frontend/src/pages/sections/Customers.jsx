@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useOutletContext } from "react-router-dom";
-import api from "../../lib/api";
+import api from "../../lib/api";
+import { cachedGet } from "../../lib/cache";
 import "../../styles/salesmars.css";
 import "./Leads.css";
 import "./FollowUps.css";
@@ -29,7 +30,7 @@ export default function Customers() {
   const full = (value) => `${SYMBOLS[currency] || `${currency} `}${Number(value || 0).toLocaleString(currency === "INR" ? "en-IN" : "en-US")}`;
   useEffect(() => {
     const controller = new AbortController(); setData(null); setSelected(null); setError("");
-    api.get(`/workspaces/${ws.id}/crm/customers`, { params: { page, search }, signal: controller.signal }).then(({ data: result }) => { if (!controller.signal.aborted) setData(result); })
+    cachedGet(`/workspaces/${ws.id}/crm/customers`, { params: { page, search }, signal: controller.signal }, (result) => { if (!controller.signal.aborted) setData(result); })
       .catch(() => { if (!controller.signal.aborted) setError("Could not load customers. Try again."); });
     return () => controller.abort();
   }, [ws.id, page, search]);

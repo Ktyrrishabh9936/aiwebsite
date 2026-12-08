@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import api, { formatError } from "../lib/api";
+import Modal from "./Modal";
 
 const MAPPINGS = JSON.stringify({ workspace_id: "workspace_id", lead_id: "lead_id", session_id: "session.id", call_session_id: "session.id", to_number: "lead.phone", from_number: "agent.from_number",
   customer_name: "lead.full_name", lead_source: "lead.source", result_url: "callbacks.result_url", status_url: "callbacks.status_url", recording_url: "callbacks.recording_url" }, null, 2);
@@ -46,7 +47,11 @@ export default function PlivoAgents({ base }) {
           {!chosen && <button type="button" className="st-btn" disabled={busy || !ready || agent.enabled === false} onClick={() => run(() => api.post(`${base}/plivo/agents/${agent.id}/select`, {}), "Default agent selected")}>Make default</button>}
           <button type="button" className="st-btn" onClick={() => edit(agent)}>Edit</button>
           <button type="button" className="st-btn" disabled={busy} onClick={() => run(() => api.patch(`${base}/plivo/agents/${agent.id}`, { ...agent, enabled: agent.enabled === false }), agent.enabled === false ? "Agent switched on" : "Agent switched off")}>{agent.enabled === false ? "Switch on" : "Switch off"}</button></span>}</li>; })}</ul>}
-    {!draft ? <button type="button" className="st-btn" style={{ marginTop: 14 }} onClick={() => setDraft({ ...NEW_AGENT })}>+ New agent</button> : <form onSubmit={submit}><div className="st-formgrid">
+    <button type="button" className="st-btn" style={{ marginTop: 14 }} aria-haspopup="dialog" onClick={() => setDraft({ ...NEW_AGENT })}>+ New agent</button>
+    {draft && <Modal as="form" size="lg" bodyClassName="st" title={stored ? "Edit Plivo agent" : "New Plivo agent"} subtitle="One Plivo AI Studio flow: its trigger URL, calling number and variable mappings." onClose={() => setDraft(null)} locked={busy} onSubmit={submit}
+      footer={<><button type="button" className="st-btn" onClick={() => setDraft(null)}>Cancel</button>
+        <button type="submit" className="st-btn" data-kind="primary" disabled={busy || !draft.display_name.trim() || !draft.trigger_url.trim() || !draft.from_number.trim()}>{stored ? "Save agent" : "Connect agent"}</button></>}>
+      <div className="st-formgrid" style={{ marginTop: 0 }}>
       <Text label="Name" value={draft.display_name} onChange={set("display_name")} required /><Text label="Flow ID" value={draft.flow_id} onChange={set("flow_id")} />
       <Text label="Trigger URL" wide value={draft.trigger_url} onChange={set("trigger_url")} required />
       <Text label="From number" value={draft.from_number} onChange={set("from_number")} required /><Text label="Qualification profile" value={draft.qualification_config_id} onChange={set("qualification_config_id")} />
@@ -56,8 +61,6 @@ export default function PlivoAgents({ base }) {
       {draft.auth_type === "basic" && <><Text label="Auth ID" value={draft.auth_username} onChange={set("auth_username")} /><Text label={stored ? "New auth token" : "Auth token"} type="password" autoComplete="new-password" value={draft.auth_password} onChange={set("auth_password")} /></>}
       {draft.auth_type === "bearer" && <Text label={stored ? "New bearer token" : "Bearer token"} wide type="password" autoComplete="new-password" value={draft.bearer_token} onChange={set("bearer_token")} />}
       <label className="sm-field st-wide">Variable mappings (JSON)<textarea className="sm-input" rows={8} value={draft.input_variable_mappings_text} onChange={(event) => set("input_variable_mappings_text")(event.target.value)} /></label>
-      <label className="sm-field st-wide">Extra payload (JSON)<textarea className="sm-input" rows={3} value={draft.extra_payload_text} onChange={(event) => set("extra_payload_text")(event.target.value)} /></label></div>
-      <div className="st-actions" style={{ marginTop: 12 }}><button type="submit" className="st-btn" data-kind="primary" disabled={busy || !draft.display_name.trim() || !draft.trigger_url.trim() || !draft.from_number.trim()}>{stored ? "Save agent" : "Connect agent"}</button>
-        <button type="button" className="st-btn" onClick={() => setDraft(null)}>Cancel</button></div></form>}
+      <label className="sm-field st-wide">Extra payload (JSON)<textarea className="sm-input" rows={3} value={draft.extra_payload_text} onChange={(event) => set("extra_payload_text")(event.target.value)} /></label></div></Modal>}
   </div>;
 }

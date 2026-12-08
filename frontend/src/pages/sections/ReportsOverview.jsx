@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import api from "../../lib/api";
+import { cachedGet } from "../../lib/cache";
 import { formatDateTime } from "../../lib/timezone";
 import { shortMoney } from "./Customers";
 
@@ -77,17 +78,17 @@ export default function ReportsOverview({ ws, switcher }) {
   const full = (value) => new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", { style: "currency", currency, maximumFractionDigits: 0 }).format(number(value));
   const owner = !ws.access_role || ws.access_role === "owner";
 
-  const load = useCallback(() => api.get(`/workspaces/${ws.id}/crm/analytics/overview`).then(({ data }) => { setAnalytics(data); setFailed(false); }).catch(() => setFailed(true)), [ws.id]);
+  const load = useCallback(() => cachedGet(`/workspaces/${ws.id}/crm/analytics/overview`, undefined, (data) => { setAnalytics(data); setFailed(false); }).catch(() => setFailed(true)), [ws.id]);
   useEffect(() => { setAnalytics(null); load(); }, [load]);
   useEffect(() => {
     let live = true;
     setSetup(null); setVersions(null); setAutomations(null); setCalls(null);
     const now = new Date();
-    const keep = (set) => ({ data }) => { if (live) set(data); };
-    api.get(`/workspaces/${ws.id}/setup-status`).then(keep(setSetup)).catch(() => {});
-    api.get(`/workspaces/${ws.id}/brain/versions`).then(keep(setVersions)).catch(() => {});
-    api.get(`/workspaces/${ws.id}/automations`).then(keep(setAutomations)).catch(() => {});
-    api.get(`/workspaces/${ws.id}/crm/performance`, { params: { start: dayKey(new Date(now.getFullYear(), now.getMonth(), 1)), end: dayKey(now) } }).then(({ data }) => { if (live) setCalls(data?.calling || null); }).catch(() => {});
+    const keep = (set) => (data) => { if (live) set(data); };
+    cachedGet(`/workspaces/${ws.id}/setup-status`, undefined, keep(setSetup)).catch(() => {});
+    cachedGet(`/workspaces/${ws.id}/brain/versions`, undefined, keep(setVersions)).catch(() => {});
+    cachedGet(`/workspaces/${ws.id}/automations`, undefined, keep(setAutomations)).catch(() => {});
+    cachedGet(`/workspaces/${ws.id}/crm/performance`, { params: { start: dayKey(new Date(now.getFullYear(), now.getMonth(), 1)), end: dayKey(now) } }, (data) => { if (live) setCalls(data?.calling || null); }).catch(() => {});
     return () => { live = false; };
   }, [ws.id]);
 

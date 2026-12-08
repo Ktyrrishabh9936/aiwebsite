@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import api from "../lib/api";
+import { cachedGet } from "../lib/cache";
 import "../styles/salesmars.css";
 import "./SetupStatus.css";
 
@@ -23,7 +23,7 @@ export default function SetupStatus({ wsId, path }) {
 
   const load = useCallback(() => {
     loadedAt.current = Date.now();
-    api.get(`/workspaces/${wsId}/setup-status`).then(({ data }) => setItems(data.items || [])).catch(() => {});
+    cachedGet(`/workspaces/${wsId}/setup-status`, undefined, (data) => setItems(data.items || [])).catch(() => {});
   }, [wsId]);
   useEffect(() => { setItems([]); setHidden(readHidden(wsId)); setOpen(false); load(); }, [wsId, load]);
   // Setting something up happens on another page: check again after moving, at most every 15 seconds.

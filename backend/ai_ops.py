@@ -1320,23 +1320,27 @@ def action_out(doc):
 async def today(ws_id: str, request: Request):
     db, _, ws = await access(request, ws_id)
     now = utcnow()
-    run = await db.ai_ops_runs.find_one({"workspace_id": ws_id}, sort=[("created_at", -1)])
+    # The candidate list of a run can be large and is never sent to the screen.
+    run = await db.ai_ops_runs.find_one({"workspace_id": ws_id}, {"candidates": 0, "lease_until": 0}, sort=[("created_at", -1)])
     query = {"workspace_id": ws_id, "$or": [{"status": "awaiting_admin"}, {"source": "lead_plan", "status": {"$in": OPEN}},
                                             *([{"run_id": str(run["_id"])}] if run else [])]}
-    actions = await db.ai_ops_actions.find(query).sort("scheduled_for", 1).to_list(500)
-    waiting_plans = await db.lead_plans.find({"workspace_id": ws_id, "status": "pending"}).sort("created_at", -1).to_list(50)
-    meetings = await db.ai_ops_meetings.find({"workspace_id": ws_id, "$or": [{"status": {"$in": ["proposed", "needs_time"]}},
-                                                                             {"status": "link_sent", "created_at": {"$gte": (now - timedelta(days=7)).isoformat()}},
-                                                                             {"start": {"$gte": (now - timedelta(days=1)).isoformat()}}]}).sort("start", 1).to_list(100)
     from ai_agents import ensure_agents
     from connectors import connector_status
-    agents = await ensure_agents(db, ws_id)
+    # Five independent reads, sent together instead of one after another.
+    actions, waiting_plans, meetings, agents, connectors = await asyncio.gather(
+        db.ai_ops_actions.find(query).sort("scheduled_for", 1).to_list(500),
+        db.lead_plans.find({"workspace_id": ws_id, "status": "pending"}).sort("created_at", -1).to_list(50),
+        db.ai_ops_meetings.find({"workspace_id": ws_id, "$or": [{"status": {"$in": ["proposed", "needs_time"]}},
+                                                                {"status": "link_sent", "created_at": {"$gte": (now - timedelta(days=7)).isoformat()}},
+                                                                {"start": {"$gte": (now - timedelta(days=1)).isoformat()}}]}).sort("start", 1).to_list(100),
+        ensure_agents(db, ws_id),
+        connector_status(db, ws_id))
     return {"settings": settings_out(ws), "run": out(run, drop=("candidates", "lease_until")) if run else None,
             "actions": [action_out(a) for a in actions], "meetings": [out(m, drop=("link_jti",)) for m in meetings],
             "lead_plans": [out(p, drop=("link_jti",)) for p in waiting_plans],
             "agents": [{"id": str(a["_id"]), "name": a["name"], "role": a.get("role"), "enabled": bool(a.get("enabled")), "actions": a.get("actions") or [],
                         "stages": a.get("stages") or [], "categories": a.get("categories") or []} for a in agents],
-            "purposes": PURPOSES, "connectors": await connector_status(db, ws_id), "server_time": now.isoformat()}
+            "purposes": PURPOSES, "connectors": connectors, "server_time": now.isoformat()}
 
 
 @router.get("/runs")

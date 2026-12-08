@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useOutletContext, useSearchParams } from "react-router-dom";
 import api, { formatError } from "../../lib/api";
+import { cachedGet } from "../../lib/cache";
 import { shortMoney } from "./Customers";
 import ReportsOverview, { exportCsv } from "./ReportsOverview";
 import "../../styles/salesmars.css";
@@ -82,18 +83,19 @@ function Performance({ ws, switcher }) {
   const [byProfile, setByProfile] = useState(null);
   const range = useMemo(() => periodRange(period), [period]);
   // Only the owner can read the team; a shared member simply sees no per-person tabs.
-  useEffect(() => { setAgent(""); api.get(`/workspaces/${ws.id}/crm/sales-team`).then(({ data: next }) => setPeople((next.items || []).filter((person) => person.role === "sales_agent" && person.active))).catch(() => setPeople([])); }, [ws.id]);
+  useEffect(() => { setAgent(""); cachedGet(`/workspaces/${ws.id}/crm/sales-team`, undefined, (next) => setPeople((next.items || []).filter((person) => person.role === "sales_agent" && person.active))).catch(() => setPeople([])); }, [ws.id]);
 
-  useEffect(() => { api.get(`/workspaces/${ws.id}/crm/settings`).then(({ data: next }) => setStates(next.states || [])).catch(() => {}); }, [ws.id]);
+  useEffect(() => { cachedGet(`/workspaces/${ws.id}/crm/settings`, undefined, (next) => setStates(next.states || [])).catch(() => {}); }, [ws.id]);
   useEffect(() => {
     let live = true; setData(null); setBefore(null); setError("");
-    const get = (start, end) => api.get(`/workspaces/${ws.id}/crm/performance`, { params: agent ? { start, end, sales_agent_id: agent } : { start, end } }).then(({ data: next }) => next);
-    get(range.start, range.end).then((next) => { if (live) setData(next); }).catch((e) => { if (live) setError(formatError(e.response?.data?.detail || e.message)); });
-    get(range.previousStart, range.previousEnd).then((next) => { if (live) setBefore(next); }).catch(() => {});
+    // The last numbers for this period show at once; the fresh ones replace them when they arrive.
+    const get = (start, end, apply) => cachedGet(`/workspaces/${ws.id}/crm/performance`, { params: agent ? { start, end, sales_agent_id: agent } : { start, end } }, apply);
+    get(range.start, range.end, (next) => { if (live) setData(next); }).catch((e) => { if (live) setError(formatError(e.response?.data?.detail || e.message)); });
+    get(range.previousStart, range.previousEnd, (next) => { if (live) setBefore(next); }).catch(() => {});
     return () => { live = false; };
   }, [ws.id, range, agent]);
 
-  useEffect(() => { api.get(`/workspaces/${ws.id}/crm/qualification/profiles`).then(({ data: next }) => setProfiles(next?.profiles || [])).catch(() => setProfiles([])); }, [ws.id]);
+  useEffect(() => { cachedGet(`/workspaces/${ws.id}/crm/qualification/profiles`, undefined, (next) => setProfiles(next?.profiles || [])).catch(() => setProfiles([])); }, [ws.id]);
   // One row per qualification profile, only when the workspace has more than one to compare.
   useEffect(() => {
     let live = true; setByProfile(null);

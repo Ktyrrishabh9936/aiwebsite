@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
+import { cachedGet } from "../../lib/cache";
 import CrewCharacter from "../../components/CrewCharacters";
 import { useAiStatus } from "../../components/AiStatus";
 import "../../styles/salesmars.css";
@@ -92,11 +93,11 @@ export default function Crew() {
   const [editing, setEditing] = useState("");
   const [draft, setDraft] = useState({ name: "", stage: "", actions: CAN_DO[0][0], instructions: "" });
 
-  const loadTeam = useCallback(() => api.get(`/workspaces/${ws.id}/ai-agents`).then(({ data }) => { setTeam(data); setError(""); }).catch((e) => setError(formatError(e.response?.data?.detail || e.message))), [ws.id]);
+  const loadTeam = useCallback(() => cachedGet(`/workspaces/${ws.id}/ai-agents`, undefined, (data) => { setTeam(data); setError(""); }).catch((e) => setError(formatError(e.response?.data?.detail || e.message))), [ws.id]);
   useEffect(() => {
     loadTeam();
-    api.get(`/workspaces/${ws.id}/crm/qualification/profiles`).then(({ data }) => { setCatalog(data); setCalling(data.calling_settings); }).catch(() => {});
-    api.get(`/workspaces/${ws.id}/voice-agent`).then(({ data }) => setVoice(data)).catch(() => {});
+    cachedGet(`/workspaces/${ws.id}/crm/qualification/profiles`, undefined, (data) => { setCatalog(data); setCalling(data.calling_settings); }).catch(() => {});
+    cachedGet(`/workspaces/${ws.id}/voice-agent`, undefined, (data) => setVoice(data)).catch(() => {});
   }, [loadTeam, ws.id]);
 
   const send = async (key, request, message) => {

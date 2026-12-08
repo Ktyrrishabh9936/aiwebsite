@@ -5,6 +5,7 @@ import api, { formatError } from "../../lib/api";
 import { money, openBillingPortal, startCheckout } from "../../lib/checkout";
 import { useAuth } from "../../context/AuthContext";
 import SettingsNav, { canManage } from "../../components/SettingsNav";
+import Modal from "../../components/Modal";
 import AIUsageDashboard from "../../components/AIUsageDashboard";
 import BillingDashboard from "../../components/BillingDashboard";
 
@@ -86,8 +87,8 @@ export default function SettingsUsage() {
             <td>{invoice.payment_id ? <button type="button" className="sm-link" onClick={() => download(invoice)}>{invoice.currency === "INR" ? "GST invoice" : "Invoice"}</button> : "—"}</td></tr>)}</tbody></table>}</section>
       </div>
     </div>
-    <section className="st-card"><div className="st-head"><h2>AI usage detail</h2><button type="button" className="sm-link" aria-expanded={detail} onClick={() => setDetail(!detail)}>{detail ? "Hide" : "Show"}</button></div>
+    <section className="st-card"><div className="st-head"><h2>AI usage detail</h2><button type="button" className="sm-link" aria-haspopup="dialog" onClick={() => setDetail(true)}>Show</button></div>
       <p className="st-muted">Tokens, calls and cost by AI process and model{canManage(ws, user) ? ", and this workspace’s AI billing" : ""}.</p></section>
-    {detail && <div className="st-col">{canManage(ws, user) && <BillingDashboard wsId={ws.id} />}<AIUsageDashboard wsId={ws.id} /></div>}
+    {detail && <Modal size="full" title="AI usage detail" subtitle={`${ws.name} · what the AI used and what it cost`} bodyClassName="st" onClose={() => setDetail(false)}>{canManage(ws, user) && <BillingDashboard wsId={ws.id} />}<AIUsageDashboard wsId={ws.id} /></Modal>}
   </div>;
 }

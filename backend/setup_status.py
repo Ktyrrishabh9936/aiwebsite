@@ -101,7 +101,7 @@ async def gather_facts(db, ws_id, workspace, user):
 
     owner_id = str(workspace.get("user_id") or "")
     now = plans.utcnow()
-    voice, form, ads, sheet, line, doc, owner = await asyncio.gather(
+    voice, form, ads, sheet, line, doc, owner, _, (usage, workspace_ids) = await asyncio.gather(
         voice_agent_state(db, ws_id),
         db.lead_forms.find_one({"workspace_id": ws_id, "status": "active"}, {"_id": 1}),
         db.workflows.find_one({"workspace_id": ws_id, "kind": "ads_to_crm", "status": "published"}, {"_id": 1}),
@@ -110,16 +110,19 @@ async def gather_facts(db, ws_id, workspace, user):
         db.ai_manager_voice_connections.find_one({"workspace_id": ws_id, "user_id": str(user["_id"]), "enabled": True}, {"_id": 1}),
         db.account_plans.find_one({"user_id": owner_id}),
         db.users.find_one({"_id": ObjectId(owner_id)}, {"role": 1}) if ObjectId.is_valid(owner_id) else asyncio.sleep(0),
+        plans.refresh_regions(db),
+        plans.account_usage(db, owner_id, now) if owner_id else asyncio.sleep(0, ({"leads": 0}, [])),
     )
-    await plans.refresh_regions(db)
-    usage, workspace_ids = await plans.account_usage(db, owner_id, now) if owner_id else ({"leads": 0}, [])
-    grace = await plans.grace_state(db, owner_id, doc, usage, plans.limits_for(doc, now), now) if doc else None
+
+    async def grace_of():
+        return await plans.grace_state(db, owner_id, doc, usage, plans.limits_for(doc, now), now) if doc else None
+    grace, credits = await asyncio.gather(grace_of(), plans.ai_credits(db, doc, workspace_ids, now))
     return {
         "now": now, "voice": voice, "lead_source": bool(form or ads or sheet), "brain_status": workspace.get("brain_status"),
         "daily_run": bool((workspace.get("ai_ops") or {}).get("enabled")), "manager_line": bool(line),
         "manager_line_enabled": manager_line_enabled(),
         "plan": {"plan": plans.effective_plan(doc, now), "grace": grace, "exempt": (owner or {}).get("role") == "admin" or not owner_id},
-        "credits": await plans.ai_credits(db, doc, workspace_ids, now),
+        "credits": credits,
     }
 
 

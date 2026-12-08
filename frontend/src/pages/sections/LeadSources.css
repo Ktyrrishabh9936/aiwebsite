@@ -1,23 +1,15 @@
-/* Settings > Lead sources: Add source, Meta ads through Google Sheet, Landing page forms (LeadSources, AdsToCrm, LandingForms boards). */
+/* Settings > Lead sources & team: the connector list, and the Google Sheet and website form set-ups that open in a dialog. */
 .ls-g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .ls-g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .ls-split { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
 .ls-tri { display: grid; grid-template-columns: 260px minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
 .ls-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.ls-back { align-self: flex-start; font-size: 13px; }
 
 /* Buttons on these pages are 44px tall, as on the boards. */
 .sm.st .ls .st-btn, .sm.st .sn-actions .ls-btn { height: 44px; }
 .sm.st .ls .st-btn[data-kind="primary"] { padding: 0 16px; }
 .sm.st .ls-danger { color: var(--sm-error); }
 
-/* Source cards */
-.ls-card { display: flex; flex-direction: column; gap: 10px; }
-.ls-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.ls-card h2, .ls h2 { margin: 0; font-size: 16px; font-weight: 600; }
-.ls-card p { margin: 0; font-size: 13px; line-height: 19px; color: var(--sm-text-secondary); }
-.ls-card p.ls-note { font-size: 12px; }
-.ls-card .st-btn { align-self: flex-start; margin-top: 6px; }
 
 /* Rows with a title, a line under it and a control on the right */
 .ls-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--sm-surface-hover); }
@@ -145,4 +137,31 @@
 @media (max-width: 760px) { .ls-g2, .ls-g3, .ls-row-extra, .ls-row-extra[data-cols="3"] { grid-template-columns: 1fr; } }
 
 .sm.st .sn-actions { align-items: center; flex-wrap: wrap; }
-.ls .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ls .sr-only { position: fixed; top: 0; left: 0; width: 1px; height: 1px; margin: 0; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); pointer-events: none; white-space: nowrap; }
+
+/* Connector list on Settings > Lead sources & team */
+.ls-main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.st-card > p.ls-lead { margin: -8px 0 6px; }
+.ls-srcs { list-style: none; margin: 0; padding: 0; }
+.ls-src { display: flex; align-items: flex-start; gap: 14px; padding: 16px 0; border-bottom: 1px solid var(--sm-surface-hover); }
+.ls-srcs:last-child .ls-src:last-child { border-bottom: 0; padding-bottom: 0; }
+.ls-src-icon { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--sm-surface-hover); color: var(--sm-solar-amber); }
+.ls-src-main { flex: 1; min-width: 0; }
+.ls-src-main p { margin: 0; font-size: 13px; line-height: 19px; color: var(--sm-text-secondary); }
+.ls-src-main p.ls-src-name { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 4px; font-size: 15px; line-height: 22px; font-weight: 600; color: var(--sm-warm-ivory); }
+.ls-src-main p.ls-src-facts { margin-top: 6px; font-size: 12px; color: var(--sm-warm-ivory); overflow-wrap: anywhere; }
+.sm .ls-src > .st-btn { flex: none; height: 40px; align-self: center; white-space: nowrap; }
+.ls-sub-head { margin: 22px 0 0; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--sm-text-secondary); }
+.st .sr-only { position: fixed; top: 0; left: 0; width: 1px; height: 1px; margin: 0; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); pointer-events: none; white-space: nowrap; }
+@media (max-width: 1180px) { .ls-main { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .ls-src { flex-wrap: wrap; } .ls-src-main { flex-basis: calc(100% - 54px); } .sm .ls-src > .st-btn { margin-left: 54px; } }
+
+/* Set-ups inside the dialog */
+.sm.st.ls-embed { padding: 0; min-height: 0; background: transparent; }
+.ls-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.md-veil[data-size="full"] .md-box[data-wide] .md-head, .md-veil[data-size="full"] .md-box[data-wide] .md-body { padding-left: max(28px, calc((100vw - 1480px) / 2)); padding-right: max(28px, calc((100vw - 1480px) / 2)); }
+.md-body .ls-field .sm-input, .md-body > .sm-input { height: 44px; width: 100%; box-sizing: border-box; color-scheme: dark; }
+.ls-copy p { margin: 0 0 6px; font-size: 12px; color: var(--sm-text-secondary); }
+.ls-copy > div { display: flex; align-items: flex-start; gap: 10px; }
+.ls-copy code { flex: 1; min-width: 0; padding: 10px 12px; border-radius: var(--sm-radius-button); border: 1px solid var(--sm-border); background: var(--sm-bg-secondary); font-size: 12px; line-height: 18px; color: var(--sm-warm-ivory); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .md-veil[data-size="full"] .md-box[data-wide] .md-head, .md-veil[data-size="full"] .md-box[data-wide] .md-body { padding-left: 18px; padding-right: 18px; } }

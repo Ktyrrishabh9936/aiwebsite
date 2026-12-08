@@ -25,7 +25,7 @@ const PLAN = { region: { code: "IN", name: "India", symbol: "₹", tax_rate: 18,
   invoices: [{ number: "pay_1", payment_id: "pay_1", date: "2026-12-01T05:00:00+00:00", description: "Growth · December", amount: 5000, currency: "INR" }] };
 let root, container;
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
-const button = (text) => [...container.querySelectorAll("button")].find((node) => node.textContent.trim() === text);
+const button = (text) => [...document.querySelectorAll("button")].find((node) => node.textContent.trim() === text);
 
 beforeEach(() => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -40,22 +40,22 @@ test("plan and usage shows the plan, this month's meters, add-ons for the plan a
   startCheckout.mockResolvedValue({ status: "active", plan: { ...PLAN, limits: { ...PLAN.limits, leads: 600 } } });
   await act(async () => root.render(<SettingsUsage />));
   await flush();
-  expect(container.querySelector('[aria-label="Settings sections"] [aria-current="page"]').textContent).toBe("Plan & usage");
-  expect(container.querySelector('[data-testid="ai-usage"]')).toBeNull();
+  expect(document.querySelector('[aria-label="Settings sections"] [aria-current="page"]').textContent).toBe("Plan & usage");
+  expect(document.querySelector('[data-testid="ai-usage"]')).toBeNull();
   await act(async () => button("Show").click());
-  expect(container.querySelector('[data-testid="ai-usage"]')).not.toBeNull();
-  expect(container.querySelector('[data-testid="credit"]')).not.toBeNull();
-  await act(async () => button("Hide").click());
+  expect(document.querySelector('[data-testid="ai-usage"]')).not.toBeNull();
+  expect(document.querySelector('[data-testid="credit"]')).not.toBeNull();
+  await act(async () => document.querySelector('[aria-label="Close"]').click());
   const text = container.textContent;
   expect(text).toContain("CURRENT PLANGrowth · ₹5,000/month + GSTRenews 1 January · India pricing");
   expect(text).toContain("Leads412 of 500");
   expect(text).toContain("82% used. Over 500, you get a 15-day grace period");
-  expect(container.querySelector('[aria-label="Leads"]').getAttribute("aria-valuenow")).toBe("82");
+  expect(document.querySelector('[aria-label="Leads"]').getAttribute("aria-valuenow")).toBe("82");
   // Both bars are past 80%, so both are amber; the credit note says plainly that nothing is charged.
-  expect(container.querySelector('[aria-label="Leads"]').hasAttribute("data-over")).toBe(true);
+  expect(document.querySelector('[aria-label="Leads"]').hasAttribute("data-over")).toBe(true);
   expect(text).toContain("AI credits8,200 of 10,00082% used. Nothing stops when they run out: extra use is not charged yet.");
   expect(text).toContain("reset on 1 January");
-  expect(container.querySelector('[aria-label="AI credits"]').getAttribute("aria-valuenow")).toBe("82");
+  expect(document.querySelector('[aria-label="AI credits"]').getAttribute("aria-valuenow")).toBe("82");
   expect(text).toContain("+100 leads₹300/month + GST");
   expect(text).not.toContain("+5 team members");
   expect(text).toContain("1 Dec 2026Growth · December₹5,000GST invoice");
@@ -68,13 +68,13 @@ test("plan and usage shows the plan, this month's meters, add-ons for the plan a
 test("workspaces lists campaigns, switches a module on and opens another workspace", async () => {
   await act(async () => root.render(<Workspaces />));
   await flush();
-  expect(container.querySelector("h1").textContent).toBe("Workspaces");
+  expect(document.querySelector("h1").textContent).toBe("Workspaces");
   expect(container.textContent).toContain("trained from northlight.studio");
-  expect([...container.querySelectorAll(".st-ws")].map((card) => card.querySelector(".st-ws-head").textContent)).toEqual(["Website leadsCurrent", "Partner referralsShared"]);
+  expect([...document.querySelectorAll(".st-ws")].map((card) => card.querySelector(".st-ws-head").textContent)).toEqual(["Website leadsCurrent", "Partner referralsShared"]);
   await act(async () => button("Turn on").click());
   await flush();
   expect(api.patch).toHaveBeenCalledWith("/workspaces/w1", { modules: { agency: true, real_estate: true } });
   expect(mockSetWs).toHaveBeenCalled();
-  await act(async () => [...container.querySelectorAll(".st-ws button")].filter((node) => node.textContent === "Open")[1].click());
+  await act(async () => [...document.querySelectorAll(".st-ws button")].filter((node) => node.textContent === "Open")[1].click());
   expect(mockNavigate).toHaveBeenCalledWith("/app/w/w2");
 });

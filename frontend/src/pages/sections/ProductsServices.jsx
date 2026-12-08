@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
+import { cachedGet } from "../../lib/cache";
 import { formatMoney } from "../../lib/currency";
 import "../../styles/salesmars.css";
 import "./Catalog.css";
@@ -51,12 +52,16 @@ export default function ProductsServices() {
   const load = useCallback(async () => {
     if (!enabled) { setLoading(false); return; }
     try {
-      const { data } = await api.get(`/workspaces/${ws.id}/catalog`);
-      setItems(data.items || []);
-      setCurrency(data.currency || ws.currency || "INR");
+      // The list and the linked counts are asked for together; the last list shows while they load.
+      const list = cachedGet(`/workspaces/${ws.id}/catalog`, undefined, (data) => {
+        setItems(data.items || []);
+        setCurrency(data.currency || ws.currency || "INR");
+        setLoading(false);
+      });
+      cachedGet(`/workspaces/${ws.id}/catalog/linked`, undefined, (data) => setLinked(data.counts || {})).catch(() => {});
+      await list;
     } catch (error) { fail(error); }
     finally { setLoading(false); }
-    api.get(`/workspaces/${ws.id}/catalog/linked`).then(({ data }) => setLinked(data.counts || {})).catch(() => {});
   }, [enabled, ws.currency, ws.id]);
   useEffect(() => { load(); }, [load]);
 

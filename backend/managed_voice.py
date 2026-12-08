@@ -199,7 +199,10 @@ async def workspace_calling_agent(db, ws_id):
 
 async def dedicated_state(db, ws_id):
     """The workspace's own Sarvam agent, from the unchanged provider configuration."""
-    doc = await db.workspace_voice_provider_configs.find_one({"workspace_id": str(ws_id), "provider": "sarvam"})
+    import asyncio
+    doc, creation = await asyncio.gather(
+        db.workspace_voice_provider_configs.find_one({"workspace_id": str(ws_id), "provider": "sarvam"}),
+        db.sarvam_agent_creations.find_one({"workspace_id": str(ws_id), "status": "connected"}, sort=[("updated_at", -1)]))
     config = (doc or {}).get("config") or {}
     config = {**config, "organization_id": config.get("organization_id") or config.get("org_id"),
               "workspace_id": config.get("workspace_id") or config.get("sarvam_workspace_id"),
@@ -207,7 +210,6 @@ async def dedicated_state(db, ws_id):
     from voice_config import platform_sarvam_key
     has_key = "api_key" in ((doc or {}).get("configured_secrets") or []) or bool(platform_sarvam_key(config))
     configured = bool(doc) and all(config.get(k) for k in DEDICATED_REQUIRED) and has_key
-    creation = await db.sarvam_agent_creations.find_one({"workspace_id": str(ws_id), "status": "connected"}, sort=[("updated_at", -1)])
     return {"configured": configured, "enabled": bool((doc or {}).get("enabled")), "status": (doc or {}).get("status") or "missing_configuration",
             "last_verified_at": (doc or {}).get("last_verified_at"), "calling_number": config.get("agent_phone_number") if configured else None,
             "agent_name": (creation or {}).get("agent_name")}
@@ -442,9 +444,8 @@ def deterministic_details(brain):
 
 async def voice_agent_state(db, ws_id):
     """Everything the AI Voice Agent screen shows; no provider identifiers or secrets."""
-    workspace, brain = await workspace_and_brain(db, ws_id)
-    doc = await workspace_agent(db, ws_id)
-    dedicated = await dedicated_state(db, ws_id)
+    import asyncio
+    (workspace, brain), doc, dedicated = await asyncio.gather(workspace_and_brain(db, ws_id), workspace_agent(db, ws_id), dedicated_state(db, ws_id))
     current = await active_type(db, ws_id, doc, dedicated)
     platform = managed_config()
     calling_enabled = bool(doc.get("enabled")) if doc and doc.get("agent_type") else bool(current)

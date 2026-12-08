@@ -3,9 +3,17 @@ import { Link, useOutletContext } from "react-router-dom";
 import { toast } from "sonner";
 import api, { API, formatError } from "../../lib/api";
 import { SHEET_MAPPING_FIELDS } from "../../lib/metaFields";
-import SettingsNav from "../../components/SettingsNav";
-import { ago } from "./LeadSourceAdd";
 import "./LeadSources.css";
+
+/** "12 min ago" for a saved time; empty when there is none. */
+export function ago(iso) {
+  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (!iso || !Number.isFinite(minutes) || minutes < 0) return "";
+  if (minutes < 60) return `${Math.max(minutes, 1)} min ago`;
+  if (minutes < 1440) return `${Math.round(minutes / 60)} h ago`;
+  const days = Math.round(minutes / 1440);
+  return `${days} day${days === 1 ? "" : "s"} ago`;
+}
 
 function Step({ number, title, done, children }) {
   return <section className="st-card">
@@ -15,7 +23,7 @@ function Step({ number, title, done, children }) {
   </section>;
 }
 
-/** Settings > Lead sources > Meta ads and Google Sheet: connect Google, choose the sheet, map columns, turn on. */
+/** Google Sheet set-up, shown inside the Settings dialog: connect Google, choose the sheet, map columns, turn on. */
 export default function LeadSourceSheet() {
   const { ws } = useOutletContext();
   const wsId = ws.id;
@@ -224,9 +232,8 @@ export default function LeadSourceSheet() {
   const actions = bound && <><span className="st-pill" data-tone={live ? "ok" : undefined}>{live ? "On" : "Off"}</span>
     <button type="button" className="st-btn ls-btn" data-kind={live ? undefined : "primary"} onClick={handleTogglePublish} disabled={publishing}>{publishing ? "Working…" : live ? "Pause" : "Turn on"}</button></>;
 
-  return <div className="sm st"><div className="ls ls-col" style={{ gap: 20 }}>
-    <SettingsNav ws={ws} current="sources" title="Meta lead ads through Google Sheet" subtitle="Meta writes each ad lead to your sheet. SalesMars reads new rows and creates the lead." actions={actions} />
-    <Link className="ls-back" to={`${base}/settings/sources/add`}>← Add a lead source</Link>
+  return <div className="sm st ls-embed"><div className="ls ls-col" style={{ gap: 20 }}>
+    {actions && <div className="ls-bar">{actions}</div>}
     {loading ? <p className="st-muted" role="status">Loading the connection…</p> : <>
       <div className="ls-g3">
         <div className="ls-tile"><p>LAST CHECK</p><p>{ago(connStatus.last_sheet_check_at) || "Not yet"}</p>

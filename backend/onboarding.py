@@ -16,7 +16,7 @@ from fastapi import APIRouter, Body, HTTPException, Request
 from pydantic import BaseModel, Field, ValidationError
 
 from auth import get_current_user, get_current_user_and_workspace, new_onboarding_state, onboarding_out
-from mailer import _base_email, admin_notify_email, send_email_background
+from mailer import _base_email, admin_notify_email, detail_table, send_email_background
 
 logger = logging.getLogger("onboarding")
 router = APIRouter(tags=["Onboarding"])
@@ -134,16 +134,11 @@ async def request_assist(request: Request, body: AssistInput):
         ("Heard about us", state.get("heard_from_other") or state.get("heard_from") or ""),
         ("Website", (workspace or {}).get("website_url") or ""), ("Preferred time", body.preferred_time), ("Note", body.note),
     ]
-    table = "".join(
-        f'<tr><td style="padding:10px;border-bottom:1px solid #e2e8f0;color:#64748b">{html.escape(k)}</td>'
-        f'<td style="padding:10px;border-bottom:1px solid #e2e8f0;font-weight:700">{html.escape(str(v) or "—")}</td></tr>'
-        for k, v in rows
-    )
-    email_html = _base_email("Setup help requested", "Onboarding", f'<p style="margin:0 0 14px">A customer asked the Arevei team to set up their AI Manager.</p><table role="presentation" style="width:100%;border-collapse:collapse;font-size:14px">{table}</table>')
+    email_html = _base_email("Setup help requested", "Onboarding", '<p style="margin:0 0 14px">A customer asked the Arevei team to set up their SalesMars workspace.</p>' + detail_table(rows))
     for recipient in {ASSIST_EMAIL, admin_notify_email()}:
         if recipient:
             try:
-                send_email_background(recipient, "Arevei setup help requested", email_html)
+                send_email_background(recipient, "SalesMars setup help requested", email_html)
             except Exception:
                 logger.exception("Failed to queue assist email")
     await db.onboarding_assist_requests.insert_one({

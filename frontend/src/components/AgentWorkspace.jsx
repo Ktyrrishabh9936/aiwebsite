@@ -114,7 +114,7 @@ export function AgentWorkspace({ ws, active }) {
         setActivityError("");
       } catch { if (live) setActivityError("Work status could not refresh. Showing the last confirmed activity."); }
     };
-    const timer = setInterval(refresh, 5000);
+    const timer = setInterval(() => { if (!document.hidden) refresh(); }, 5000);
     refresh();
     return () => { live = false; clearInterval(timer); };
   }, [active, busy, ws.id, monitoredRuns]);

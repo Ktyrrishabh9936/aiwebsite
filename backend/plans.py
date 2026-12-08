@@ -16,6 +16,7 @@ checkout, and their webhook tells us when a subscription starts, renews, changes
 plan. Without them checkout answers 409 ``payments_unavailable`` and the app sends an upgrade
 request to Arevei.
 """
+import asyncio
 import base64
 import calendar
 import hashlib
@@ -36,7 +37,7 @@ from pymongo.errors import DuplicateKeyError
 from pydantic import BaseModel, ConfigDict, Field
 
 from auth import get_current_user
-from mailer import _base_email, admin_notify_email, send_email_background
+from mailer import _base_email, admin_notify_email, detail_table, send_email_background
 
 logger = logging.getLogger("plans")
 router = APIRouter(prefix="/plans", tags=["Plans"])
@@ -253,8 +254,9 @@ async def account_usage(db, user_id, now=None):
     workspace_ids = [str(row["_id"]) async for row in db.workspaces.find({"user_id": {"$in": [str(user_id), user_id]}}, {"_id": 1})]
     if not workspace_ids:
         return {"leads": 0, "team": 1, "workspaces": 0}, workspace_ids
-    leads = await db.crm_leads.count_documents({"workspace_id": {"$in": workspace_ids}, "created_at": {"$gte": month_start}})
-    members = await db.workspace_memberships.distinct("user_id", {"workspace_id": {"$in": workspace_ids}, "active": True})
+    leads, members = await asyncio.gather(
+        db.crm_leads.count_documents({"workspace_id": {"$in": workspace_ids}, "created_at": {"$gte": month_start}}),
+        db.workspace_memberships.distinct("user_id", {"workspace_id": {"$in": workspace_ids}, "active": True}))
     return {"leads": leads, "team": 1 + len([m for m in members if str(m) != str(user_id)]), "workspaces": len(workspace_ids)}, workspace_ids
 
 
@@ -345,8 +347,8 @@ async def renewal_reminders(db, now=None):
         link = f"{os.environ.get('FRONTEND_URL', 'http://localhost:3000').rstrip('/')}/app/plans"
         body = (f'<p style="margin:0 0 14px">Hi {html.escape(user.get("name") or "there")}, your SalesMars {name} plan ends on <b>{ends}</b>.</p>'
                 f'<p style="margin:0 0 14px">Renew it before then to keep your AI calls and follow-ups running. If it is not renewed, your account '
-                f'moves to the Free plan: your leads and settings stay, and AI calls stop.</p><p style="margin:0"><a href="{html.escape(link)}">Renew {name}</a></p>')
-        send_email_background(user["email"], f"Your SalesMars {name} plan ends on {ends}", _base_email("Time to renew", "Plans", body))
+                f'moves to the Free plan: your leads and settings stay, and AI calls stop.</p>')
+        send_email_background(user["email"], f"Your SalesMars {name} plan ends on {ends}", _base_email("Time to renew", "Plans", body, f"Renew {name}", link))
         sent += 1
     return sent
 
@@ -520,22 +522,30 @@ async def apply_subscription(db, data, event="", now=None):
 
 # ---------------------------------------------------------------- API
 async def plan_state(db, request, user, workspace_id=None, country=None):
-    await refresh_regions(db)
     now = utcnow()
     user_id = str(user["_id"])
-    doc = await db.account_plans.find_one({"user_id": user_id})
+    # Prices, the account's plan, its usage and its invoices do not depend on each other: one round trip, not four.
+    _, doc, (usage, workspace_ids), invoices = await asyncio.gather(
+        refresh_regions(db),
+        db.account_plans.find_one({"user_id": user_id}),
+        account_usage(db, user["_id"], now),
+        db.plan_invoices.find({"user_id": user_id}, {"_id": 0, "user_id": 0, "order_id": 0}).sort("date", -1).to_list(24))
     region = region_for(request, user, country or (doc or {}).get("billing_country"))
     plan = effective_plan(doc, now)
     limits = limits_for(doc, now)
-    usage, workspace_ids = await account_usage(db, user["_id"], now)
-    trial = None
-    if workspace_id and workspace_id in workspace_ids:
-        from managed_voice import workspace_trial
-        trial = await workspace_trial(db, workspace_id)
+
+    async def trial_of():
+        if workspace_id and workspace_id in workspace_ids:
+            from managed_voice import workspace_trial
+            return await workspace_trial(db, workspace_id)
+        return None
+
+    async def grace_of():
+        return await grace_state(db, user_id, doc, usage, limits, now) if doc else None
+    trial, credits, grace = await asyncio.gather(trial_of(), ai_credits(db, doc, workspace_ids, now), grace_of())
     coupon = (doc or {}).get("coupon") or None
     if coupon and int(coupon.get("months_left") or 0) <= 0:
         coupon = None
-    invoices = await db.plan_invoices.find({"user_id": user_id}, {"_id": 0, "user_id": 0, "order_id": 0}).sort("date", -1).to_list(24)
     subscribed = bool((doc or {}).get("dodo_subscription_id")) and plan != "free"
     return {
         **catalogue(region),
@@ -543,8 +553,8 @@ async def plan_state(db, request, user, workspace_id=None, country=None):
                     "period_end": (doc or {}).get("period_end") if plan != "free" else None,
                     "addons": list((doc or {}).get("addons") or []) if plan != "free" else []},
         "trial": trial, "limits": limits, "usage": usage,
-        "ai_credits": await ai_credits(db, doc, workspace_ids, now),
-        "grace": await grace_state(db, user_id, doc, usage, limits, now) if doc else None,
+        "ai_credits": credits,
+        "grace": grace,
         "coupon": {"code": coupon["code"], "label": coupon["label"], "plan": coupon.get("plan")} if coupon else None,
         "invoices": invoices, "payments_enabled": payments_ready(), "grace_days": GRACE_DAYS,
         # A subscription renews by itself until the customer cancels it in the billing portal.
@@ -757,10 +767,8 @@ async def plan_request(request: Request, body: RequestBody):
     region = region_for(request, user, (await db.account_plans.find_one({"user_id": str(user["_id"])}) or {}).get("billing_country"))
     rows = [("Name", user.get("name") or ""), ("Email", user.get("email") or ""), ("Country", REGIONS[region]["name"]),
             ("Plan", PLANS[body.plan]["name"] if body.plan else ""), ("Note", body.note)]
-    table = "".join(f'<tr><td style="padding:10px;border-bottom:1px solid #e2e8f0;color:#64748b">{html.escape(k)}</td>'
-                    f'<td style="padding:10px;border-bottom:1px solid #e2e8f0;font-weight:700">{html.escape(str(v) or "—")}</td></tr>' for k, v in rows)
     title = REQUEST_TITLES[body.kind]
-    email_html = _base_email(title, "Plans", f'<table role="presentation" style="width:100%;border-collapse:collapse;font-size:14px">{table}</table>')
+    email_html = _base_email(title, "Plans", detail_table(rows))
     for recipient in {REQUEST_EMAIL, admin_notify_email()}:
         if recipient:
             try:

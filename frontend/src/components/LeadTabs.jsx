@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import api, { formatError } from "../lib/api";
+import { cachedGet } from "../lib/cache";
 import CrmReminders from "./CrmReminders";
 import LeadAttribution from "./LeadAttribution";
 import LeadContactSetting from "./LeadContactSetting";
@@ -56,10 +57,10 @@ function Insights({ wsId, leadId }) {
   const [error, setError] = useState("");
   useEffect(() => {
     let live = true; setInsight(null); setError("");
-    const load = () => api.get(`/workspaces/${wsId}/sales/leads/${leadId}/insights`).then(({ data }) => { if (live) { setInsight(data || {}); setError(""); } })
+    const load = () => cachedGet(`/workspaces/${wsId}/sales/leads/${leadId}/insights`, undefined, (data) => { if (live) { setInsight(data || {}); setError(""); } })
       .catch(() => { if (live) setError("Lead insights are unavailable. Your CRM actions remain available."); });
     load();
-    const timer = setInterval(() => { if (!document.hidden) load(); }, 30000);
+    const timer = setInterval(() => { if (!document.hidden) load(); }, 60000);
     return () => { live = false; clearInterval(timer); };
   }, [wsId, leadId]);
   const customer = insight?.customer;

@@ -2,7 +2,7 @@
 .pl { min-height: 100vh; min-height: 100dvh; background-image: radial-gradient(ellipse 50% 40% at 50% 0%, rgba(255, 90, 31, 0.12), rgba(16, 8, 6, 0) 70%); }
 .pl-wrap { max-width: 1280px; margin: 0 auto; padding: 24px 40px 64px; display: flex; flex-direction: column; gap: 32px; }
 .pl-loading { margin: 0; color: var(--sm-text-secondary); }
-.pl-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.pl-hidden { position: fixed; top: 0; left: 0; width: 1px; height: 1px; margin: 0; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); pointer-events: none; }
 
 .pl-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 20px; border-bottom: 1px solid var(--sm-border); }
 .pl-top-left, .pl-top-right { display: flex; align-items: center; gap: 16px; }

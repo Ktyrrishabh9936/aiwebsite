@@ -226,7 +226,7 @@ export default function Tasks() {
   const [detail, setDetail] = useState(null);
 
   const load = useCallback(() => api.get(`/workspaces/${ws.id}/tasks`).then((r) => setTasks(r.data)).catch(() => {}), [ws.id]);
-  useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { load(); const t = setInterval(() => { if (!document.hidden) load(); }, 10000); return () => clearInterval(t); }, [load]);
 
   const detailTitle = useMemo(() => {
     if (!detail) return "";

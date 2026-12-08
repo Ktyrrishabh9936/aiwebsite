@@ -1,6 +1,6 @@
 /* AI mode (AIMode board): workspace galaxy, conversation and team activity. */
 .sm.am { min-height: 100%; padding: 24px; display: flex; flex-direction: column; gap: 20px; background-image: radial-gradient(ellipse 50% 40% at 20% 30%, rgba(255, 90, 31, 0.10), rgba(16, 8, 6, 0) 70%); }
-.am-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.am-hidden { position: fixed; top: 0; left: 0; width: 1px; height: 1px; margin: 0; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); pointer-events: none; }
 .am-title p { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.12em; color: var(--sm-solar-amber); }
 .am-title h1 { margin: 4px 0 0; font-size: 28px; line-height: 36px; font-weight: 800; letter-spacing: -0.02em; }
 .am-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 340px minmax(0, 1fr) 320px; gap: 20px; align-items: start; }

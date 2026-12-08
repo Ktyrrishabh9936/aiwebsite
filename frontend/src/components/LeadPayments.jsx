@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import api, { API, formatError } from "../lib/api";
+import Modal from "./Modal";
 import { formatMoney } from "../lib/currency";
 import { appDate } from "../lib/timezone";
 import AuthenticatedDocumentLink from "./AuthenticatedDocumentLink";
@@ -68,7 +69,7 @@ export default function LeadPayments({ base, lead, currency = "INR", disabled, o
   const limit = single ? (needsTotal ? amountOf(pay.total) : due) : currentLeft;
   const amount = amountOf(pay.amount);
   const payReady = amount > 0 && amount <= limit && (!single || !needsTotal || amountOf(pay.total) > 0);
-  const openPay = () => { setPay({ total: "", amount: limit > 0 ? String(limit) : "", date: appDate(), method: METHODS[0], reference: "", description: "" }); setPanel(panel === "pay" ? "" : "pay"); };
+  const openPay = () => { setPay({ total: "", amount: limit > 0 ? String(limit) : "", date: appDate(), method: METHODS[0], reference: "", description: "" }); setPanel("pay"); };
   const record = async (event) => {
     event.preventDefault();
     if (!payReady) return;
@@ -77,7 +78,7 @@ export default function LeadPayments({ base, lead, currency = "INR", disabled, o
     const data = await run("pay", () => api.post(`${url}/receipts`, body), "Payment recorded. Receipt generated.");
     if (data) { onUpdated(leadOf(data)); setPanel(""); }
   };
-  const openPlan = () => { setDraft({ total_amount: lead.payment_plan?.total_amount || "", stages: stages.map((stage) => ({ ...stage })) }); setPanel(panel === "plan" ? "" : "plan"); };
+  const openPlan = () => { setDraft({ total_amount: lead.payment_plan?.total_amount || "", stages: stages.map((stage) => ({ ...stage })) }); setPanel("plan"); };
   const hasReceipt = (stage) => receipts.some((receipt) => receipt.stage_id === stage.id);
   const setStage = (index, patch) => setDraft({ ...draft, stages: draft.stages.map((stage, i) => (i === index ? { ...stage, ...patch } : stage)) });
   const savePlan = async (event) => {
@@ -116,11 +117,11 @@ export default function LeadPayments({ base, lead, currency = "INR", disabled, o
       {part && receipts.filter((receipt) => receipt.stage_id === stage.id).map((receipt) => <span key={receipt.id} className="lx-doc-links"><span>{receipt.receipt_number}</span>{doc(`receipts/${receipt.id}`, "Open receipt")}{doc(`receipts/${receipt.id}`, "Download receipt", "pdf")}</span>)}</li>)}</ol>}
     {!disabled && <div className="ld-box-actions">
       {!single && needsTotal ? <button type="button" className="ld-btn" data-kind="primary" onClick={openPlan}>Set the total</button>
-        : (due > 0 || (single && needsTotal)) && <button type="button" className="ld-btn" data-kind="primary" aria-expanded={panel === "pay"} onClick={openPay}>Record a payment</button>}
-      {!single && !needsTotal && <button type="button" className="ld-btn" aria-expanded={panel === "plan"} onClick={openPlan}>Edit plan</button>}
+        : (due > 0 || (single && needsTotal)) && <button type="button" className="ld-btn" data-kind="primary" aria-haspopup="dialog" onClick={openPay}>Record a payment</button>}
+      {!single && !needsTotal && <button type="button" className="ld-btn" aria-haspopup="dialog" onClick={openPlan}>Edit plan</button>}
       {!part && invoiceButton}</div>}
 
-    {panel === "pay" && <form className="lx-pay" onSubmit={record}>
+    {panel === "pay" && <Modal as="form" title="Record a payment" subtitle={`${lead.full_name || lead.name || "Customer"} · a receipt is generated when you save`} onClose={() => setPanel("")} locked={busy === "pay"} onSubmit={record} bodyClassName="lx-pay">
       {!single && current && <p className="ld-muted">For <b>{current.name}</b> · up to {money(currentLeft)}</p>}
       {single && needsTotal && <label className="sm-field">Total deal value ({currency})<input className="sm-input" inputMode="decimal" value={pay.total} onChange={(event) => setPay({ ...pay, total: event.target.value })} required /></label>}
       <label className="sm-field">Amount received ({currency})<input className="sm-input" inputMode="decimal" value={pay.amount} onChange={(event) => setPay({ ...pay, amount: event.target.value })} required /></label>
@@ -130,9 +131,9 @@ export default function LeadPayments({ base, lead, currency = "INR", disabled, o
       <label className="sm-field">Note on the receipt (optional)<input className="sm-input" value={pay.description} onChange={(event) => setPay({ ...pay, description: event.target.value })} maxLength={300} /></label>
       {amount > limit && limit > 0 && <p role="alert" className="sm-alert">The amount cannot be more than {money(limit)}.</p>}
       <div className="ld-box-actions"><button type="submit" className="ld-btn" data-kind="primary" disabled={!payReady || busy === "pay"}>{busy === "pay" ? "Saving…" : "Save and generate receipt"}</button><button type="button" className="ld-btn" onClick={() => setPanel("")}>Cancel</button></div>
-    </form>}
+    </Modal>}
 
-    {panel === "plan" && draft && <form className="lx-pay" onSubmit={savePlan}>
+    {panel === "plan" && draft && <Modal as="form" size="lg" title={needsTotal ? "Set the total" : "Edit payment plan"} onClose={() => setPanel("")} locked={busy === "plan"} onSubmit={savePlan} bodyClassName="lx-pay">
       <label className="sm-field">Total deal value ({currency})<input className="sm-input" inputMode="decimal" value={draft.total_amount} onChange={(event) => setDraft({ ...draft, total_amount: event.target.value })} required /></label>
       {draft.stages.map((stage, index) => { const locked = hasReceipt(stage); return <div key={stage.id} className="lx-stage-edit">
         <label className="sm-field">Stage {index + 1}<input className="sm-input" value={stage.name} disabled={locked} onChange={(event) => setStage(index, { name: event.target.value })} /></label>
@@ -141,7 +142,7 @@ export default function LeadPayments({ base, lead, currency = "INR", disabled, o
       <button type="button" className="sm-link" onClick={() => setDraft({ ...draft, stages: [...draft.stages, { id: `new-${Date.now()}`, name: `Payment ${draft.stages.length + 1}`, amount: "", status: "pending", source: "manual" }] })}>+ Add a stage</button>
       <p className="ld-muted">Stages are paid in order. Leave an amount open to decide it when the payment arrives.</p>
       <div className="ld-box-actions"><button type="submit" className="ld-btn" data-kind="primary" disabled={busy === "plan" || amountOf(draft.total_amount) <= 0}>{busy === "plan" ? "Saving…" : "Save plan"}</button><button type="button" className="ld-btn" onClick={() => setPanel("")}>Cancel</button></div>
-    </form>}
+    </Modal>}
 
     {!part && <div className="lx-docs"><h3>Receipts</h3>
       {receipts.length === 0 ? <p className="ld-muted">Receipts appear here after the first payment.</p> : <ul>{receipts.map((receipt) => receiptRow(receipt, <>{doc(`receipts/${receipt.id}`, "Open")}{doc(`receipts/${receipt.id}`, "PDF", "pdf")}</>))}</ul>}

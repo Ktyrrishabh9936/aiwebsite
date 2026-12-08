@@ -3,6 +3,7 @@ import { Link, useOutletContext } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
+import { cachedGet } from "../../lib/cache";
 import { inputToUtc } from "../../lib/timezone";
 import { dayLabel } from "./Leads";
 import "../../styles/salesmars.css";
@@ -72,12 +73,15 @@ export default function FollowUps() {
 
   const load = useCallback(() => {
     const today = startOfDay().toISOString();
-    const page = (params) => api.get(`${base}/reminders`, { params: { offset: 0, limit: 100, ...params } }).then(({ data }) => data);
-    Promise.all([page({ status: "pending", start: today, end: startOfDay(7).toISOString() }), page({ status: "pending", end: today }),
-      page({ status: "done", start: startOfDay(-14).toISOString() })])
-      .then(([week, overdue, done]) => { setMine({ week, overdue, done }); setError(""); })
+    // The three lists show what they last held at once, then the fresh answers replace them together.
+    const held = {};
+    const page = (name, params) => cachedGet(`${base}/reminders`, { params: { offset: 0, limit: 100, ...params } }, (data, remembered) => { if (remembered) held[name] = data; });
+    const asked = Promise.all([page("week", { status: "pending", start: today, end: startOfDay(7).toISOString() }), page("overdue", { status: "pending", end: today }),
+      page("done", { status: "done", start: startOfDay(-14).toISOString() })]);
+    if (held.week && held.overdue && held.done) setMine(held);
+    asked.then(([week, overdue, done]) => { setMine({ week, overdue, done }); setError(""); })
       .catch((e) => setError(formatError(e.response?.data?.detail || e.message)));
-    api.get(`/workspaces/${ws.id}/ai-ops/today`).then(({ data }) => {
+    cachedGet(`/workspaces/${ws.id}/ai-ops/today`, undefined, (data) => {
       setDaily(data.settings || null);
       setAi((data.actions || []).filter((action) => ["call", "email"].includes(action.kind) && ["scheduled", "awaiting_approval", "running", "in_progress"].includes(action.status) && action.scheduled_for));
       setMeetings((Array.isArray(data.meetings) ? data.meetings : []).filter((meeting) => meeting.start && ["proposed", "confirmed", "link_sent"].includes(meeting.status)));

@@ -24,7 +24,7 @@ const DATA = {
 };
 let root, container;
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
-const button = (text) => [...container.querySelectorAll("button")].find((node) => node.textContent.trim() === text);
+const button = (text) => [...document.querySelectorAll("button")].find((node) => node.textContent.trim() === text);
 beforeEach(() => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
   mockAgent = { loading: false, active_type: "master", calling_enabled: true, profile: { business_name: "Northlight Studio" }, trial: { status: "active", calls_total: 5, calls_used: 2, calls_left: 3, days_left: 9 } };
@@ -42,33 +42,33 @@ test("shows the trial agent, the channels and opens the existing voice setup", a
   expect(container.querySelectorAll(".st-pips span[data-used]").length).toBe(2);
   expect([...container.querySelectorAll(".st-rows li")].map((row) => row.textContent)).toEqual(["EmailGoogle · sarah@northlight.studioConnected", "CalendarGoogle Calendar · sarah@northlight.studioConnected",
     "CalendlyYour booking linkNot set", "SMSTwilioNot set", "WhatsAppOpens WhatsApp with the message ready: you send itNo setup needed"]);
-  expect(container.querySelector('[data-testid="voice-setup"]')).toBeNull();
+  expect(document.querySelector('[data-testid="voice-setup"]')).toBeNull();
   expect(container.textContent).not.toContain("Coming soon");
   expect(container.querySelector(".st-legacy")).toBeNull();
   // The daily run lives in one place: AI crew > Autonomy.
   expect(button("Change time and rules")).toBeUndefined();
   expect([...container.querySelectorAll("a")].find((link) => link.textContent === "AI crew › Autonomy").getAttribute("href")).toBe("/app/w/w1/agents/autonomy");
   await act(async () => button("Connect Sarvam").click());
-  expect(container.querySelector('[data-testid="voice-setup"]').getAttribute("data-choice")).toBe("dedicated");
+  expect(document.querySelector('[data-testid="voice-setup"]').getAttribute("data-choice")).toBe("dedicated");
   await act(async () => button("Connect Plivo").click());
-  expect(container.querySelector('[data-testid="voice-setup"]')).toBeNull();
-  expect(container.querySelector('[data-testid="providers"]').getAttribute("data-provider")).toBe("plivo");
-  expect(container.querySelector('[data-testid="plivo-agents"]').getAttribute("data-base")).toBe("/workspaces/w1/crm");   // Plivo agents live here, not in CRM setup
+  expect(document.querySelector('[data-testid="voice-setup"]')).toBeNull();
+  expect(document.querySelector('[data-testid="providers"]').getAttribute("data-provider")).toBe("plivo");
+  expect(document.querySelector('[data-testid="plivo-agents"]').getAttribute("data-base")).toBe("/workspaces/w1/crm");   // Plivo agents live here, not in CRM setup
   // Inbound calls are a step inside the Sarvam set-up, not a second button to the same panel.
   expect(button("Set up inbound calls")).toBeUndefined();
   expect(container.textContent).toContain("Letting leads call the agent back is a step inside this set-up.");
   await act(async () => button("Manage voice agent").click());
-  expect(container.querySelector('[data-testid="voice-setup"]').getAttribute("data-choice")).toBe("");
+  expect(document.querySelector('[data-testid="voice-setup"]').getAttribute("data-choice")).toBe("");
   await act(async () => button("Manage").click());
-  expect(container.querySelector('[data-testid="connectors"]')).not.toBeNull();
-  expect(container.querySelector('[data-testid="sms"]')).not.toBeNull();
+  expect(document.querySelector('[data-testid="connectors"]')).not.toBeNull();
+  expect(document.querySelector('[data-testid="sms"]')).not.toBeNull();
 });
 
 test("connects the phone that calls the AI Manager", async () => {
   await act(async () => root.render(<SettingsVoice />));
   await flush();
   await act(async () => button("Set up").click());
-  const input = container.querySelector('input[placeholder="+919876543210"]');
+  const input = document.querySelector('[role="dialog"] input[placeholder="+919876543210"]');
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, " +919876543210 "); input.dispatchEvent(new Event("input", { bubbles: true })); });
   await act(async () => button("Connect phone").click());
   await flush();

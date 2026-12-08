@@ -1,7 +1,8 @@
 /* Leads — list, pipeline board, split view and phone cards (Leads, Pipeline, LeadSplit, LeadsPhone boards). */
 .sm.ld { padding: 24px 28px; display: flex; flex-direction: column; gap: 20px; min-width: 0; min-height: 100%; }
 .sm.ld[data-split] { height: 100%; }
-.ld-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+/* Fixed, not absolute: an absolute input with no positioned parent sits far down the page, and focusing it scrolled the whole screen. */
+.ld-hidden { position: fixed; top: 0; left: 0; width: 1px; height: 1px; margin: 0; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); pointer-events: none; }
 .ld-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .ld-head h1 { margin: 0; font-size: 26px; line-height: 34px; font-weight: 700; }
 .ld-head p { margin: 0; font-size: 14px; line-height: 20px; color: var(--sm-text-secondary); }

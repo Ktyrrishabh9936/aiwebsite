@@ -177,8 +177,8 @@ def build_auth_router(db):
                "onboarding": new_onboarding_state()}
         res = await db.users.insert_one(doc)
         doc["_id"] = res.inserted_id
-        send_email_best_effort(email, "Welcome to Arevei", welcome_email(body.name))
-        send_email_best_effort(admin_notify_email(), "New Arevei account created", admin_new_user_email(doc))
+        send_email_best_effort(email, "Welcome to SalesMars", welcome_email(body.name))
+        send_email_best_effort(admin_notify_email(), "New SalesMars account created", admin_new_user_email(doc))
         return await _issue(doc, response)
 
     @router.post("/login")
@@ -205,8 +205,8 @@ def build_auth_router(db):
                     "created_at": datetime.now(timezone.utc).isoformat(), "onboarding": new_onboarding_state()}
             res = await db.users.insert_one(user)
             user["_id"] = res.inserted_id
-            send_email_best_effort(identity["email"], "Welcome to Arevei", welcome_email(identity["name"]))
-            send_email_best_effort(admin_notify_email(), "New Arevei account created", admin_new_user_email(user))
+            send_email_best_effort(identity["email"], "Welcome to SalesMars", welcome_email(identity["name"]))
+            send_email_best_effort(admin_notify_email(), "New SalesMars account created", admin_new_user_email(user))
         elif not user.get("google_sub"):
             await db.users.update_one({"_id": user["_id"]}, {"$set": {"google_sub": identity["sub"]}})
         return await _issue(user, response)
@@ -232,7 +232,7 @@ def build_auth_router(db):
                 "created_at": datetime.now(timezone.utc),
             })
             reset_url = f"{frontend_url()}/reset-password?token={raw_token}"
-            send_email_best_effort(email, "Reset your Arevei password", reset_password_email(user.get("name"), reset_url))
+            send_email_best_effort(email, "Reset your SalesMars password", reset_password_email(user.get("name"), reset_url))
         return {"ok": True, "message": "If an account exists for that email, a reset link has been sent."}
 
     @router.post("/reset-password")
@@ -293,6 +293,11 @@ def access_token_payload(request: Request) -> dict:
 
 async def get_current_user_and_workspace(request: Request, db, workspace_id: str):
     """Resolve user and workspace concurrently after local JWT validation."""
+    # A router dependency and the handler often both ask; the second ask reuses the first answer.
+    state = getattr(request, "state", None)
+    cached = getattr(state, "workspace_access", None) if state is not None else None
+    if cached and cached[0] == workspace_id and cached[1] is db:
+        return cached[2], cached[3]
     payload = access_token_payload(request)
     try:
         user_id = ObjectId(payload["sub"])
@@ -311,6 +316,11 @@ async def get_current_user_and_workspace(request: Request, db, workspace_id: str
         raise HTTPException(status_code=403, detail="Forbidden")
     from activity_log import record as record_activity   # admin metrics: who used which workspace
     await record_activity(db, workspace_id, user["_id"], "active", request)
+    if state is not None:
+        try:
+            state.workspace_access = (workspace_id, db, user, workspace)
+        except Exception:
+            pass
     return user, workspace
 
 

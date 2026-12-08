@@ -3,7 +3,6 @@ import { Link, useOutletContext } from "react-router-dom";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
 import { formatDateTime } from "../../lib/timezone";
-import SettingsNav from "../../components/SettingsNav";
 import CountryCodeSelect from "../../components/CountryCodeSelect";
 import FormPreview from "../../components/landingForms/FormPreview";
 import InstallPanel from "../../components/landingForms/InstallPanel";
@@ -61,8 +60,8 @@ function Submissions({ wsId, formId, refreshKey }) {
     </tr>)}</tbody></table></div>;
 }
 
-/** Settings > Lead sources > Landing page forms: the forms, the builder for the chosen form, and its install code. */
-export default function LeadSourceForms() {
+/** Website forms, shown inside the Settings dialog: the forms, the builder for the chosen form, and its install code. */
+export default function LeadSourceForms({ onDirtyChange }) {
   const { ws } = useOutletContext();
   const wsId = ws.id;
   const [forms, setForms] = useState(null);
@@ -93,6 +92,7 @@ export default function LeadSourceForms() {
   }, [wsId, load]);
 
   useEffect(() => { setDraft(selected ? structuredClone(selected) : null); }, [selected]);
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
 
   const replace = (doc) => setForms((list) => list.map((form) => (form.id === doc.id ? doc : form)));
   const patch = async (body, message) => {
@@ -150,9 +150,8 @@ export default function LeadSourceForms() {
     {selected && <button type="button" className="st-btn ls-btn" onClick={sendTest} disabled={testing}>{testing ? "Sending…" : "Send test lead"}</button>}
     <button type="button" className="st-btn ls-btn" data-kind="primary" onClick={() => create()} disabled={creating}>{creating ? "Creating…" : "+ New form"}</button></>;
 
-  return <div className="sm st"><div className="ls ls-col" style={{ gap: 20 }}>
-    <SettingsNav ws={ws} current="sources" title="Landing page forms" subtitle="Build a form, put it on your page, and every submission becomes a lead." actions={actions} />
-    <Link className="ls-back" to={`/app/w/${wsId}/settings/sources/add`}>← Add a lead source</Link>
+  return <div className="sm st ls-embed"><div className="ls ls-col" style={{ gap: 20 }}>
+    {actions && <div className="ls-bar">{actions}</div>}
     {!forms ? <p className="st-muted" role="status">Loading your forms…</p> : forms.length === 0 ? <FirstForm onCreate={create} creating={creating} /> : <div className="ls-tri">
       <section className="st-card"><h2>Your forms</h2>
         <nav aria-label="Forms" className="ls-forms">{forms.map((form) => <button key={form.id} type="button" className="ls-form" aria-current={form.id === selectedId ? "true" : undefined}
