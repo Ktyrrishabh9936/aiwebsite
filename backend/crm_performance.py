@@ -220,6 +220,8 @@ class PerformanceTotals:
         self.first_response = []          # seconds from the lead arriving to the first call
         self.won_value_minor = 0
         self.stage_seconds = {}           # stage -> time leads spent in it before moving on (needs stage_history)
+        # One bucket per lead, so the shares add up to 100%: junk, qualified, not a fit, asked for a follow-up, no result yet.
+        self.outcomes = {k: 0 for k in ("qualified", "not_fit", "follow_up", "junk", "no_result")}
 
     def add(self, lead, start, end, profile_id=None, zone_name="UTC"):
         if lead.get("is_test_lead") is True:
@@ -248,9 +250,13 @@ class PerformanceTotals:
             except (TypeError, ValueError):
                 pass
         good = lead_status in {"QUALIFIED", "SALES_READY"} or qualification.get("lead_status") in {"QUALIFIED", "SALES_READY"} or q.get("qualification_status") == "qualified"
-        bucket = self.sources.setdefault(str(lead.get("source") or "manual"), {"leads": 0, "qualified": 0})
+        bucket = self.sources.setdefault(str(lead.get("source") or "manual"), {"leads": 0, "qualified": 0, "won": 0})
         bucket["leads"] += 1
         bucket["qualified"] += bool(good)
+        bucket["won"] += bool(converted)
+        not_fit = lead_status == "UNQUALIFIED" or qualification.get("lead_status") == "UNQUALIFIED" or q.get("qualification_status") == "not_qualified"
+        wants_follow_up = qualification.get("next_action") in {"FOLLOW_UP", "CALLBACK", "RETRY_CALL"} or qualification.get("lead_status") == "PARTIALLY_QUALIFIED"
+        self.outcomes["junk" if junk else "qualified" if good else "not_fit" if not_fit else "follow_up" if wants_follow_up else "no_result"] += 1
         arrived = parse_iso_datetime(lead.get("created_at"))
         first = min((moment for moment in (parse_iso_datetime(call.get("created_at")) for call in canonical_calls(lead)) if moment), default=None)
         if arrived and first and first >= arrived:
@@ -327,11 +333,11 @@ class PerformanceTotals:
         self.sales["won_value_minor"] = self.won_value_minor
         self.sales["first_response_seconds"] = round(sum(self.first_response) / len(self.first_response)) if self.first_response else None
         self.sales["first_response_sample"] = len(self.first_response)
-        sources = [{"source": key, "leads": row["leads"], "qualified": row["qualified"], "qualified_rate": rate(row["qualified"], row["leads"])}
+        sources = [{"source": key, "leads": row["leads"], "qualified": row["qualified"], "won": row["won"], "qualified_rate": rate(row["qualified"], row["leads"])}
                    for key, row in sorted(self.sources.items(), key=lambda item: -item[1]["leads"])]
         stage_days = [{"key": key, "days": round(total / count / 86400, 1), "moves": count} for key, (total, count) in self.stage_seconds.items() if count]
         return {"funnel": self.funnel, "calling": self.calling, "qualification": self.qualification, "reviews": self.reviews, "sales": self.sales,
-                "sources": sources, "stage_days": sorted(stage_days, key=lambda row: -row["days"])}
+                "sources": sources, "outcomes": self.outcomes, "stage_days": sorted(stage_days, key=lambda row: -row["days"])}
 
 
 @router.get("/performance")
@@ -353,3 +359,63 @@ async def performance(ws_id: str, request: Request, start: date | None = None, e
     zone = ZoneInfo(zone_name)
     return {**totals.output(), "filters": {"start": lower.astimezone(zone).date().isoformat(), "end": (upper.astimezone(zone) - timedelta(days=1)).date().isoformat(),
             "profile_id": profile_id, "status": status, "sales_agent_id": sales_agent_id}, "timezone": zone_name, "date_basis": "lead_cohort_utc" if zone_name == "UTC" else "lead_cohort_application_timezone"}
+
+
+ROLE_ORDER = ("first_call", "follow_up", "proposal", "customer_care", "custom")
+ROLE_ANSWERED = {"CONNECTED", "CALLBACK_REQUESTED"}
+
+
+def role_rows(actions, sessions):
+    """Work per agent role from stored AI actions, plus the calls placed outside the daily plan (the automatic first call)."""
+    from ai_ops import OPEN   # the action states that still wait to run
+    rows = {}
+
+    def row(role):
+        return rows.setdefault(role, {"role": role, "planned": 0, "done": 0, "failed": 0, "skipped": 0, "waiting": 0,
+                                      "calls_placed": 0, "calls_answered": 0, "emails_sent": 0})
+
+    linked = set()
+    for action in actions:
+        if not action.get("agent_id"):
+            continue   # a task for the owner, not an agent's work
+        entry = row(action.get("agent_role") or "custom")
+        status = action.get("status")
+        entry["planned"] += 1
+        entry["done"] += status == "done"
+        entry["failed"] += status == "failed"
+        entry["skipped"] += status in {"skipped", "cancelled"}
+        entry["waiting"] += status in OPEN
+        if action.get("call_session_id"):
+            linked.add(str(action["call_session_id"]))
+        if action.get("kind") == "call" and (status in {"done", "in_progress"} or action.get("call_session_id")):
+            entry["calls_placed"] += 1
+            entry["calls_answered"] += action.get("call_outcome") in ROLE_ANSWERED
+        entry["emails_sent"] += action.get("kind") == "email" and status == "done"
+    for session in sessions:
+        if str(session.get("_id")) in linked or not session_counts_as_call_attempt(session):
+            continue
+        entry = row("first_call")
+        entry["planned"] += 1
+        entry["done"] += 1
+        entry["calls_placed"] += 1
+        entry["calls_answered"] += bool(session.get("answered_at"))
+    return [rows[role] for role in ROLE_ORDER if role in rows] + [value for key, value in rows.items() if key not in ROLE_ORDER]
+
+
+@router.get("/performance/roles")
+async def performance_roles(ws_id: str, request: Request, start: date | None = None, end: date | None = None):
+    """What each AI role did in a period, by the day the work was planned or the call was placed. Read-only."""
+    oid(ws_id)
+    await require_workspace_access(request, ws_id)
+    db = db_from(request)
+    zone_name = request.headers.get("X-App-Timezone", "UTC")
+    lower, upper = date_bounds(start, end, zone_name)
+    window = {"$gte": lower.isoformat(), "$lt": upper.isoformat()}
+    actions = await db.ai_ops_actions.find({"workspace_id": ws_id, "created_at": window, "agent_id": {"$exists": True}},
+                                           {"agent_id": 1, "agent_role": 1, "kind": 1, "status": 1, "call_outcome": 1, "call_session_id": 1}).to_list(20000)
+    sessions = await db.plivo_call_sessions.find({"workspace_id": ws_id, "created_at": window},
+                                                 {"answered_at": 1, "status": 1, "call_status": 1, "provider_identifiers": 1, "provider_call_id": 1, "call_uuid": 1,
+                                                  "started_at": 1, "created_at": 1}).to_list(20000)
+    zone = ZoneInfo(zone_name)
+    return {"roles": role_rows(actions, sessions),
+            "filters": {"start": lower.astimezone(zone).date().isoformat(), "end": (upper.astimezone(zone) - timedelta(days=1)).date().isoformat()}}

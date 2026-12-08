@@ -423,8 +423,9 @@ def test_the_team_view_counts_what_each_role_the_strategist_and_the_voice_agent_
     assert next(a for a in team["agents"] if a["role"] == "proposal")["activity"]["done"] == 0
     assert team["performance"]["strategist"] == {"plans_written": 2, "plans_from_template": 1, "plans_after_no_answer": 1, "approved": 1, "approved_automatically": 1,
                                                  "rejected": 0, "replaced": 0, "waiting": 2, "insights": 1, "last_at": iso(hours=2)}
-    assert team["performance"]["calling"] == {"calls_placed": 3, "calls_answered": 1, "calls_with_brief": 1, "last_at": iso(hours=1),
-                                              "lead_context": {"ai": 1, "fallback": 1, "no_model": 0, "skipped": 0, "not_recorded": 1}}
+    expected_calling = {"calls_placed": 3, "calls_answered": 1, "calls_with_brief": 1, "last_at": iso(hours=1),
+                        "lead_context": {"ai": 1, "fallback": 1, "no_model": 0, "skipped": 0, "not_recorded": 1}}
+    assert {key: team["performance"]["calling"][key] for key in expected_calling} == expected_calling
 
 
 # ------------------------------------------------------------ the approval call to the owner

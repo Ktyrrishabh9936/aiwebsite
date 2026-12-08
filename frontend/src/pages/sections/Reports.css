@@ -65,3 +65,18 @@
 @media (max-width: 1180px) { .rp-split, .rp-two { grid-template-columns: 1fr; } .rp-facts { grid-template-columns: 1fr; } }
 .rp .rp-sub { margin: 20px 0 6px; font-size: 13px; font-weight: 600; color: var(--sm-text-secondary); }
 .rp-profiles { min-width: 460px; }
+
+/* Reports board: role table, call tiles, trend. */
+.rp .rp-bar-row { justify-content: space-between; }
+.rp-sources thead th:first-child { text-align: left; }
+.rp-roles { min-width: 480px; }
+.rp-roles td { width: auto; padding-left: 8px; white-space: nowrap; }
+.rp-tiles { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.rp-tiles > div { flex: 1 1 130px; min-width: 0; padding: 14px; border-radius: 14px; background: var(--sm-bg-secondary); border: 1px solid var(--sm-border); }
+.rp .rp-tiles p { margin: 0; font-size: 12px; line-height: 18px; color: var(--sm-text-secondary); }
+.rp .rp-tiles p:first-child { letter-spacing: 0.02em; }
+.rp .rp-tiles p:nth-child(2) { margin: 4px 0 2px; font-size: 26px; line-height: 32px; font-weight: 700; color: var(--sm-warm-ivory); font-variant-numeric: tabular-nums; }
+.rp .rp-line { margin: 0 0 12px; font-size: 12px; }
+.rp-chart[data-dense], .rp-chart-x[data-dense] { gap: 3px; min-width: 760px; }
+.rp-two > .fu-card:only-child { grid-column: 1 / -1; }
+@media (max-width: 760px) { .rp .rp-bar-row { flex-direction: column; align-items: stretch; } .rp .ld-tabs { max-width: 100%; overflow-x: auto; } }

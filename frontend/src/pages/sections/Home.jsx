@@ -1,25 +1,31 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useOutletContext, useSearchParams } from "react-router-dom";
-import { Loader2 } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useOutletContext } from "react-router-dom";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
 import { cachedGet } from "../../lib/cache";
+import { inputToUtc } from "../../lib/timezone";
 import { useAuth } from "../../context/AuthContext";
-import { useAiStatus, aiErrorMessage } from "../../components/AiStatus";
-import { ChatText } from "../../components/ChatText";
-import { conversationId, loadManagerConversation, newManagerId } from "../../lib/managerAgent";
-import { ProposalCard, SavedPills, withRunEvent } from "../../components/ManagerProposal";
+import Modal from "../../components/Modal";
+import { shortMoney } from "./Customers";
+import HomeChat from "./home/HomeChat";
+import { HomeCharts, HomeInsights, HomeSetup, MONTHS } from "./home/HomeParts";
 import "../../styles/salesmars.css";
 import "./Home.css";
 
-const SUGGESTIONS = ["Plan my day", "Move cold leads to Lost", "How is this month going?"];
-const spark = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FF9A30" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" /></svg>;
+// The add-lead form lives with Leads; it is fetched only when the button is pressed.
+const AddLead = lazy(() => import("./Leads").then((module) => ({ default: module.AddLead })));
+
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+const number = (value) => Number(String(value ?? "0").replace(/,/g, "")) || 0;
 const dayKey = (value, zone) => new Date(value).toLocaleDateString("en-CA", { timeZone: zone });
-// The app adds "[Workspace section: …]" to messages sent from other pages; the chat shows only what was typed.
-const withoutContext = (text = "") => text.replace(/^(\[(Workspace section|Viewing lead id):[^\]]*\]\s*)+/, "");
+const title = (text) => String(text || "").replace(/[_-]+/g, " ").replace(/^\w/, (letter) => letter.toUpperCase());
+/** "6 Dec" for a payment date; a date-only value is a calendar day, so it is not shifted by the timezone. */
+const payDay = (value) => { const date = new Date(String(value).length === 10 ? `${value}T12:00:00` : value); return `${date.getDate()} ${MONTHS[date.getMonth()]}`; };
 // The pipeline card shows the five design stages when the workspace has them, whatever else it added.
 const PIPELINE = [/^new$/i, /qualified/i, /meeting/i, /proposal/i, /^won$|customer/i];
+const ROLE = { first_call: "First call", follow_up: "Follow-up", proposal: "Proposal", customer_care: "Customer care", custom: "Custom role" };
+const CHANNEL = { call: "Call", email: "Email", task: "Task for you" };
+const LEAD_PLAN_MODE = { review: "Lead plans wait for your approval", auto: "Lead plans run on their own", off: "Lead plans are off" };
 
 export function pipelineStages(states) {
   const open = states.filter((state) => state.key !== "lost");
@@ -27,198 +33,255 @@ export function pipelineStages(states) {
   return found.length >= 3 ? [...new Set(found)] : open.slice(0, 5);
 }
 
-/** Phone: one compact card per email, and one card for all the calls that wait (HomePhone board). */
-function PhoneApprovals({ waiting, time, busy, to, onApprove, onSkip }) {
-  const emails = waiting.filter((item) => item.kind === "email").slice(0, 2);
-  const calls = waiting.filter((item) => item.kind === "call");
-  if (emails.length + calls.length === 0) return null;
-  const at = calls[0]?.scheduled_for ? ` AT ${time(calls[0].scheduled_for).toUpperCase()}` : "";
-  return <div className="hm-phone-approvals">
-    {emails.map((item) => <div key={item.id} className="hm-papproval">
-      <p>APPROVE · EMAIL TO {(item.lead_name || "LEAD").toUpperCase()}</p><p>{item.payload?.subject || "Email"}</p>
-      <div><button type="button" className="hm-btn" data-kind="primary" disabled={busy} onClick={() => onApprove([item])}>Approve</button><Link className="hm-btn" to={to}>Review</Link></div>
-    </div>)}
-    {calls.length > 0 && <div className="hm-papproval">
-      <p>APPROVE · CALL {calls.length === 1 ? (calls[0].lead_name || "LEAD").toUpperCase() : `${calls.length} LEADS`}{at}</p>
-      <p data-muted>{calls.length === 1 ? calls[0].reason || calls[0].purpose_label || "AI call" : `${calls.slice(0, 4).map((item) => item.lead_name).join(", ")}${calls.length > 4 ? ` and ${calls.length - 4} more` : ""}`}</p>
-      <div><button type="button" className="hm-btn" data-kind="primary" disabled={busy} onClick={() => onApprove(calls)}>{calls.length === 1 ? "Yes, schedule the call" : "Yes, call them"}</button>
-        <button type="button" className="hm-btn" disabled={busy} onClick={() => onSkip(calls)}>Not now</button></div>
-    </div>}
-  </div>;
+/** "Email in 1 h, then call in 28 h": a lead plan's steps in one line. */
+export function planSteps(plan) {
+  return (plan.steps || []).map((step) => {
+    const hours = Number(step.after_hours || 0);
+    const when = hours <= 0 ? "now" : hours < 48 ? `in ${Math.round(hours)} h` : `in ${Math.round(hours / 24)} days`;
+    return `${CHANNEL[step.channel] || "Step"} ${when}`;
+  }).join(" → ");
 }
 
-function AiMessage({ label, children }) {
-  return <div className="hm-ai"><span className="hm-ai-mark">{spark}</span><div className="hm-ai-body">{label && <p className="hm-ai-label">{label}</p>}{children}</div></div>;
-}
-
-/** One action of today's plan that waits for the owner. */
-function Approval({ item, time, busy, onApprove, onSkip, editTo }) {
-  const email = item.kind === "email";
-  const body = email ? (item.payload?.body || "").replace(/\s+/g, " ").trim() : item.reason;
-  return <div className="hm-approval">
-    <div className="hm-approval-head"><span>NEEDS YOUR APPROVAL · {email ? "EMAIL" : "CALL"}</span><span>{email ? "To " : ""}{item.lead_name}</span></div>
-    <p className="hm-approval-title">{email ? item.payload?.subject || "Email" : `${item.purpose_label || "Call"}${time ? ` at ${time}` : ""}`}</p>
-    {body && <p className="hm-approval-text">{email ? `“${body.length > 180 ? `${body.slice(0, 180).trimEnd()}…` : body}”` : body}</p>}
-    <div className="hm-approval-actions">
-      <button type="button" className="hm-btn" data-kind="primary" disabled={busy} onClick={onApprove}>{email ? "Approve and send" : "Yes, schedule the call"}</button>
-      <Link className="hm-btn" to={editTo}>{email ? "Edit" : "Review"}</Link>
-      <button type="button" className="hm-btn" data-kind="ghost" disabled={busy} onClick={onSkip}>{email ? "Skip" : "Not now"}</button>
-    </div>
-  </div>;
+function Row({ kind, tone, name, text, children }) {
+  return <li className="hm-need" data-tone={tone}>
+    <span className="hm-tag">{kind}</span>
+    <div className="hm-need-body"><p>{name}</p>{text && <p>{text}</p>}</div>
+    <div className="hm-need-actions">{children}</div>
+  </li>;
 }
 
 export default function Home() {
   const { ws, shell } = useOutletContext();
   const { user } = useAuth();
-  const aiStatus = useAiStatus(ws);
   const base = `/app/w/${ws.id}`;
+  const owner = !ws.access_role || ws.access_role === "owner";
+  const currency = ws.currency || "INR";
+  const money = useCallback((value) => shortMoney(value, currency), [currency]);
+  const full = (value) => new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", { style: "currency", currency, maximumFractionDigits: 0 }).format(number(value));
   const [plan, setPlan] = useState(null);
-  const [states, setStates] = useState([]);
+  const [summary, setSummary] = useState(null);
+  const [settings, setSettings] = useState({ states: [], fields: [] });
   const [busy, setBusy] = useState("");
-  const [messages, setMessages] = useState([]);
-  const [input, setInput] = useState("");
-  const [streaming, setStreaming] = useState(false);
-  const [conversation] = useState(() => conversationId(ws.id));
-  const feed = useRef(null);
+  const [dialog, setDialog] = useState(null);   // { kind: "time" | "decline" | "answer" | "add", item }
+  const [form, setForm] = useState({});
   const zone = plan?.settings?.timezone || shell?.zone || "UTC";
+  const analytics = shell?.analytics || null;
 
-  const load = useCallback(() => cachedGet(`/workspaces/${ws.id}/ai-ops/today`, undefined, (data) => setPlan(data)).catch(() => setPlan((current) => current || { actions: [], meetings: [] })), [ws.id]);
-  useEffect(() => { load(); const timer = setInterval(() => { if (!document.hidden) load(); }, 30000); return () => clearInterval(timer); }, [load]);
-  useEffect(() => { cachedGet(`/workspaces/${ws.id}/crm/settings`, undefined, (data) => setStates(data.states || [])).catch(() => {}); }, [ws.id]);
-  useEffect(() => { if (messages.length) feed.current?.scrollTo?.(0, feed.current.scrollHeight); }, [messages]);
-  // The same conversation continues from AI mode and the chat on other pages.
-  useEffect(() => {
-    let live = true;
-    Promise.resolve(loadManagerConversation(ws.id, conversation)).then((data) => {
-      if (live && data?.messages?.length) setMessages((current) => (current.length ? current : data.messages.slice(-20).map((message) => ({ role: message.role, content: withoutContext(message.content) }))));
-    }).catch(() => { /* A fresh conversation still works. */ });
-    return () => { live = false; };
-  }, [ws.id, conversation]);
+  const load = useCallback(() => {
+    cachedGet(`/workspaces/${ws.id}/home-summary`, undefined, (data) => setSummary(data)).catch(() => {});
+    return cachedGet(`/workspaces/${ws.id}/ai-ops/today`, undefined, (data) => setPlan(data)).catch(() => setPlan((current) => current || { actions: [], meetings: [], lead_plans: [] }));
+  }, [ws.id]);
+  useEffect(() => { load(); const timer = setInterval(() => { if (!document.hidden) load(); }, 60000); return () => clearInterval(timer); }, [load]);
+  useEffect(() => { cachedGet(`/workspaces/${ws.id}/crm/settings`, undefined, (data) => setSettings({ states: data.states || [], fields: data.fields || [] })).catch(() => {}); }, [ws.id]);
 
   const time = useCallback((value) => (value ? new Date(value).toLocaleTimeString("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" }) : ""), [zone]);
-  const view = useMemo(() => {
-    const actions = (plan?.actions || []).filter((action) => action.status !== "superseded");
-    const today = dayKey(new Date(), zone);
-    const meetings = (plan?.meetings || []).filter((meeting) => meeting.status !== "cancelled" && meeting.start && dayKey(meeting.start, zone) === today);
-    const byAgent = new Map();
-    actions.filter((action) => ["call", "email"].includes(action.kind) && ["scheduled", "awaiting_approval"].includes(action.status))
-      .forEach((action) => { const key = `${action.agent_name || "AI Manager"}|${action.kind}`; byAgent.set(key, [...(byAgent.get(key) || []), action]); });
-    return {
-      waiting: actions.filter((action) => action.status === "awaiting_approval" && ["call", "email"].includes(action.kind)),
-      requests: actions.filter((action) => action.status === "awaiting_admin"),
-      meetings,
-      agentLines: [...byAgent.entries()].slice(0, 3).map(([key, rows]) => {
-        const [agent, kind] = key.split("|");
-        return `${agent} ${kind === "call" ? "calls" : "emails"} ${plural(rows.length, "lead")}${rows[0].scheduled_for ? ` from ${time(rows[0].scheduled_for)}` : ""}`;
-      }),
-    };
-  }, [plan, zone, time]);
-  const needs = view.waiting.length + view.requests.length;
+  const today = dayKey(new Date(), zone);
+  const when = useCallback((value) => (dayKey(value, zone) === today ? time(value) : `${new Date(value).toLocaleDateString("en-GB", { timeZone: zone, weekday: "short", day: "numeric", month: "short" })}, ${time(value)}`), [zone, today, time]);
 
-  const counts = shell?.analytics?.status_counts || {};
-  const stages = pipelineStages(states.length ? states : [{ key: "new", label: "New" }]).map((state) => ({ ...state, count: counts[state.key] || 0 }));
+  const view = useMemo(() => {
+    const now = Date.now();
+    const actions = (plan?.actions || []).filter((action) => action.status !== "superseded");
+    const meetings = (plan?.meetings || []).filter((meeting) => meeting.status !== "cancelled");
+    const meetingsToday = meetings.filter((meeting) => meeting.start && dayKey(meeting.start, zone) === today && ["confirmed", "proposed"].includes(meeting.status));
+    const upcoming = [
+      ...meetingsToday.filter((meeting) => new Date(meeting.start).getTime() > now).map((meeting) => ({ key: `m-${meeting.id}`, at: meeting.start, name: `Meeting · ${meeting.lead_name}`,
+        text: [meeting.topic, meeting.status === "confirmed" ? "confirmed" : "waiting for you to confirm"].filter(Boolean).join(" · "), to: `${base}/leads/${meeting.lead_id}` })),
+      ...actions.filter((action) => ["call", "email"].includes(action.kind) && action.status === "scheduled" && action.scheduled_for && new Date(action.scheduled_for).getTime() > now)
+        .map((action) => ({ key: `a-${action.id}`, at: action.scheduled_for, name: `${action.kind === "call" ? "AI call" : "AI email"} · ${action.lead_name}`,
+          text: [action.agent_name, action.purpose_label || action.reason].filter(Boolean).join(" · "), to: `${base}/leads/${action.lead_id}` })),
+      ...(summary?.followups?.next || []).map((item) => ({ key: `r-${item.id}`, at: item.due_at, name: `Follow-up · ${item.lead_name}`, text: [item.title, "yours"].filter(Boolean).join(" · "), to: `${base}/leads/${item.lead_id}` })),
+    ].sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(0, 3);
+    return {
+      plans: plan?.lead_plans || [],
+      approvals: actions.filter((action) => action.status === "awaiting_approval" && ["call", "email"].includes(action.kind)),
+      meetingRequests: meetings.filter((meeting) => ["proposed", "needs_time"].includes(meeting.status)),
+      questions: actions.filter((action) => action.status === "awaiting_admin" && action.kind === "lead_request"),
+      otherRequests: actions.filter((action) => action.status === "awaiting_admin" && action.kind !== "lead_request"),
+      meetingsToday, upcoming,
+      nextMeeting: meetingsToday.find((meeting) => new Date(meeting.start).getTime() > now),
+      caller: (plan?.agents || []).find((agent) => agent.enabled && (agent.actions || []).includes("call")),
+    };
+  }, [plan, summary, zone, today, base]);
+  const needs = view.plans.length + (view.approvals.length ? 1 : 0) + view.meetingRequests.length + view.questions.length + view.otherRequests.length;
+
+  const counts = analytics?.status_counts || {};
+  const stateLabels = useMemo(() => Object.fromEntries(settings.states.map((state) => [state.key, state.label])), [settings.states]);
+  const stageLabel = useCallback((key) => stateLabels[key] || title(key), [stateLabels]);
+  const stages = pipelineStages(settings.states.length ? settings.states : [{ key: "new", label: "New" }]).map((state) => ({ ...state, count: counts[state.key] || 0 }));
   const top = Math.max(1, ...stages.map((stage) => stage.count));
-  const qualified = stages.filter((stage) => /qualified/i.test(stage.key)).reduce((sum, stage) => sum + stage.count, 0);
-  const newToday = shell?.analytics?.today_totals?.leads || 0;
+  const totals = analytics?.totals || {};
+  const outstanding = number(totals.due_amount);
+  const receipts = [...(analytics?.recent_receipts || [])].sort((a, b) => String(b.payment_date).localeCompare(String(a.payment_date))).slice(0, 3);
+  const value = (text) => (analytics ? text : "…");
 
   const hour = Number(new Date().toLocaleString("en-GB", { timeZone: zone, hour: "2-digit", hour12: false }));
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const firstName = (user?.name || "").trim().split(" ")[0];
-  const runToday = plan?.run?.created_at && dayKey(plan.run.created_at, zone) === dayKey(new Date(), zone);
+  const calls = summary?.calls;
+  const callsPlanned = calls ? calls.placed + calls.to_place : 0;
+  const headline = [plan ? (needs > 0 ? `${plural(needs, "thing")} ${needs === 1 ? "needs" : "need"} you` : "Nothing needs you right now") : "",
+    calls && callsPlanned > 0 ? `the AI has placed ${calls.placed} of today’s ${plural(callsPlanned, "call")}` : ""].filter(Boolean).join(" · ");
 
   const act = async (key, request, success) => {
     setBusy(key);
-    try { await request(); if (success) toast.success(success); await load(); }
+    try { await request(); if (success) toast.success(success); setDialog(null); await load(); shell?.reloadCounts?.(); }
     catch (e) { toast.error(formatError(e.response?.data?.detail || e.message)); }
     finally { setBusy(""); }
   };
+  const open = (kind, item, values = {}) => { setForm(values); setDialog({ kind, item }); };
+  const approveToday = () => act("approvals", async () => { for (const row of view.approvals) await api.post(`/workspaces/${ws.id}/ai-ops/actions/${row.id}/approve`); },
+    `Approved. ${plural(view.approvals.length, "action")} will run at the planned time.`);
+  const callCount = view.approvals.filter((item) => item.kind === "call").length;
+  const emailCount = view.approvals.length - callCount;
 
-  const actAll = (rows, verb, success) => act(`${verb}-all`, async () => { for (const row of rows) await api.post(`/workspaces/${ws.id}/ai-ops/actions/${row.id}/${verb}`); }, success);
-
-  const send = async (text) => {
-    const message = (text ?? input).trim();
-    if (!message || streaming || aiStatus.state === "checking") return;
-    const history = messages.slice(-6).map(({ role, content }) => ({ role, content }));
-    setMessages((current) => [...current, { role: "user", content: message }, { role: "assistant", content: "" }]);
-    setInput(""); setStreaming(true);
-    const reply = (content) => setMessages((current) => [...current.slice(0, -1), { ...current.at(-1), role: "assistant", content }]);
-    const onEvent = (event) => setMessages((current) => [...current.slice(0, -1), withRunEvent(current.at(-1), event)]);
-    try {
-      await aiStatus.run(message, history, reply, { agentMode: true, conversationId: conversation, requestId: newManagerId(), onEvent });
-      load(); shell?.reloadCounts?.();
-    } catch (e) { reply(aiErrorMessage(e)); }
-    finally { setStreaming(false); }
-  };
-
-  // A request handed over from another page (?ask=…) is sent once, then taken out of the address so a reload does not send it again.
-  const [params, setParams] = useSearchParams();
-  const ask = params.get("ask");
-  const asked = useRef("");
-  useEffect(() => {
-    if (!ask) { asked.current = ""; return; }
-    if (asked.current === ask || streaming || aiStatus.state === "checking") return;
-    asked.current = ask;
-    setParams((current) => { const next = new URLSearchParams(current); next.delete("ask"); return next; }, { replace: true });
-    send(ask);
-  });
+  const suggestions = ["Plan my day", "How is this month going?", ...(outstanding > 0 ? [`Who owes the ${money(outstanding)} outstanding?`] : []),
+    ...(view.plans.length > 0 ? [`Explain the ${plural(view.plans.length, "plan")} waiting for me`] : [])].slice(0, 4);
+  const stoppedText = (item) => item.text || `${item.kind === "call" ? "Call" : item.kind === "email" ? "Email" : "Step"} ${item.status === "failed" ? "failed" : "was not carried out"}: ${title(item.skip_reason || "no reason recorded").toLowerCase()}.`;
 
   return <div className="sm hm">
-    <div className="hm-main">
-      <section className="hm-chat" aria-label="Chat with your AI Manager">
-        <div className="hm-feed" ref={feed}>
-          <ul className="hm-tiles" aria-label="Today">
-            <li><p>NEW</p><p>{counts.new || 0}</p></li><li><p>QUALIFIED</p><p>{qualified}</p></li><li><p>MEETINGS</p><p>{view.meetings.length}</p></li>
-          </ul>
-          <p className="hm-stamp">Today, {time(runToday ? plan.run.created_at : new Date())}</p>
-          <AiMessage label={<>AI MANAGER<span className="hm-brief-kind"> · {hour < 12 ? "MORNING BRIEF" : "TODAY’S BRIEF"}</span></>}>
-            {!plan ? <p className="hm-text"><Loader2 size={16} className="sm-spin" /> Reading today’s plan…</p> : <p className="hm-text">
-              {greeting}{firstName ? `, ${firstName}` : ""}. {newToday > 0 ? `${plural(newToday, "new lead")} came in today.` : "No new leads have come in yet today."}{" "}
-              <b>{qualified} {qualified === 1 ? "is" : "are"} qualified</b> in your pipeline and <b>{plural(view.meetings.length, "meeting")}</b> {view.meetings.length === 1 ? "is" : "are"} booked for today.{" "}
-              {needs > 0 ? `I need you for ${plural(needs, "thing")}.` : runToday ? "Nothing needs your approval right now." : <>Today’s plan isn’t prepared yet. <Link to={`${base}/daily-plan`}>Open today’s plan</Link> to prepare it.</>}
-            </p>}
-            {view.waiting.slice(0, 2).map((item) => <Approval key={item.id} item={item} time={time(item.scheduled_for)} busy={Boolean(busy)} editTo={`${base}/daily-plan`}
-              onApprove={() => act(`approve-${item.id}`, () => api.post(`/workspaces/${ws.id}/ai-ops/actions/${item.id}/approve`), item.kind === "email" ? "Approved. The email goes out at its planned time." : "Approved. The call is scheduled.")}
-              onSkip={() => act(`cancel-${item.id}`, () => api.post(`/workspaces/${ws.id}/ai-ops/actions/${item.id}/cancel`), "Skipped for today.")} />)}
-            <PhoneApprovals waiting={view.waiting} time={time} busy={Boolean(busy)} to={`${base}/daily-plan`}
-              onApprove={(rows) => actAll(rows, "approve", rows.length > 1 ? `Approved. ${plural(rows.length, "call")} scheduled.` : rows[0].kind === "email" ? "Approved. The email goes out at its planned time." : "Approved. The call is scheduled.")}
-              onSkip={(rows) => actAll(rows, "cancel", "Skipped for today.")} />
-            {(view.waiting.length > 2 || view.requests.length > 0) && <p className="hm-text hm-more">
-              {[view.waiting.length > 2 && `${plural(view.waiting.length - 2, "more approval")}`, view.requests.length > 0 && `${plural(view.requests.length, "lead request")} to answer`].filter(Boolean).join(" and ")} in <Link to={`${base}/daily-plan`}>today’s plan</Link>.</p>}
-          </AiMessage>
-          {messages.map((message, index) => message.role === "user"
-            ? <div key={index} className="hm-user">{message.content}</div>
-            : <AiMessage key={index}>{message.content ? <div className="hm-text hm-reply"><ChatText text={message.content} /></div> : <p className="hm-text"><Loader2 size={16} className="sm-spin" /> Working on it…</p>}
-              {message.proposal && message.content && <ProposalCard chips groups={message.proposal} busy={streaming} onReply={index === messages.length - 1 ? send : null} />}
-              {message.content && <SavedPills message={message} />}</AiMessage>)}
-        </div>
-        <form className="hm-composer" onSubmit={(event) => { event.preventDefault(); send(); }}>
-          <div className="hm-chips">{SUGGESTIONS.map((text) => <button key={text} type="button" onClick={() => send(text)} disabled={streaming}>{text}</button>)}</div>
-          <div className="hm-input"><label><span className="hm-hidden">Message your AI Manager</span>
-            <input type="text" value={input} onChange={(event) => setInput(event.target.value)} placeholder="Ask, update leads in bulk, or tell it what to do…" data-short="Ask your AI Manager…" /></label>
-            <button type="submit" aria-label="Send" disabled={streaming || !input.trim()}>{streaming ? <Loader2 size={18} className="sm-spin" /> : <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#100806" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>}</button></div>
-        </form>
+    <div className="hm-page">
+      <header className="hm-head">
+        <div><p className="hm-hello">{greeting}{firstName ? `, ${firstName}` : ""}.</p>{headline && <p className="hm-sub">{headline[0].toUpperCase() + headline.slice(1)}.</p>}</div>
+        <div className="hm-head-actions"><Link className="hm-btn" to={`${base}/daily-plan`}>Today’s plan</Link>
+          <button type="button" className="hm-btn" data-kind="primary" onClick={() => open("add")}>Add lead</button></div>
+      </header>
+
+      {owner && <HomeSetup wsId={ws.id} />}
+
+      <section className="hm-card hm-needs" aria-labelledby="hm-needs-title">
+        <div className="hm-card-head"><h2 id="hm-needs-title">Needs you{needs > 0 && <span className="hm-count">{needs}</span>}</h2><Link to={`${base}/daily-plan`}>Open today’s plan</Link></div>
+        {!plan ? <p className="hm-empty">Reading today’s work…</p> : needs === 0 ? <p className="hm-empty">Nothing needs you. {plan.settings?.lead_plans === "auto" ? "The AI is working from its own plans." : "The AI is working from the approved plans."}</p>
+          : <><p className="hm-sub">Nothing below reaches a lead until you decide.</p>
+            <ul className="hm-need-list">
+              {view.plans.map((item) => <Row key={item.id} kind="Plan" tone="plan" name={`${item.lead_name}${item.situation === "no_answer" ? " · not reached yet" : ""}${item.source === "rules" ? " · template plan, AI was unavailable" : ""}`}
+                text={[item.goal, planSteps(item)].filter(Boolean).join(" ")}>
+                <button type="button" className="hm-btn" data-kind="primary" disabled={Boolean(busy)} onClick={() => act(`plan-${item.id}`, () => api.post(`/workspaces/${ws.id}/lead-plans/${item.id}/approve`, {}), `Approved. The plan for ${item.lead_name} is running.`)}>Approve</button>
+                <Link className="hm-btn" to={`${base}/leads/${item.lead_id}`}>Change</Link>
+                <button type="button" className="hm-btn" data-kind="ghost" disabled={Boolean(busy)} onClick={() => act(`plan-${item.id}`, () => api.post(`/workspaces/${ws.id}/lead-plans/${item.id}/reject`, {}), "Skipped. Nothing from that plan will run.")}>Skip</button>
+              </Row>)}
+              {view.approvals.length > 0 && <Row kind="Today’s plan" tone="plan" name={[callCount && plural(callCount, "AI call"), emailCount && plural(emailCount, "email")].filter(Boolean).join(" and ") + ` wait${view.approvals.length === 1 ? "s" : ""} for your approval`}
+                text={`${view.approvals.slice(0, 4).map((item) => item.lead_name).join(", ")}${view.approvals.length > 4 ? ` and ${view.approvals.length - 4} more` : ""}`}>
+                <button type="button" className="hm-btn" data-kind="primary" disabled={Boolean(busy)} onClick={approveToday}>Approve all</button>
+                <Link className="hm-btn" to={`${base}/daily-plan`}>Review</Link>
+              </Row>}
+              {view.meetingRequests.map((item) => <Row key={item.id} kind="Meeting" tone="meeting" name={`${item.lead_name} wants a meeting`}
+                text={[item.topic, item.requested_text && `Asked for: ${item.requested_text}`, item.slot_note].filter(Boolean).join(" · ")}>
+                {item.status === "proposed" && item.start && <button type="button" className="hm-btn" data-kind="primary" disabled={Boolean(busy)}
+                  onClick={() => act(`meeting-${item.id}`, () => api.post(`/workspaces/${ws.id}/ai-ops/meetings/${item.id}/confirm`, {}), `Confirmed for ${when(item.start)}. ${item.lead_name} is told.`)}>Confirm {when(item.start)}</button>}
+                <button type="button" className="hm-btn" data-kind={item.status === "proposed" && item.start ? undefined : "primary"} disabled={Boolean(busy)} onClick={() => open("time", item, { start: "", note: "" })}>{item.status === "proposed" && item.start ? "Other time" : "Choose a time"}</button>
+                <button type="button" className="hm-btn" data-kind="ghost" disabled={Boolean(busy)} onClick={() => open("decline", item, { notify: true })}>Decline</button>
+              </Row>)}
+              {view.questions.map((item) => <Row key={item.id} kind="Question" tone="question" name={`${item.lead_name} asked for something the AI could not settle`}
+                text={(item.payload?.requests || []).map((request) => (typeof request === "string" ? request : request?.text || request?.request || "")).filter(Boolean).join(" · ") || item.reason}>
+                <button type="button" className="hm-btn" data-kind="primary" disabled={Boolean(busy)} onClick={() => open("answer", item, { subject: "", message: "" })}>Answer</button>
+                <Link className="hm-btn" to={`${base}/leads/${item.lead_id}`}>Open lead</Link>
+              </Row>)}
+              {view.otherRequests.length > 0 && <Row kind="Task" tone="question" name={`${plural(view.otherRequests.length, "task")} the AI handed to you`} text={view.otherRequests.slice(0, 3).map((item) => item.lead_name).filter(Boolean).join(", ")}>
+                <Link className="hm-btn" to={`${base}/daily-plan`}>Open today’s plan</Link></Row>}
+            </ul></>}
       </section>
 
-      <aside className="hm-glance" aria-label="Today at a glance">
-        <section className="hm-card">
-          <div className="hm-card-head"><h2>Today’s plan</h2><Link to={`${base}/daily-plan`}>Open</Link></div>
-          <ul className="hm-plan">
-            {needs > 0 && <li data-tone="warn"><span><b>{plural(needs, "approval")}</b> waiting for you</span></li>}
-            {view.agentLines.map((line, index) => <li key={line} data-tone={index === 0 ? "hot" : undefined}><span>{line}</span></li>)}
-            {plan && needs === 0 && view.agentLines.length === 0 && <li><span>{runToday ? "Nothing else is planned for today." : "No plan yet for today."}</span></li>}
+      <ul className="hm-stats" aria-label="Totals">
+        <li><p>TOTAL LEADS</p><p>{value(totals.leads || 0)}</p>{analytics && <p>{analytics.today_totals?.leads || 0} today · {analytics.this_month_totals?.leads || 0} this month</p>}</li>
+        <li><p>TOTAL COLLECTED</p><p title={analytics ? full(totals.payments_collected) : undefined}>{value(money(number(totals.payments_collected)))}</p>{analytics && <p>{money(number(analytics.this_month_totals?.payments_collected))} this month</p>}</li>
+        <li data-tone={outstanding > 0 ? "warn" : undefined}><p>OUTSTANDING</p><p title={analytics ? full(outstanding) : undefined}>{value(money(outstanding))}</p>{analytics && <p>{outstanding > 0 ? <>Still to be collected · <Link to={`${base}/customers`}>See who owes</Link></> : "Nothing is waiting to be paid"}</p>}</li>
+        <li><p>CUSTOMERS</p><p>{value(totals.customers || 0)}</p>{analytics && <p>{totals.new_leads || 0} in New · {totals.active_leads || 0} active leads</p>}</li>
+      </ul>
+
+      <div className="hm-two">
+        <section className="hm-card" aria-labelledby="hm-today-title">
+          <div className="hm-card-head"><h2 id="hm-today-title">Today</h2><Link to={`${base}/follow-ups`}>Follow-ups</Link></div>
+          <ul className="hm-figures" data-cols="3">
+            <li><p>AI CALLS</p><p>{calls ? (callsPlanned > 0 ? `${calls.placed} of ${callsPlanned}` : "0") : "…"}</p><p>{calls ? (callsPlanned > 0 ? `${calls.answered} answered · ${calls.to_place} still to place` : "None placed or planned") : ""}</p></li>
+            <li><p>MEETINGS</p><p>{plan ? view.meetingsToday.length : "…"}</p><p>{view.nextMeeting ? `next at ${time(view.nextMeeting.start)}` : plan && view.meetingsToday.length ? "all done for today" : ""}</p></li>
+            <li><p>FOLLOW-UPS DUE</p><p>{summary ? summary.followups.due_today + summary.followups.overdue : "…"}</p><p>{summary ? (summary.followups.overdue > 0 ? `${summary.followups.overdue} overdue` : "none overdue") : ""}</p></li>
           </ul>
+          <p className="hm-label">NEXT UP</p>
+          {view.upcoming.length === 0 ? <p className="hm-empty">{plan && summary ? "Nothing else is scheduled." : "…"}</p>
+            : <ul className="hm-next">{view.upcoming.map((item) => <li key={item.key}><span>{when(item.at)}</span><div><Link to={item.to}>{item.name}</Link>{item.text && <p>{item.text}</p>}</div></li>)}</ul>}
         </section>
-        <section className="hm-card">
-          <div className="hm-card-head"><h2>Pipeline</h2><Link to={`${base}/leads?view=pipeline`}>View board</Link></div>
+
+        <section className="hm-card" aria-labelledby="hm-ai-title">
+          <div className="hm-card-head"><h2 id="hm-ai-title">AI at work</h2><Link to={`${base}/agents`}>AI crew</Link></div>
+          <div className="hm-agent">
+            <span className="hm-avatar" aria-hidden="true">O</span>
+            <div><p><b>Orbit · Strategist</b>{plan?.settings && <span className="hm-pill" data-on={plan.settings.enabled || undefined}>Daily run {plan.settings.enabled ? "on" : "off"}</span>}</p>
+              <p>{summary ? `Today: ${plural(summary.strategist.plans_written, "plan")} written · ${summary.strategist.approved} approved · ${summary.strategist.waiting} waiting for you` : "…"}</p>
+              {summary?.strategist.from_template > 0 && <p className="hm-sub">{plural(summary.strategist.from_template, "plan")} today came from the template because the AI model did not answer.</p>}
+              <p className="hm-sub">{[summary?.strategist.last && `Last: plan for ${summary.strategist.last.lead_name || "a lead"} at ${time(summary.strategist.last.at)}`, LEAD_PLAN_MODE[plan?.settings?.lead_plans]].filter(Boolean).join(" · ")}</p></div>
+          </div>
+          <div className="hm-agent">
+            <span className="hm-avatar" aria-hidden="true">{(view.caller?.name || "C")[0].toUpperCase()}</span>
+            <div><p><b>{view.caller?.name ? `${view.caller.name} · Calling agent` : "Calling agent"}</b></p>
+              <p>{calls ? `Today: ${plural(calls.placed, "call")} placed · ${calls.answered} answered · ${calls.placed - calls.answered} not answered` : "…"}</p>
+              <p className="hm-sub">{calls?.last_at ? `Last call at ${time(calls.last_at)}` : calls ? "No calls yet today" : ""}{calls?.to_place > 0 ? ` · ${calls.to_place} still to place today` : ""}</p></div>
+          </div>
+          {summary?.roles?.length > 0 && <ul className="hm-roles">{summary.roles.map((role) => <li key={role.role}><span>{ROLE[role.role] || role.label}</span>
+            <span>{[role.calls_placed > 0 && `${role.calls_placed} placed · ${role.calls_answered} answered`, role.emails_sent > 0 && plural(role.emails_sent, "email"), role.planned > 0 && `${role.planned} planned`,
+              role.failed > 0 && `${role.failed} failed`, role.skipped > 0 && `${role.skipped} not run`].filter(Boolean).join(" · ") || "Nothing yet"}</span></li>)}</ul>}
+          {summary?.stopped_total > 0 && <div className="hm-stopped"><p className="hm-label" data-tone="warn">STOPPED TODAY · {summary.stopped_total}</p>
+            <ul>{summary.stopped.map((item) => <li key={item.id}><p>{item.lead_name ? `${item.lead_name}: ` : ""}{stoppedText(item)}</p>{item.lead_id && <Link to={`${base}/leads/${item.lead_id}`}>Open lead</Link>}</li>)}</ul></div>}
+        </section>
+      </div>
+
+      {owner && <HomeInsights wsId={ws.id} stageLabel={stageLabel} money={money} />}
+
+      {analytics && <HomeCharts analytics={analytics} money={money} />}
+
+      <div className="hm-three">
+        <section className="hm-card" aria-labelledby="hm-pipe-title">
+          <div className="hm-card-head"><h2 id="hm-pipe-title">Pipeline</h2><Link to={`${base}/leads?view=pipeline`}>Open board</Link></div>
           <div className="hm-pipe">{stages.map((stage) => <div key={stage.key}><span>{stage.label}</span><span className="hm-bar"><span style={{ width: `${Math.round((stage.count / top) * 100)}%` }} /></span><span>{stage.count}</span></div>)}</div>
+          {view.plans.length > 0 && <p className="hm-sub hm-foot">{plural(view.plans.length, "plan")} waiting on you.</p>}
         </section>
-        <section className="hm-card">
-          <div className="hm-card-head"><h2>Meetings today</h2></div>
-          {view.meetings.length === 0 ? <p className="hm-empty">No meetings today.</p> : <ul className="hm-meetings">{view.meetings.map((meeting) => <li key={meeting.id}>
-            <span><b>{meeting.lead_name}</b><br /><span>{[meeting.topic, meeting.status === "confirmed" ? "confirmed" : "to confirm"].filter(Boolean).join(" · ")}</span></span>
-            <span>{new Date(meeting.start).toLocaleTimeString("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit" })}</span></li>)}</ul>}
+
+        <section className="hm-card" aria-labelledby="hm-money-title">
+          <div className="hm-card-head"><h2 id="hm-money-title">Money</h2><Link to={`${base}/customers`}>Customers</Link></div>
+          <ul className="hm-figures" data-cols="2">
+            <li><p>COLLECTED · THIS MONTH</p><p>{value(money(number(analytics?.this_month_totals?.payments_collected)))}</p><p>{analytics ? plural(analytics.this_month_totals?.receipts || 0, "payment") : ""}</p></li>
+            <li><p>OUTSTANDING</p><p>{value(money(outstanding))}</p><p>{analytics ? (outstanding > 0 ? "across all customers" : "nothing due") : ""}</p></li>
+          </ul>
+          <p className="hm-label">LAST PAYMENTS</p>
+          {!analytics ? <p className="hm-empty">…</p> : receipts.length === 0 ? <p className="hm-empty">No payments recorded yet. Record one from a lead’s Payments tab.</p>
+            : <ul className="hm-pay">{receipts.map((row) => <li key={row.id || `${row.lead_id}-${row.receipt_number}`}><div><Link to={`${base}/leads/${row.lead_id}`}>{row.lead_name || "Customer"}</Link>
+              <p>{[row.payment_date && payDay(row.payment_date), row.payment_method && title(row.payment_method), row.receipt_number].filter(Boolean).join(" · ")}</p></div>
+              <span>{full(row.amount)}</span></li>)}</ul>}
         </section>
-      </aside>
+
+        <section className="hm-card" aria-labelledby="hm-new-title">
+          <div className="hm-card-head"><h2 id="hm-new-title">New leads</h2><Link to={`${base}/leads`}>Leads</Link></div>
+          <ul className="hm-figures" data-cols="2">
+            <li><p>TODAY</p><p>{summary ? summary.new_leads.today : "…"}</p><p>{summary ? (summary.new_leads.today > 0 ? `${summary.new_leads.called_today} already called` : "none yet") : ""}</p></li>
+            <li><p>LAST 7 DAYS</p><p>{summary ? summary.new_leads.week : "…"}</p><p>{summary ? "including today" : ""}</p></li>
+          </ul>
+          {summary?.new_leads.sources.length > 0 && <table className="hm-sources"><thead><tr><th scope="col">Source</th><th scope="col">Today</th><th scope="col">7 days</th></tr></thead>
+            <tbody>{summary.new_leads.sources.slice(0, 5).map((row) => <tr key={row.source}><th scope="row">{row.source === "manual" ? "Added by hand" : title(row.source)}</th><td>{row.today}</td><td>{row.week}</td></tr>)}</tbody></table>}
+          {summary && summary.new_leads.week === 0 && <p className="hm-empty">No new leads in the last 7 days. <Link to={`${base}/settings`}>Check your lead sources</Link></p>}
+        </section>
+      </div>
     </div>
+
+    <HomeChat ws={ws} suggestions={suggestions} onChanged={() => { load(); shell?.reloadCounts?.(); }} onOpenAi={shell?.openAi} />
+
+    {dialog?.kind === "time" && <Modal as="form" title={`Meeting time for ${dialog.item.lead_name}`} subtitle={dialog.item.requested_text ? `They asked for: ${dialog.item.requested_text}` : undefined} locked={Boolean(busy)} onClose={() => setDialog(null)}
+      onSubmit={(event) => { event.preventDefault(); act(`meeting-${dialog.item.id}`, () => api.post(`/workspaces/${ws.id}/ai-ops/meetings/${dialog.item.id}/confirm`, { start: inputToUtc(form.start), note: form.note || "" }), `Meeting set. ${dialog.item.lead_name} is told the time.`); }}
+      footer={<><button type="button" className="hm-btn" onClick={() => setDialog(null)} disabled={Boolean(busy)}>Cancel</button><button type="submit" className="hm-btn" data-kind="primary" disabled={Boolean(busy) || !form.start}>{busy ? "Saving…" : "Set this time"}</button></>}>
+      <label className="hm-field"><span>Date and time</span><input className="sm-input" type="datetime-local" required value={form.start || ""} onChange={(event) => setForm({ ...form, start: event.target.value })} /></label>
+      <label className="hm-field"><span>Note for the lead (optional)</span><textarea className="sm-input" rows={3} maxLength={500} value={form.note || ""} onChange={(event) => setForm({ ...form, note: event.target.value })} /></label>
+      <p className="hm-sub">The lead gets an email with the time. If it is not the time they asked for, the AI also calls them to agree it.</p>
+    </Modal>}
+    {dialog?.kind === "decline" && <Modal title={`Decline the meeting with ${dialog.item.lead_name}?`} locked={Boolean(busy)} onClose={() => setDialog(null)}
+      footer={<><button type="button" className="hm-btn" onClick={() => setDialog(null)} disabled={Boolean(busy)}>Keep it</button>
+        <button type="button" className="hm-btn" data-kind="primary" disabled={Boolean(busy)} onClick={() => act(`meeting-${dialog.item.id}`, () => api.post(`/workspaces/${ws.id}/ai-ops/meetings/${dialog.item.id}/cancel`, { notify_lead: Boolean(form.notify) }), "Meeting declined.")}>{busy ? "Declining…" : "Decline meeting"}</button></>}>
+      <label className="hm-check"><input type="checkbox" checked={Boolean(form.notify)} onChange={(event) => setForm({ ...form, notify: event.target.checked })} /><span>Email {dialog.item.lead_name} that the meeting will not happen</span></label>
+    </Modal>}
+    {dialog?.kind === "answer" && <Modal as="form" size="lg" title={`Answer ${dialog.item.lead_name}`} subtitle="Your answer is emailed to the lead from your connected mailbox." locked={Boolean(busy)} onClose={() => setDialog(null)}
+      onSubmit={(event) => { event.preventDefault(); act(`answer-${dialog.item.id}`, () => api.post(`/workspaces/${ws.id}/ai-ops/actions/${dialog.item.id}/reply`, { subject: form.subject || "", message: form.message }), `Sent to ${dialog.item.lead_name}.`); }}
+      footer={<><button type="button" className="hm-btn" onClick={() => setDialog(null)} disabled={Boolean(busy)}>Cancel</button><button type="submit" className="hm-btn" data-kind="primary" disabled={Boolean(busy) || (form.message || "").trim().length < 2}>{busy ? "Sending…" : "Send answer"}</button></>}>
+      <label className="hm-field"><span>Subject (optional)</span><input className="sm-input" type="text" maxLength={150} value={form.subject || ""} onChange={(event) => setForm({ ...form, subject: event.target.value })} /></label>
+      <label className="hm-field"><span>Your answer</span><textarea className="sm-input" rows={6} maxLength={3000} required value={form.message || ""} onChange={(event) => setForm({ ...form, message: event.target.value })} /></label>
+    </Modal>}
+    {dialog?.kind === "add" && <Suspense fallback={null}><AddLead base={`/workspaces/${ws.id}/crm`} fields={settings.fields} onClose={() => setDialog(null)}
+      onSaved={() => { setDialog(null); toast.success("Lead added"); load(); shell?.reloadCounts?.(); }} /></Suspense>}
   </div>;
 }

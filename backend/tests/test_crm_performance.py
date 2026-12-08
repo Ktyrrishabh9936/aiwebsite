@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException
 
 from auth import create_access_token
 from crm_performance import (PerformanceTotals, canonical_calls, date_bounds, performance_pipeline,
-                             qualification_source, review_state, router, source_version)
+                             qualification_source, review_state, role_rows, router, source_version)
 
 WS = str(ObjectId())
 OTHER_WS = str(ObjectId())
@@ -223,3 +223,33 @@ def test_foreign_lead_and_concurrent_review_cannot_be_overwritten(monkeypatch):
             db.crm_leads.update_one = race
             assert (await client.put(path, json=body)).status_code == 409
     asyncio.run(run())
+
+
+def test_each_lead_has_one_outcome_and_sources_count_won():
+    won = {**lead(), "status": "won", "source": "meta"}
+    junk = {**lead("JUNK"), "source": "meta"}
+    unfit = lead("UNQUALIFIED")
+    later = lead("PARTIALLY_QUALIFIED")
+    silent = {"_id": ObjectId(), "workspace_id": WS, "created_at": DAY, "status": "new", "field_values": {"phone": "+14155550123"}}
+    out = report(won, junk, unfit, later, silent)
+    assert out["outcomes"] == {"qualified": 1, "not_fit": 1, "follow_up": 1, "junk": 1, "no_result": 1}
+    assert sum(out["outcomes"].values()) == out["funnel"]["total_leads"]
+    meta = next(row for row in out["sources"] if row["source"] == "meta")
+    assert (meta["leads"], meta["qualified"], meta["won"]) == (2, 1, 1)
+
+
+def test_role_rows_count_actions_by_role_and_unlinked_calls_as_first_call():
+    session, direct, never_sent = ObjectId(), ObjectId(), ObjectId()
+    actions = [
+        {"agent_id": "a", "agent_role": "follow_up", "kind": "call", "status": "done", "call_outcome": "CONNECTED", "call_session_id": str(session)},
+        {"agent_id": "a", "agent_role": "follow_up", "kind": "email", "status": "done"},
+        {"agent_id": "a", "agent_role": "follow_up", "kind": "call", "status": "skipped"},
+        {"agent_id": "b", "agent_role": "customer_care", "kind": "email", "status": "failed"},
+        {"agent_id": None, "kind": "task", "status": "done"},   # the owner's task is not an agent's work
+    ]
+    sessions = [{"_id": session, "call_uuid": "x", "answered_at": DAY}, {"_id": direct, "call_uuid": "y", "answered_at": DAY}, {"_id": never_sent}]
+    rows = {row["role"]: row for row in role_rows(actions, sessions)}
+    assert list(rows) == ["first_call", "follow_up", "customer_care"]
+    assert rows["follow_up"] == {"role": "follow_up", "planned": 3, "done": 2, "failed": 0, "skipped": 1, "waiting": 0, "calls_placed": 1, "calls_answered": 1, "emails_sent": 1}
+    assert (rows["first_call"]["calls_placed"], rows["first_call"]["calls_answered"], rows["first_call"]["planned"]) == (1, 1, 1)
+    assert (rows["customer_care"]["failed"], rows["customer_care"]["emails_sent"]) == (1, 0)

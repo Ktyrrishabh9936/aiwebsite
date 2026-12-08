@@ -73,7 +73,7 @@ function CrmRoute() {
   if (params.get("tab") === "reminders") return <Navigate to="../follow-ups" replace />;
   if (params.get("tab") === "sales-team") return <Navigate to="../settings" replace />;
   if (params.get("tab") === "settings") return <Navigate to="../settings/crm" replace />;
-  if (params.get("tab") === "performance") return <Navigate to="../reports?view=performance" replace />;
+  if (params.get("tab") === "performance") return <Navigate to="../reports" replace />;
   return <Navigate to="../leads" replace />;
 }
 
@@ -123,7 +123,7 @@ function App() {
                 <Route path="/app/code/:pid" element={<CodeWorkspace />} />
                 <Route path="/app/w/:wsId" element={<WorkspaceLayout />}>
                   <Route index element={<Home />} />
-                  <Route path="overview" element={<Navigate to="../reports" replace />} />
+                  <Route path="overview" element={<Navigate to=".." replace />} />
                   <Route path="leads" element={<Leads />} />
                   <Route path="leads/:leadId" element={<LeadDetail />} />
                   <Route path="follow-ups" element={<FollowUps />} />

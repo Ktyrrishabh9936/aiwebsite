@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { useOutletContext, useSearchParams } from "react-router-dom";
+import { Link, useOutletContext } from "react-router-dom";
 import api, { formatError } from "../../lib/api";
 import { cachedGet } from "../../lib/cache";
 import { shortMoney } from "./Customers";
-import ReportsOverview, { exportCsv } from "./ReportsOverview";
 import "../../styles/salesmars.css";
 import "./Leads.css";
 import "./FollowUps.css";
@@ -54,24 +53,47 @@ export function sourceRows(sources = []) {
   const name = (key) => /meta|facebook|instagram/.test(key) ? "Meta ads" : /form|website|landing/.test(key) ? "Website" : /sheet/.test(key) ? "Google Sheet" : /referr|partner/.test(key) ? "Referral"
     : /inbound/.test(key) ? "Inbound call" : key === "manual" ? "Added by hand" : key.replace(/_/g, " ").replace(/^./, (letter) => letter.toUpperCase());
   const rows = new Map();
-  sources.forEach((row) => { const label = name(String(row.source || "manual").toLowerCase()); const now = rows.get(label) || { label, leads: 0, qualified: 0 }; now.leads += row.leads || 0; now.qualified += row.qualified || 0; rows.set(label, now); });
+  sources.forEach((row) => { const label = name(String(row.source || "manual").toLowerCase()); const now = rows.get(label) || { label, leads: 0, qualified: 0, won: 0 }; now.leads += row.leads || 0; now.qualified += row.qualified || 0; now.won += row.won || 0; rows.set(label, now); });
   return [...rows.values()].sort((a, b) => b.leads - a.leads);
 }
 
-const pct = (value) => (value == null ? "—" : `${value}%`);
-const share = (count, value) => `${count ?? 0} · ${pct(value)}`;
 
-/** Reports opens on Overview; Performance is the funnel, sources and calling report. */
-export default function Reports() {
-  const { ws } = useOutletContext();
-  const [params, setParams] = useSearchParams();
-  const view = params.get("view") === "performance" ? "performance" : "overview";
-  const switcher = <div role="tablist" aria-label="Report" className="ld-tabs">{[["overview", "Overview"], ["performance", "Performance"]].map(([key, text]) =>
-    <button key={key} role="tab" type="button" aria-selected={view === key} onClick={() => setParams(key === "overview" ? {} : { view: key }, { replace: true })}>{text}</button>)}</div>;
-  return view === "performance" ? <Performance ws={ws} switcher={switcher} /> : <ReportsOverview ws={ws} switcher={switcher} />;
+export function exportCsv(rows, name = "salesmars-report.csv") {
+  const csv = rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(link.href);
 }
 
-function Performance({ ws, switcher }) {
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/**
+ * Bars for the trend chart from the report's per-day rows ({ date, leads, converted }): the last 6 months,
+ * 12 weeks (starting Monday) or 30 days ending today, with empty ones filled in so the chart has no holes.
+ */
+export function trendBars(days = [], mode = "month", now = new Date()) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const monday = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate() - ((date.getDay() + 6) % 7));
+  const key = (date) => (mode === "month" ? iso(date).slice(0, 7) : iso(mode === "week" ? monday(date) : date));
+  const sums = {};
+  days.forEach((row) => { if (!row?.date) return; const id = key(new Date(`${row.date}T12:00:00`)); const sum = sums[id] || (sums[id] = { leads: 0, won: 0 }); sum.leads += row.leads || 0; sum.won += row.converted || 0; });
+  const count = { month: 6, week: 12, day: 30 }[mode];
+  return Array.from({ length: count }, (_, index) => {
+    const back = count - 1 - index;
+    const date = mode === "month" ? new Date(today.getFullYear(), today.getMonth() - back, 1) : mode === "week" ? monday(new Date(today.getFullYear(), today.getMonth(), today.getDate() - back * 7)) : new Date(today.getFullYear(), today.getMonth(), today.getDate() - back);
+    const id = key(date);
+    return { id, label: mode === "month" ? MONTHS[date.getMonth()] : mode === "week" ? `${date.getDate()} ${MONTHS[date.getMonth()]}` : String(date.getDate()), leads: sums[id]?.leads || 0, won: sums[id]?.won || 0 };
+  });
+}
+
+const ROLE_NAMES = { first_call: "First call", follow_up: "Follow-up", proposal: "Proposal", customer_care: "Customer care", custom: "Custom role" };
+const OUTCOMES = [["qualified", "Qualified"], ["not_fit", "Not a fit"], ["follow_up", "Asked for a follow-up"], ["junk", "Junk"], ["no_result", "No result yet"]];
+const TREND = { month: "Last 6 months", week: "Last 12 weeks", day: "Last 30 days" };
+
+/** Reports is analysis over time only: what happened in a period, by stage, source, AI role and call result. Today is on Home. */
+export default function Reports() {
+  const { ws } = useOutletContext();
   const [period, setPeriod] = useState("month");
   const [data, setData] = useState(null);
   const [before, setBefore] = useState(null);
@@ -81,7 +103,11 @@ function Performance({ ws, switcher }) {
   const [agent, setAgent] = useState("");
   const [profiles, setProfiles] = useState([]);
   const [byProfile, setByProfile] = useState(null);
+  const [roles, setRoles] = useState(null);
+  const [trend, setTrend] = useState(null);
+  const [grouping, setGrouping] = useState("month");
   const range = useMemo(() => periodRange(period), [period]);
+  const base = `/app/w/${ws.id}`;
   // Only the owner can read the team; a shared member simply sees no per-person tabs.
   useEffect(() => { setAgent(""); cachedGet(`/workspaces/${ws.id}/crm/sales-team`, undefined, (next) => setPeople((next.items || []).filter((person) => person.role === "sales_agent" && person.active))).catch(() => setPeople([])); }, [ws.id]);
 
@@ -94,6 +120,22 @@ function Performance({ ws, switcher }) {
     get(range.previousStart, range.previousEnd, (next) => { if (live) setBefore(next); }).catch(() => {});
     return () => { live = false; };
   }, [ws.id, range, agent]);
+
+  // AI work is not split by team member, so the role table is read for the whole workspace only.
+  useEffect(() => {
+    let live = true; setRoles(null);
+    if (agent) return undefined;
+    cachedGet(`/workspaces/${ws.id}/crm/performance/roles`, { params: { start: range.start, end: range.end } }, (next) => { if (live) setRoles(next?.roles || []); }).catch(() => { if (live) setRoles([]); });
+    return () => { live = false; };
+  }, [ws.id, range, agent]);
+
+  // The trend always covers the last six months, whatever period is chosen above.
+  useEffect(() => {
+    let live = true; setTrend(null);
+    const now = new Date(), start = iso(new Date(now.getFullYear(), now.getMonth() - 5, 1));
+    cachedGet(`/workspaces/${ws.id}/crm/performance`, { params: { start, end: iso(now), ...(agent ? { sales_agent_id: agent } : {}) } }, (next) => { if (live) setTrend(next?.sales?.trend || []); }).catch(() => { if (live) setTrend([]); });
+    return () => { live = false; };
+  }, [ws.id, agent]);
 
   useEffect(() => { cachedGet(`/workspaces/${ws.id}/crm/qualification/profiles`, undefined, (next) => setProfiles(next?.profiles || [])).catch(() => setProfiles([])); }, [ws.id]);
   // One row per qualification profile, only when the workspace has more than one to compare.
@@ -110,7 +152,7 @@ function Performance({ ws, switcher }) {
   const qualified = data?.qualification?.qualified || 0;
   const won = data?.sales?.converted || 0;
   const calls = data?.calling || {};
-  const q = data?.qualification || {}, reach = data?.funnel || {}, reviews = data?.reviews || {}, sales = data?.sales || {};
+  const reviews = data?.reviews || {};
   const answered = percent(calls.connected || 0, calls.calls_attempted || 0);
   const beforeLeads = before?.funnel?.total_leads || 0;
   const beforeRate = percent(before?.qualification?.qualified || 0, beforeLeads);
@@ -131,17 +173,30 @@ function Performance({ ws, switcher }) {
   const responseBefore = before?.sales?.first_response_seconds;
   const wonValue = (data?.sales?.won_value_minor || 0) / 100;
   const sources = sourceRows(data?.sources);
+  const outcomes = OUTCOMES.map(([key, text]) => ({ key, text, count: data?.outcomes?.[key] || 0 }));
+  const bars = useMemo(() => trendBars(trend || [], grouping), [trend, grouping]);
+  const topLeads = Math.max(1, ...bars.map((bar) => bar.leads));
+  const topWon = Math.max(1, ...bars.map((bar) => bar.won));
+  const quiet = bars.every((bar) => !bar.leads && !bar.won);
   const label = { month: "this month", quarter: "in the last 3 months", year: "this year" }[period];
-  const download = () => exportCsv([["Report", `${range.start} to ${range.end}`], ["Leads", leads], ["Qualified", qualified], ["Qualified rate %", rate], ["Won deals", won], ["Won value", wonValue], ["Average first response (seconds)", response ?? ""],
-    ["AI calls attempted", calls.calls_attempted || 0], ["Answered", calls.connected || 0], ["No answer", calls.no_answer || 0], ["Busy", calls.busy || 0], ["Failed", calls.failed || 0],
-    ...funnel.map((row) => [`Funnel · ${row.label}`, row.count]), ...sources.map((row) => [`Source · ${row.label}`, row.leads, `${percent(row.qualified, row.leads)}% qualified`])]);
+  const roleName = (key) => ROLE_NAMES[key] || String(key).replace(/_/g, " ").replace(/^./, (letter) => letter.toUpperCase());
+  const who = agent ? people.find((person) => person.id === agent)?.name || "One team member" : "Whole team";
+  const download = () => exportCsv([["Report", `${range.start} to ${range.end}`, who], ["Leads", leads], ["Qualified", qualified], ["Qualified rate %", rate], ["Won deals", won], ["Won value", wonValue], ["Average first response (seconds)", response ?? ""],
+    ...funnel.map((row) => [`Reached stage · ${row.label}`, row.count]), ...(finding ? [[finding.title, finding.text]] : []),
+    ...sources.map((row) => [`Source · ${row.label}`, `${row.leads} leads`, `${percent(row.qualified, row.leads)}% qualified`, `${row.won} won`]),
+    ...(roles || []).map((row) => [`AI role · ${roleName(row.role)}`, `${row.planned} planned`, `${row.done} done`, `${row.skipped} skipped`, `${row.failed} failed`, `${row.calls_placed} calls`, `${row.calls_answered} answered`, `${row.emails_sent} emails`]),
+    ["AI calls placed", calls.calls_attempted || 0], ["Answered", calls.connected || 0], ["No answer", calls.no_answer || 0], ["Busy", calls.busy || 0], ["Failed", calls.failed || 0], ["Full conversations", calls.completed_conversations || 0],
+    ["Average call (seconds)", calls.average_duration_seconds ?? ""], ["Results you reviewed", reviews.reviewed || 0], ["AI accuracy %", reviews.accuracy ?? ""],
+    ...outcomes.map((row) => [`Outcome · ${row.text}`, row.count, `${percent(row.count, leads)}%`]),
+    ...(byProfile || []).map((row) => [`Profile · ${row.name}`, `${row.leads} leads`, `${row.calls} calls`, `${row.qualified} qualified`, `${row.disqualified} not a fit`]),
+    ...bars.map((bar) => [`Trend · ${grouping} · ${bar.id}`, `${bar.leads} new leads`, `${bar.won} of them won`])]);
 
   return <div className="sm ld rp">
-    <header className="ld-head"><div><h1>Reports</h1><p>Leads by stage and source, and AI call results, for the period you choose.</p></div>
+    <header className="ld-head"><div><h1>Reports</h1><p>How leads move over time and where they stall. Today’s numbers are on Home.</p></div>
       <div className="ld-head-actions"><button type="button" className="ld-btn" data-size="lg" disabled={!data} onClick={download}>Export</button></div></header>
-    <div className="fu-bar">{switcher}<div role="tablist" aria-label="Period" className="ld-tabs">{[["month", "This month"], ["quarter", "Last 3 months"], ["year", "This year"]].map(([key, text]) =>
+    <div className="fu-bar rp-bar-row"><div role="tablist" aria-label="Period" className="ld-tabs">{[["month", "This month"], ["quarter", "Last 3 months"], ["year", "This year"]].map(([key, text]) =>
       <button key={key} role="tab" type="button" aria-selected={period === key} onClick={() => setPeriod(key)}>{text}</button>)}</div>
-      {people.length > 0 && <div role="tablist" aria-label="Team member" className="ld-tabs">{[{ id: "", name: "Whole team" }, ...people].map((person) =>
+      {people.length > 0 && <div role="tablist" aria-label="Who" className="ld-tabs">{[{ id: "", name: "Whole team" }, ...people].map((person) =>
         <button key={person.id || "all"} role="tab" type="button" aria-selected={agent === person.id} title={person.name} onClick={() => setAgent(person.id)}>{person.id ? person.name.trim().split(/\s+/)[0] : person.name}</button>)}</div>}</div>
     {error && <p role="alert" className="sm-alert">{error}</p>}
     <div className="cu-stats">
@@ -158,23 +213,42 @@ function Performance({ ws, switcher }) {
       <div className="fu-side">
         {finding && <section className="fu-card rp-find"><h2>{finding.title}</h2><p>{finding.text}</p></section>}
         <section className="fu-card"><h2>By source</h2>{!data ? <p className="ld-muted">Loading…</p> : !sources.length ? <p className="ld-muted">No leads in this period.</p>
-          : <table className="rp-table rp-sources"><thead><tr><th scope="col">Source</th><th scope="col">Leads</th><th scope="col">Qualified</th></tr></thead>
-            <tbody>{sources.map((row) => <tr key={row.label}><th scope="row">{row.label}</th><td>{row.leads}</td><td>{percent(row.qualified, row.leads)}%</td></tr>)}</tbody></table>}</section>
-        <section className="fu-card"><h2>AI calling</h2><table className="rp-table"><tbody>
-          {[["Calls placed", calls.calls_attempted], ["Answered", calls.calls_attempted ? `${calls.connected || 0} (${answered}%)` : calls.connected], ["No answer", calls.no_answer], ["Busy", calls.busy], ["Failed", calls.failed], ["Leads qualified", qualified]].map(([name, value]) => <tr key={name}><th scope="row">{name}</th><td>{data ? value || 0 : "…"}</td></tr>)}
-        </tbody></table></section>
+          : <table className="rp-table rp-sources"><thead><tr><th scope="col">Source</th><th scope="col">Leads</th><th scope="col">Qualified</th><th scope="col">Won</th></tr></thead>
+            <tbody>{sources.map((row) => <tr key={row.label}><th scope="row">{row.label}</th><td>{row.leads}</td><td>{percent(row.qualified, row.leads)}%</td><td>{row.won}</td></tr>)}</tbody></table>}</section>
       </div>
     </div>
-    <section className="fu-card" aria-label="Qualification and calls"><h2>Qualification and calls</h2>
-      {!data ? <p className="ld-muted">Loading…</p> : <div className="rp-facts">
-        {[["Reaching leads", [["Leads that can be called", reach.eligible_leads], ["Leads called", reach.leads_attempted], ["Connection rate", pct(calls.connection_rate)], ["Completed conversations", calls.completed_conversations], ["Average call length", calls.average_duration_seconds == null ? "—" : duration(calls.average_duration_seconds)]]],
-          ["What the AI decided", [["Qualified", q.qualified], ["Not a fit", q.disqualified], ["Needs a follow-up", q.follow_up_required], ["Calls with a clear result", pct(q.completion_rate)], ["Junk leads", share(sales.junk, sales.junk_rate)], ["Not qualified", share(sales.not_qualified, sales.not_qualified_rate)]]],
-          ["Checked by a person", [["Reviewed", reviews.reviewed], ["AI was right", reviews.correct], ["AI was wrong", reviews.incorrect], ["Not reviewed yet", reviews.not_reviewed], ["AI accuracy", reviews.accuracy == null ? "Not enough reviews" : pct(reviews.accuracy)]]]].map(([title, rows]) =>
-          <div key={title}><h3>{title}</h3><table className="rp-table"><tbody>{rows.map(([name, value]) => <tr key={name}><th scope="row">{name}</th><td>{value ?? 0}</td></tr>)}</tbody></table></div>)}
-      </div>}
-      {byProfile?.length > 0 && <><h3 className="rp-sub">By qualification profile</h3>
-        <div className="rp-chart-scroll"><table className="rp-table rp-sources rp-profiles"><thead><tr><th scope="col">Profile</th><th scope="col">Leads</th><th scope="col">AI calls</th><th scope="col">Qualified</th><th scope="col">Not a fit</th></tr></thead>
-          <tbody>{byProfile.map((row) => <tr key={row.id}><th scope="row">{row.name}</th><td>{row.leads}</td><td>{row.calls}</td><td>{row.qualified}</td><td>{row.disqualified}</td></tr>)}</tbody></table></div></>}
-      <p className="ld-muted rp-foot">Junk and not qualified come from each lead’s latest saved result. A retry counts as a separate call. Test leads and deleted leads are left out.</p></section>
+    <div className="rp-two">
+      {!agent && <section className="fu-card" aria-label="By agent role"><div className="rp-card-head"><h2>By agent role</h2><Link to={`${base}/agents`}>AI crew</Link></div>
+        {!roles ? <p className="ld-muted">Loading…</p> : !roles.length ? <p className="ld-muted">The AI planned no work and placed no calls in this period.</p>
+          : <div className="rp-chart-scroll"><table className="rp-table rp-sources rp-roles"><thead><tr><th scope="col">Role</th><th scope="col">Planned</th><th scope="col">Done</th><th scope="col">Skipped</th><th scope="col">Calls answered</th><th scope="col">Emails sent</th></tr></thead>
+            <tbody>{roles.map((row) => <tr key={row.role}><th scope="row">{roleName(row.role)}</th><td>{row.planned}</td><td>{row.done}</td><td>{row.skipped}</td>
+              <td>{row.calls_placed ? `${row.calls_answered} of ${row.calls_placed}` : "–"}</td><td>{row.emails_sent || "–"}</td></tr>)}</tbody></table></div>}
+        <p className="ld-muted rp-foot">Counted by the day the work was planned or the call was placed. All calls are placed by the one calling agent; a role is the stage it is working and the instructions it follows. Calls placed outside a plan, such as the automatic first call to a new lead, are counted under First call.</p></section>}
+      <section className="fu-card" aria-label="Qualification and calls"><div className="rp-card-head"><h2>Qualification and calls</h2><Link to={`${base}/agents/qualification`}>Qualification</Link></div>
+        {!data ? <p className="ld-muted">Loading…</p> : <>
+          <div className="rp-tiles">
+            <div><p>CALLS PLACED</p><p>{calls.calls_attempted || 0}</p><p>{calls.calls_attempted ? `${calls.connected || 0} answered · ${answered}%` : "No AI calls in this period"}</p></div>
+            <div><p>AVG CALL</p><p>{calls.average_duration_seconds == null ? "—" : duration(calls.average_duration_seconds)}</p><p>{calls.completed_conversations || 0} full conversation{calls.completed_conversations === 1 ? "" : "s"}</p></div>
+            <div><p>AI ACCURACY</p><p>{reviews.accuracy == null ? "—" : `${reviews.accuracy}%`}</p><p>{reviews.reviewed ? `${reviews.reviewed} result${reviews.reviewed === 1 ? "" : "s"} you reviewed` : "No results reviewed yet"}</p></div>
+          </div>
+          {calls.calls_attempted > 0 && <p className="ld-muted rp-line">Not answered: {calls.no_answer || 0} no answer · {calls.busy || 0} busy · {calls.failed || 0} failed</p>}
+          {leads > 0 && <table className="rp-table rp-sources"><thead><tr><th scope="col">Outcome</th><th scope="col">Leads</th><th scope="col">Share</th></tr></thead>
+            <tbody>{outcomes.map((row) => <tr key={row.key}><th scope="row">{row.text}</th><td>{row.count}</td><td>{percent(row.count, leads)}%</td></tr>)}</tbody></table>}
+        </>}
+        {byProfile?.length > 0 && <><h3 className="rp-sub">By qualification profile</h3>
+          <div className="rp-chart-scroll"><table className="rp-table rp-sources rp-profiles"><thead><tr><th scope="col">Profile</th><th scope="col">Leads</th><th scope="col">AI calls</th><th scope="col">Qualified</th><th scope="col">Not a fit</th></tr></thead>
+            <tbody>{byProfile.map((row) => <tr key={row.id}><th scope="row">{row.name}</th><td>{row.leads}</td><td>{row.calls}</td><td>{row.qualified}</td><td>{row.disqualified}</td></tr>)}</tbody></table></div></>}
+        <p className="ld-muted rp-foot">Each lead created in this period is counted once, by its latest saved result. A retry counts as a separate call. Test leads and deleted leads are left out.</p></section>
+    </div>
+    <section className="fu-card" aria-label="Trend"><div className="rp-card-head"><h2>{{ month: "Monthly", week: "Weekly", day: "Daily" }[grouping]} trend</h2>
+      <div role="tablist" aria-label="Chart grouping" className="ld-tabs">{[["month", "Month"], ["week", "Week"], ["day", "Day"]].map(([key, text]) => <button key={key} role="tab" type="button" aria-selected={grouping === key} onClick={() => setGrouping(key)}>{text}</button>)}</div></div>
+      <p className="rp-legend"><span><i data-kind="leads" />New leads</span><span><i data-kind="pay" />Of those, won so far (own scale)</span><span>{TREND[grouping]}</span></p>
+      {!trend ? <p className="ld-muted">Loading…</p> : quiet ? <p className="ld-muted rp-empty">No new leads in the {TREND[grouping].toLowerCase()}.</p>
+        : <div className="rp-chart-scroll"><div className="rp-chart" data-dense={grouping === "day" || undefined} role="img" aria-label={`New leads and how many of them were won, ${TREND[grouping].toLowerCase()}: ${bars.map((bar) => `${bar.label} ${bar.leads} leads ${bar.won} won`).join(", ")}`}>
+          {bars.map((bar) => <div key={bar.id} title={`${bar.id}: ${bar.leads} new lead${bar.leads === 1 ? "" : "s"}, ${bar.won} won`}><span>{grouping === "day" ? bar.leads || "" : `${bar.leads} · ${bar.won}`}</span>
+            <div><i data-kind="leads" style={{ height: `${Math.round((bar.leads / topLeads) * 170)}px` }} /><i data-kind="pay" style={{ height: `${Math.round((bar.won / topWon) * 110)}px` }} /></div></div>)}</div>
+          <div className="rp-chart-x" data-dense={grouping === "day" || undefined} aria-hidden="true">{bars.map((bar) => <span key={bar.id}>{bar.label}</span>)}</div></div>}
+      <p className="ld-muted rp-foot">Leads are placed on the day they arrived. “Won” counts the leads from that {grouping} that have been won since, not the deals closed in it.</p>
+    </section>
   </div>;
 }

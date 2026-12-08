@@ -108,8 +108,9 @@ def test_performance_reports_sources_first_response_won_value_and_time_in_stage(
                     stage_history=[{"from": "new", "to": "proposal", "at": "2026-09-22T10:00:00+00:00"},
                                    {"from": "proposal", "to": "won", "at": "2026-09-23T10:00:00+00:00"}, "broken"]), lower, upper)
     out = totals.output()
-    assert out["sources"] == [{"source": "meta", "leads": 2, "qualified": 1, "qualified_rate": 50.0},
+    assert [{k: v for k, v in row.items() if k != "won"} for row in out["sources"]] == [{"source": "meta", "leads": 2, "qualified": 1, "qualified_rate": 50.0},
                               {"source": "landing_form", "leads": 1, "qualified": 0, "qualified_rate": 0.0}]
+    assert all(isinstance(row["won"], int) for row in out["sources"])
     assert out["sales"]["first_response_seconds"] == 180 and out["sales"]["first_response_sample"] == 2
     assert out["sales"]["won_value_minor"] == 500000
     assert out["stage_days"] == [{"key": "new", "days": 2.0, "moves": 1}, {"key": "proposal", "days": 1.0, "moves": 1}]

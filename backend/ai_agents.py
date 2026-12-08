@@ -104,7 +104,10 @@ async def channel_status(db, ws_id, ws=None):
                          reason="" if on else "The voice provider is switched off.")
     email = links["email"]
     return {"voice": voice,
-            "calling": {"enabled": bool(workflow.get("enabled", True)), "window": workflow.get("calling_window"), "timezone": workflow.get("timezone")},
+            "calling": {"enabled": bool(workflow.get("enabled", True)), "window": workflow.get("calling_window"), "timezone": workflow.get("timezone"),
+                        # How a new lead's first call is placed, as saved in Qualification.
+                        "call_mode": workflow.get("call_mode"), "initial_delay_seconds": workflow.get("initial_delay_seconds"),
+                        "max_attempts": workflow.get("max_attempts")},
             "email": {"connected": email["mode"] != "platform" or bool(email["platform_ready"]), "mode": email["mode"], "sending_from": email.get("sending_from")},
             "calendar": links["calendar"]}
 
@@ -204,32 +207,62 @@ async def strategist_performance(db, ws_id, since):
             "last_at": max((plan.get("created_at") for plan in plans if plan.get("created_at")), default=None)}
 
 
-async def calling_performance(db, ws_id, since):
+FIRST_CALL_PURPOSES = {"", "first_call", "retry_call"}
+
+
+def is_first_call_session(session):
+    """A call the system placed by itself to open the conversation: the first call to a new lead and its retries."""
+    return bool(session.get("auto_triggered")) and str((session.get("call_brief") or {}).get("purpose") or "") in FIRST_CALL_PURPOSES
+
+
+async def calling_performance(db, ws_id, since, day_start=None):
     """The one voice agent: every call it placed (first calls, retries and calls for the roles) and how each was briefed."""
     sessions = await db.plivo_call_sessions.find({"workspace_id": ws_id, "created_at": {"$gte": since}},
-                                                 {"answered_at": 1, "status": 1, "lead_context_source": 1, "call_brief": 1, "created_at": 1}).to_list(5000)
+                                                 {"answered_at": 1, "status": 1, "lead_context_source": 1, "call_brief": 1, "created_at": 1,
+                                                  "lead_id": 1, "auto_triggered": 1, "duration": 1}).to_list(5000)
     context = {"ai": 0, "fallback": 0, "no_model": 0, "skipped": 0, "not_recorded": 0}
     for session in sessions:
         context[CONTEXT_LABELS.get(session.get("lead_context_source"), "not_recorded")] += 1
+    first = [session for session in sessions if is_first_call_session(session)]
+    latest = max((session for session in sessions if session.get("created_at")), key=lambda session: session["created_at"], default=None)
+    last_call = None
+    if latest:
+        lead = await db.crm_leads.find_one({"_id": ObjectId(latest["lead_id"]), "workspace_id": ws_id}, {"full_name": 1, "field_values.full_name": 1}) \
+            if ObjectId.is_valid(str(latest.get("lead_id") or "")) else None
+        name = ((lead or {}).get("field_values") or {}).get("full_name") or (lead or {}).get("full_name") or ""
+        last_call = {"lead_id": str(latest.get("lead_id") or ""), "lead_name": name, "at": latest["created_at"], "answered": bool(latest.get("answered_at")),
+                     "duration_seconds": int(float(latest["duration"])) if str(latest.get("duration") or "").replace(".", "", 1).isdigit() else None,
+                     "status": latest.get("status")}
     return {"calls_placed": len(sessions), "calls_answered": sum(bool(session.get("answered_at")) for session in sessions),
             "calls_with_brief": sum(bool((session.get("call_brief") or {}).get("text")) for session in sessions),
-            "lead_context": context, "last_at": max((session.get("created_at") for session in sessions if session.get("created_at")), default=None)}
+            # First calls are placed when a lead arrives, not from a plan, so they are counted from the call sessions themselves.
+            "first_calls_placed": len(first), "first_calls_answered": sum(bool(session.get("answered_at")) for session in first),
+            "first_calls_last_at": max((session["created_at"] for session in first if session.get("created_at")), default=None),
+            "calls_today": sum(str(session.get("created_at") or "") >= day_start for session in sessions) if day_start else None,
+            "last_call": last_call,
+            "lead_context": context, "last_at": latest["created_at"] if latest else None}
 
 
 async def team(db, ws_id, ws=None):
     """Everything the agent panel shows."""
-    from ai_ops import OPEN, settings_out, utcnow
+    from ai_ops import OPEN, settings_of, settings_out, utcnow, zone_of
     from crm import ensure_crm_settings
-    since = (utcnow() - timedelta(days=PERFORMANCE_DAYS)).isoformat()
+    from datetime import timezone
+    now = utcnow()
+    since = (now - timedelta(days=PERFORMANCE_DAYS)).isoformat()
+    ws = ws or await db.workspaces.find_one({"_id": ObjectId(ws_id)}) or {}
+    day_start = now.astimezone(zone_of(settings_of(ws))).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc).isoformat()
     # Everything the panel needs is independent, so it is read in one round trip.
-    agents, channels, crm_settings, recent, strategist, calling, run = await asyncio.gather(
+    agents, channels, crm_settings, recent, strategist, calling, run, plan_calls_today = await asyncio.gather(
         ensure_agents(db, ws_id), channel_status(db, ws_id, ws), ensure_crm_settings(db, ws_id),
         db.ai_ops_actions.find({"workspace_id": ws_id, "created_at": {"$gte": since}, "agent_id": {"$exists": True}},
                                {"agent_id": 1, "agent_role": 1, "kind": 1, "status": 1, "updated_at": 1, "skip_reason": 1, "call_outcome": 1,
                                 "call_session_id": 1}).to_list(5000),
-        strategist_performance(db, ws_id, since), calling_performance(db, ws_id, since),
-        db.ai_ops_runs.find_one({"workspace_id": ws_id}, {"day": 1, "strategy.headline": 1, "status": 1, "approval.status": 1}, sort=[("created_at", -1)]))
-    ws = ws or await db.workspaces.find_one({"_id": ObjectId(ws_id)}) or {}
+        strategist_performance(db, ws_id, since), calling_performance(db, ws_id, since, day_start),
+        db.ai_ops_runs.find_one({"workspace_id": ws_id}, {"day": 1, "strategy.headline": 1, "status": 1, "approval.status": 1, "action_counts": 1, "created_at": 1},
+                                sort=[("created_at", -1)]),
+        # The same count the daily limit is checked against when a planned call is about to be placed.
+        db.ai_ops_actions.count_documents({"workspace_id": ws_id, "kind": "call", "status": {"$in": ["done", "in_progress"]}, "started_at": {"$gte": day_start}}))
     stages = stage_list(crm_settings.get("states"))
     role_of = {str(agent["_id"]): agent.get("role") or "custom" for agent in agents}
     activity, roles = {}, {}
@@ -245,9 +278,13 @@ async def team(db, ws_id, ws=None):
             "performance": {"days": PERFORMANCE_DAYS, "since": since, "roles": roles, "strategist": strategist, "calling": calling},
             "unassigned_stages": [stage for stage in stages if not owners.get(stage["key"])],
             "roles": [{"key": key, "name": value["name"], "description": value["description"], "actions": value["actions"]} for key, value in ROLES.items()],
-            "manager": {**{key: value for key, value in settings_out(ws).items() if key in {"enabled", "run_time", "timezone", "next_run_at", "plan_approval", "configured"}},
+            "manager": {**{key: value for key, value in settings_out(ws).items() if key in {"enabled", "run_time", "timezone", "next_run_at", "plan_approval", "configured",
+                                                                                              "lead_plans", "last_run_at", "meeting_mode", "calls", "lead_emails",
+                                                                                              "max_calls_per_day", "max_emails_per_day"}},
+                        "plan_calls_today": plan_calls_today,
                         "last_plan": {"day": run.get("day"), "headline": (run.get("strategy") or {}).get("headline"), "status": run.get("status"),
-                                      "approval": (run.get("approval") or {}).get("status")} if run else None}}
+                                      "approval": (run.get("approval") or {}).get("status"), "created_at": run.get("created_at"),
+                                      "action_counts": {key: value for key, value in (run.get("action_counts") or {}).items() if key != "detail"} or None} if run else None}}
 
 
 # ---------------------------------------------------------------- API

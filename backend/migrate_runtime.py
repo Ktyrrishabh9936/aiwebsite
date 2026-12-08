@@ -96,6 +96,7 @@ async def migrate():
         (db.crm_leads, [("google_sheet_sync_status", 1), ("google_sheet_sync_next_attempt_at", 1)], {}),  # sheet status retries
         (db.lead_plans, [("workspace_id", 1), ("status", 1), ("created_at", -1)], {}),               # Home, waiting plans
         (db.ai_ops_actions, [("workspace_id", 1), ("status", 1), ("scheduled_for", 1)], {}),         # Home, today's actions
+        (db.ai_ops_actions, [("workspace_id", 1), ("created_at", 1)], {}),                           # Reports, work by agent role
         (db.ai_ops_meetings, [("workspace_id", 1), ("status", 1), ("created_at", -1)], {}),          # Home, meeting requests
         (db.workspace_memberships, [("workspace_id", 1), ("active", 1)], {}),                        # plan usage, team size
         (db.account_plans, "user_id", {}),                                                           # plan card, setup strip

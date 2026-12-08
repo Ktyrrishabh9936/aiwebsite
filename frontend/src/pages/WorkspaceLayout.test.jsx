@@ -40,7 +40,7 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMocks(); });
 
 test("navigation has the seven destinations and names the catalogue for the workspace", () => {
-  expect(mainNavigation({ agency: true }).map((item) => item.label)).toEqual(["AI Manager", "Business brain", "Leads", "Follow-ups", "AI crew", "Projects", "Reports"]);
+  expect(mainNavigation({ agency: true }).map((item) => item.label)).toEqual(["Home", "Business brain", "Leads", "Follow-ups", "AI crew", "Projects", "Reports"]);
   expect(mainNavigation({ real_estate: true })[5]).toEqual({ key: "catalog", label: "Properties", to: "properties" });
   expect(activeKey("crm", "?tab=reminders")).toBe("followups");
   expect(activeKey("crm", "")).toBe("leads");
@@ -54,12 +54,12 @@ test("the shell shows the sidebar, counts, trial card and switches workspace", a
   await act(async () => root.render(<WorkspaceLayout />));
   await flush();
   const side = container.querySelector('[aria-label="Sidebar"]');
-  expect([...side.querySelectorAll("nav a")].map((link) => link.textContent)).toEqual(["AI Manager", "Business brain", "Leads38", "Follow-ups5", "AI crew", "Projects", "Reports"]);
-  expect(side.querySelector('[aria-current="page"]').textContent).toBe("AI Manager");
+  expect([...side.querySelectorAll("nav a")].map((link) => link.textContent)).toEqual(["Home", "Business brain", "Leads38", "Follow-ups5", "AI crew", "Projects", "Reports"]);
+  expect(side.querySelector('[aria-current="page"]').textContent).toBe("Home");
   expect(side.querySelector('[data-testid="nav-followups"]').getAttribute("href")).toBe("/app/w/w1/follow-ups");
   expect(side.textContent).toContain("FREE TRIAL3 of 5 AI calls left");
   expect(side.querySelector(".sh-plan").getAttribute("href")).toBe("/app/plans?ws=w1");
-  expect(container.querySelector("h1").textContent).toBe("AI Manager");
+  expect(container.querySelector("h1").textContent).toBe("Home");
   expect(container.querySelector(".sh-top-title").textContent).toMatch(/· IST$/);
   expect(container.querySelector(".sh-free").textContent).toBe("3 free calls");
   expect(container.querySelector('[data-testid="chat-widget"]')).toBeNull();

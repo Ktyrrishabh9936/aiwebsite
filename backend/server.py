@@ -1348,6 +1348,8 @@ api.include_router(lead_plans_router)
 api.include_router(lead_plans_public_router)
 api.include_router(ai_agents_router)
 api.include_router(ai_ops_meetings_router)
+from home_summary import router as home_summary_router
+api.include_router(home_summary_router)
 from automations import router as automations_router, public_router as automations_public_router, automations_loop
 api.include_router(automations_router)
 api.include_router(automations_public_router)

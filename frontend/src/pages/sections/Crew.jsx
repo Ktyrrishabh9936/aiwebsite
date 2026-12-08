@@ -3,27 +3,31 @@ import { Link, useOutletContext } from "react-router-dom";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
 import { cachedGet } from "../../lib/cache";
-import CrewCharacter from "../../components/CrewCharacters";
+import Modal from "../../components/Modal";
 import { useAiStatus } from "../../components/AiStatus";
 import "../../styles/salesmars.css";
 import "./Crew.css";
 
 const fail = (e) => toast.error(formatError(e.response?.data?.detail || e.message));
-// "limited" and "blocked" both mean something the agent needs is not connected; its settings say what.
-const STATUS = { ready: ["Ready", "good"], limited: ["Not connected", "warn"], blocked: ["Not connected", "warn"], off: ["Off", ""] };
-const statusOf = (agent) => (agent.enabled ? STATUS[agent.status] || STATUS.off : STATUS.off);
-const FACE = { first_call: "rova", follow_up: "ping", proposal: "ping", customer_care: "ping" };
-const ABILITY = { call: "AI call", email: "email", meeting: "meetings" };
+const ABILITY = { call: "Call", email: "Email", meeting: "Meeting" };
 const CAN_DO = [["call,email", "AI call + email"], ["call", "AI call"], ["email", "Email"], ["email,meeting", "Email + meetings"], ["call,email,meeting", "AI call + email + meetings"]];
-const DELAYS = [[30, "30 seconds"], [60, "1 minute"], [300, "5 minutes"], [900, "15 minutes"], [3600, "1 hour"]];
+// The reasons the server stores on a step it did not carry out.
+const SKIPPED = { daily_run_off: "daily run off", lead_plans_off: "lead plans off", lead_removed: "lead removed", stage_changed: "stage changed", agent_off: "role switched off",
+  calls_off: "AI calls off", emails_off: "AI emails off", no_phone: "no phone number", do_not_call: "do-not-call", already_called: "already called", call_limit: "daily call limit",
+  email_limit: "daily email limit", calling_off: "calling switched off", outside_hours: "outside calling hours", call_active: "call already in progress", no_email: "no email address",
+  recently_emailed: "emailed in the last day", call_refused: "call could not start", nothing_to_run: "nothing to run", not_recorded: "reason not recorded" };
+const ROLE_NAME = { first_call: "First call", follow_up: "Follow-up", proposal: "Proposal", customer_care: "Customer care" };
 const same = (a, b) => JSON.stringify(Array.isArray(a) ? [...a].sort() : a) === JSON.stringify(Array.isArray(b) ? [...b].sort() : b);
 const formOf = (agent) => ({ name: agent.name, description: agent.description, stages: agent.stages.map((stage) => stage.key), actions: agent.actions, instructions: agent.instructions });
-const stageNames = (agent) => agent.stages.map((stage) => stage.label).join(", ");
-const modeOf = (settings) => (settings.call_mode === "automatic" ? (Number(settings.initial_delay_seconds) > 0 ? "delay" : "instant") : settings.call_mode === "scheduled" ? "daily" : "manual");
+const when = (value) => (value ? new Date(value).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
+const length = (seconds) => (seconds > 0 ? `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s` : "");
+const delayText = (seconds) => (seconds >= 3600 ? `${Math.round(seconds / 3600)} hour${seconds >= 7200 ? "s" : ""}` : seconds >= 60 ? `${Math.round(seconds / 60)} minute${seconds >= 120 ? "s" : ""}` : `${seconds} seconds`);
+const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 function Chip({ tone, children }) { return <span className="cw-chip" data-tone={tone || undefined}>{children}</span>; }
+function Tile({ label, value, note, tone }) { return <div className="cw-tile"><p>{label}</p><p>{value}</p><p data-tone={tone || undefined}>{note}</p></div>; }
 
-/** Everything about one agent: where it works, what it may do and how. */
+/** Everything about one role: where it works, what it may do and how. */
 function AgentDialog({ agent, stages, busy, onSave, onDelete, onClose }) {
   const [draft, setDraft] = useState(() => formOf(agent));
   const saved = formOf(agent);
@@ -35,49 +39,88 @@ function AgentDialog({ agent, stages, busy, onSave, onDelete, onClose }) {
   return <div className="sm cw-veil" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <form className="cw-dialog" role="dialog" aria-modal="true" aria-label={`${agent.name} settings`} onSubmit={(event) => { event.preventDefault(); onSave(changes); }}>
       <h2>{agent.name}</h2>
-      <label className="cw-label">Agent name<input className="cw-input" data-size="sm" required maxLength={60} value={draft.name} onChange={(event) => set("name", event.target.value)} /></label>
+      <label className="cw-label">Role name<input className="cw-input" data-size="sm" required maxLength={60} value={draft.name} onChange={(event) => set("name", event.target.value)} /></label>
       {agent.builtin ? <p className="cw-muted">{agent.description}</p>
         : <label className="cw-label">What it is responsible for<textarea className="cw-input" rows={2} maxLength={400} value={draft.description} onChange={(event) => set("description", event.target.value)} /></label>}
       <div className="cw-label">Works on leads in<div className="cw-picks">{stages.map((stage) => <button key={stage.key} type="button" aria-pressed={draft.stages.includes(stage.key)} onClick={() => flip("stages", stage.key)}>{stage.label}</button>)}</div></div>
-      <div className="cw-label">Can do<div className="cw-picks">{Object.entries(ABILITY).map(([key, label]) => <button key={key} type="button" aria-pressed={draft.actions.includes(key)} onClick={() => flip("actions", key)}>{label}</button>)}</div></div>
+      <div className="cw-label">May do<div className="cw-picks">{Object.entries(ABILITY).map(([key, label]) => <button key={key} type="button" aria-pressed={draft.actions.includes(key)} onClick={() => flip("actions", key)}>{label}</button>)}</div></div>
       {blocked.map((entry) => <p key={entry.action} role="note" className="cw-note">{ABILITY[entry.action]} cannot run yet: {entry.note}</p>)}
-      <label className="cw-label">Instructions<textarea className="cw-input" rows={5} maxLength={2000} value={draft.instructions} onChange={(event) => set("instructions", event.target.value)} placeholder="Tell this agent how to work in your own words. For example: always offer a site visit this week." /></label>
+      <label className="cw-label">Instructions<textarea className="cw-input" rows={5} maxLength={2000} value={draft.instructions} onChange={(event) => set("instructions", event.target.value)} placeholder="Tell Rova how to work in this role, in your own words. For example: always offer a site visit this week." /></label>
       <p className="cw-small">Last 7 days: {activity.planned} planned · {activity.done} done · {activity.failed} failed</p>
       <div className="cw-actions">
         <button type="submit" className="cw-btn" data-kind="primary" disabled={busy || !Object.keys(changes).length || !draft.name.trim() || !draft.actions.length || (!agent.builtin && !draft.stages.length)}>{busy ? "Saving…" : "Save"}</button>
         <button type="button" className="cw-btn" onClick={onClose}>Cancel</button>
-        {!agent.builtin && <button type="button" className="cw-btn" data-kind="danger" disabled={busy} onClick={onDelete}>Delete agent</button>}
+        {!agent.builtin && <button type="button" className="cw-btn" data-kind="danger" disabled={busy} onClick={onDelete}>Delete role</button>}
       </div>
     </form>
   </div>;
 }
 
-function Questions({ wsId }) {
-  const [list, setList] = useState(null);
-  const [editing, setEditing] = useState(-1);
-  const [text, setText] = useState("");
-  useEffect(() => { api.get(`/workspaces/${wsId}/onboarding/quick-start`).then(({ data }) => setList(data.questions || [])).catch(() => setList([])); }, [wsId]);
-  const store = async (next) => {
-    try { const { data } = await api.put(`/workspaces/${wsId}/onboarding/quick-start`, { questions: next }); setList(data.questions || []); }
+/** The questions Rova asks on a first call. Saved as one list. */
+function QuestionsModal({ wsId, onClose }) {
+  const [saved, setSaved] = useState(null);
+  const [list, setList] = useState([]);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.get(`/workspaces/${wsId}/onboarding/quick-start`).then(({ data }) => { setSaved(data.questions || []); setList(data.questions || []); }).catch(() => { setSaved([]); setList([]); }); }, [wsId]);
+  const cleaned = list.map((item) => item.trim()).filter(Boolean);
+  const save = async (event) => {
+    event.preventDefault(); setBusy(true);
+    try { await api.put(`/workspaces/${wsId}/onboarding/quick-start`, { questions: cleaned }); toast.success("Questions saved"); onClose(); }
     catch (e) { fail(e); }
+    finally { setBusy(false); }
   };
-  const close = () => {
-    const value = text.trim();
-    const next = editing < list.length ? list.map((item, i) => (i === editing ? value : item)).filter(Boolean) : value ? [...list, value] : list;
-    setEditing(-1); setText("");
-    if (!same(next, list)) store(next);
-  };
-  const open = (index) => { setEditing(index); setText(list[index] || ""); };
-  const field = <input className="cw-input" data-size="sm" aria-label={`Question ${editing + 1}`} autoFocus maxLength={200} value={text} onChange={(event) => setText(event.target.value)} onBlur={close}
-    onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); close(); } }} />;
-  return <>
-    <div className="cw-card-head"><h2>Qualification questions</h2>{list && list.length < 8 && editing < 0 && <button type="button" className="cw-add" onClick={() => open(list.length)}>+ Add question</button>}</div>
-    {!list ? <p className="cw-muted">Loading questions…</p> : <ol className="cw-questions">
-      {list.map((question, index) => <li key={index}><span>{index + 1}</span>{editing === index ? field : <><span>{question}</span><button type="button" className="cw-text" onClick={() => open(index)}>Edit</button></>}</li>)}
-      {editing === list.length && <li><span>{list.length + 1}</span>{field}</li>}
-      {list.length === 0 && editing < 0 && <li><span>1</span><span>No questions saved yet.</span></li>}
-    </ol>}
-  </>;
+  return <Modal as="form" title="Qualification questions" subtitle="Rova asks these on the first call with a lead. Up to 8." onClose={onClose} locked={busy} onSubmit={save}
+    footer={<><button type="button" className="cw-btn" onClick={onClose} disabled={busy}>Cancel</button><button type="submit" className="cw-btn" data-kind="primary" disabled={busy || !saved || same(cleaned, saved)}>{busy ? "Saving…" : "Save questions"}</button></>}>
+    {!saved ? <p className="cw-muted">Loading questions…</p> : <>
+      {list.length === 0 && <p className="cw-muted">No questions saved yet.</p>}
+      <ol className="cw-questions">{list.map((question, index) => <li key={index}><span>{index + 1}</span>
+        <input className="cw-input" data-size="sm" aria-label={`Question ${index + 1}`} maxLength={200} value={question} onChange={(event) => setList(list.map((item, i) => (i === index ? event.target.value : item)))} />
+        <button type="button" className="cw-text" aria-label={`Remove question ${index + 1}`} onClick={() => setList(list.filter((_, i) => i !== index))}>Remove</button></li>)}</ol>
+      {list.length < 8 && <button type="button" className="cw-add" style={{ alignSelf: "flex-start" }} onClick={() => setList([...list, ""])}>+ Add question</button>}
+    </>}
+  </Modal>;
+}
+
+function NewRoleModal({ stages, busy, onCreate, onClose }) {
+  const [draft, setDraft] = useState({ name: "", stage: stages[0]?.key || "", actions: CAN_DO[0][0], instructions: "" });
+  return <Modal as="form" title="Add a role" subtitle="A role is Rova working one stage with its own permissions and your instructions." onClose={onClose} locked={busy}
+    onSubmit={(event) => { event.preventDefault(); onCreate({ name: draft.name, stages: [draft.stage], actions: draft.actions.split(","), instructions: draft.instructions }); }}
+    footer={<><button type="button" className="cw-btn" onClick={onClose} disabled={busy}>Cancel</button><button type="submit" className="cw-btn" data-kind="primary" disabled={busy || !draft.name.trim() || !draft.stage}>{busy ? "Creating…" : "Create role"}</button></>}>
+    <label className="cw-label">Role name<input className="cw-input" data-size="sm" required maxLength={60} placeholder="e.g. Renewal check-in" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
+    <label className="cw-label">Works on leads in<select className="cw-input" data-size="sm" value={draft.stage} onChange={(event) => setDraft({ ...draft, stage: event.target.value })}>{stages.map((stage) => <option key={stage.key} value={stage.key}>{stage.label}</option>)}</select></label>
+    <label className="cw-label">May do<select className="cw-input" data-size="sm" value={draft.actions} onChange={(event) => setDraft({ ...draft, actions: event.target.value })}>{CAN_DO.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+    <label className="cw-label">Instructions<textarea className="cw-input" rows={4} maxLength={2000} placeholder="What should Rova do in this role?" value={draft.instructions} onChange={(event) => setDraft({ ...draft, instructions: event.target.value })} /></label>
+  </Modal>;
+}
+
+/** The seven steps a lead goes through, each filled in from this workspace's saved settings. */
+function journey(team) {
+  const { manager, channels, agents } = team;
+  const calling = channels.calling || {};
+  const voice = channels.voice || {};
+  const hours = calling.window?.start && calling.window?.end ? `${calling.window.start} to ${calling.window.end}` : "";
+  const tries = calling.max_attempts ? `Up to ${calling.max_attempts} ${calling.max_attempts === 1 ? "try" : "tries"}` : "";
+  const delay = Number(calling.initial_delay_seconds) || 0;
+  const mode = manager.lead_plans;
+  const waits = [];
+  const first = !voice.connected ? ["Rova cannot call yet", voice.reason || "Voice agent not connected", "warn"]
+    : calling.enabled === false ? ["Calling is switched off", "No first call is placed", "warn"]
+    : calling.call_mode === "automatic" ? [delay > 0 ? `Rova · ${delayText(delay)} after the lead arrives` : "Rova · as soon as the lead arrives", ["Automatic", tries, hours && `inside ${hours}`].filter(Boolean).join(" · ")]
+    : calling.call_mode === "scheduled" ? [`Rova · at the start of calling hours${calling.window?.start ? ` (${calling.window.start})` : ""}`, ["Automatic", tries].filter(Boolean).join(" · ")]
+    : ["Only when someone presses Call", "Waits for you", "wait"];
+  const plan = mode === "off" ? ["Lead plans are off", "No plan is written", "warn"] : ["Orbit · after an answered call, or when every try goes unanswered", "Automatic"];
+  const approval = mode === "off" ? ["Nothing to approve", "Lead plans are off"] : mode === "auto" ? ["Not needed", "Plans run on their own"] : ["You, on Home or from the approval email", "Waits for you", "wait"];
+  const limits = `Up to ${manager.max_calls_per_day} calls and ${manager.max_emails_per_day} emails a day${hours ? `, calls inside ${hours}` : ""}`;
+  const steps = mode === "off" ? ["No plan, so no planned steps", "Follow-ups you add yourself still show in Follow-ups"] : manager.calls === "off" ? ["Rova in that role · emails only", `AI calls are off in Autonomy · ${limits}`, "warn"]
+    : ["Rova in that role", `${mode === "auto" ? "Automatic" : "Automatic once approved"} · ${limits}`];
+  // With the daily run off and no saved choice, a meeting is proposed to the owner and not booked.
+  const books = manager.meeting_mode === "auto" && (manager.enabled || manager.configured);
+  const meeting = books ? ["Booked in your meeting hours and emailed to the lead", "Automatic"] : ["Rova proposes a time", "You confirm", "wait"];
+  const care = agents.find((agent) => agent.role === "customer_care");
+  const won = care?.enabled ? ["Customer care takes over", "Automatic"] : ["Customer care is off", "Nothing is sent after a deal is won", "warn"];
+  const list = [["New lead", "From your lead sources", "Automatic"], ["First call", ...first], ["Plan and insight", ...plan], ["Approval", ...approval], ["Follow-up and proposal steps", ...steps], ["Meeting", ...meeting], ["Won", ...won]];
+  list.forEach(([, , , tone], index) => { if (tone === "wait") waits.push(index + 1); });
+  return { list, waits, mode };
 }
 
 export default function Crew() {
@@ -86,19 +129,12 @@ export default function Crew() {
   const base = `/app/w/${ws.id}`;
   const [team, setTeam] = useState(null);
   const [error, setError] = useState("");
-  const [catalog, setCatalog] = useState(null);
-  const [calling, setCalling] = useState(null);
-  const [voice, setVoice] = useState(null);
   const [busy, setBusy] = useState("");
   const [editing, setEditing] = useState("");
-  const [draft, setDraft] = useState({ name: "", stage: "", actions: CAN_DO[0][0], instructions: "" });
+  const [dialog, setDialog] = useState("");
 
   const loadTeam = useCallback(() => cachedGet(`/workspaces/${ws.id}/ai-agents`, undefined, (data) => { setTeam(data); setError(""); }).catch((e) => setError(formatError(e.response?.data?.detail || e.message))), [ws.id]);
-  useEffect(() => {
-    loadTeam();
-    cachedGet(`/workspaces/${ws.id}/crm/qualification/profiles`, undefined, (data) => { setCatalog(data); setCalling(data.calling_settings); }).catch(() => {});
-    cachedGet(`/workspaces/${ws.id}/voice-agent`, undefined, (data) => setVoice(data)).catch(() => {});
-  }, [loadTeam, ws.id]);
+  useEffect(() => { loadTeam(); }, [loadTeam]);
 
   const send = async (key, request, message) => {
     setBusy(key);
@@ -107,131 +143,118 @@ export default function Crew() {
     finally { setBusy(""); }
   };
   const toggle = (agent) => send(agent.id, () => api.patch(`/workspaces/${ws.id}/ai-agents/${agent.id}`, { enabled: !agent.enabled }), `${agent.name} switched ${agent.enabled ? "off" : "on"}`);
-  const create = async (event) => {
-    event.preventDefault();
-    const body = { name: draft.name, stages: [draft.stage || team.stages[0]?.key], actions: draft.actions.split(","), instructions: draft.instructions };
-    if (await send("new", () => api.post(`/workspaces/${ws.id}/ai-agents`, body), "Agent created")) setDraft({ name: "", stage: "", actions: CAN_DO[0][0], instructions: "" });
-  };
-  const saveCalling = async (next, message) => {
-    setBusy("calling");
-    try {
-      const { data } = await api.put(`/workspaces/${ws.id}/crm/qualification/calling-settings`, { call_mode: next.call_mode, initial_delay_seconds: Number(next.initial_delay_seconds) || 0,
-        timezone: next.timezone || "Asia/Kolkata", calling_window: next.calling_window || { start: "09:30", end: "19:00" } });
-      const kept = { ...next, ...Object.fromEntries(Object.keys(next).filter((key) => data?.[key] != null).map((key) => [key, data[key]])) };
-      setCalling(kept); toast.success(message);
-    } catch (e) { fail(e); }
-    finally { setBusy(""); }
-  };
-  const pickMode = (mode) => {
-    if (mode === modeOf(calling)) return;
-    if (mode === "manual" && !window.confirm("Stop calling new leads automatically? Calls already waiting in the queue are taken off it.")) return;
-    const next = mode === "instant" ? { call_mode: "automatic", initial_delay_seconds: 0 } : mode === "delay" ? { call_mode: "automatic", initial_delay_seconds: 300 } : { call_mode: mode === "daily" ? "scheduled" : "manual" };
-    saveCalling({ ...calling, ...next }, "New lead calling updated");
-  };
 
-  const defaults = (team?.agents || []).filter((agent) => agent.builtin);
-  const rova = defaults.filter((agent) => FACE[agent.role] === "rova");
-  const pings = defaults.filter((agent) => FACE[agent.role] === "ping");
-  const otherDefaults = defaults.filter((agent) => !FACE[agent.role]);
-  const mine = (team?.agents || []).filter((agent) => !agent.builtin);
-  const open = team?.agents.find((agent) => agent.id === editing);
-  const trial = voice?.trial;
-  const kind = voice?.active_type;
-  const mode = calling ? modeOf(calling) : "";
-  const foot = (label, children) => <div className="cw-agent-foot"><span>{label}</span>{children}</div>;
-  // What the agent really did in the last 7 days, from the daily plan and lead plans. Shown only when there is something to show.
-  const work = (agent) => {
-    const { planned, done, failed, last_at: last } = agent.activity || {};
-    const parts = [planned > 0 && `${planned} planned`, done > 0 && `${done} done`, failed > 0 && `${failed} failed`].filter(Boolean);
-    if (!parts.length && !last) return null;
-    return <p className="cw-small" data-testid={`work-${agent.role}`}>{parts.length ? `Last 7 days: ${parts.join(" · ")}` : ""}{last ? `${parts.length ? " · " : ""}last worked ${new Date(last).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : ""}</p>;
-  };
-  const card = (agent, label) => {
-    const [text, tone] = statusOf(agent);
-    const who = FACE[agent.role] || "custom";
-    return <article key={agent.id} className="cw-agent" data-testid={`agent-${agent.role}`}>
-      <div className="cw-agent-top"><span className="cw-face"><CrewCharacter who={who} size={36} /></span>
-        <div><h3>{who === "rova" ? "Rova · Qualification" : agent.name}</h3><p>{who === "rova" ? "Calls new leads" : agent.builtin ? (stageNames(agent) ? `Works on ${stageNames(agent)}` : "No stage yet") : `Custom · ${stageNames(agent) || "no stage"}`}</p></div>
-        <Chip tone={tone}>{text}</Chip></div>
-      <p>{agent.builtin ? agent.description : <>{agent.description ? `${agent.description} ` : ""}Can do: {agent.actions.map((key) => ABILITY[key]).join(", ")}.{agent.instructions ? ` “${agent.instructions}”` : ""}</>}</p>
-      {work(agent)}
-      {foot(label, <>
-        {agent.role === "first_call" && <Link className="cw-btn" to={`${base}/agents/voice`}>Voice agent</Link>}
-        <button type="button" className="cw-btn" onClick={() => setEditing(agent.id)}>Settings</button>
-        <label className="cw-switch">On<input type="checkbox" aria-label={`${agent.name} is on`} checked={agent.enabled} disabled={busy === agent.id} onChange={() => toggle(agent)} /></label></>)}
-    </article>;
+  const header = <header className="cw-head"><div><h1>AI crew</h1><p>Two agents do the work. A role is the calling agent working one stage with its own permissions and your instructions.</p></div></header>;
+  if (!team) return <div className="sm cw">{header}{error ? <p role="alert" className="sm-alert">{error}</p> : <p className="cw-muted">Loading your AI crew…</p>}</div>;
+
+  const { manager, channels } = team;
+  const perf = team.performance || {};
+  const days = perf.days || 7;
+  const orbit = perf.strategist || {};
+  const rova = perf.calling || {};
+  const voice = channels?.voice || {};
+  const open = team.agents.find((agent) => agent.id === editing);
+  const flow = journey({ ...team, channels: channels || {} });
+  const orbitWorked = orbit.plans_written > 0 || orbit.waiting > 0 || orbit.insights > 0;
+  const counts = manager.last_plan?.action_counts;
+  const context = rova.lead_context || {};
+  const noContext = (context.fallback || 0) + (context.no_model || 0) + (context.skipped || 0);
+  const answeredShare = rova.calls_placed > 0 ? `${Math.round((rova.calls_answered / rova.calls_placed) * 100)}% of calls` : "";
+  const planMode = { review: "wait for your approval", auto: "run on their own", off: "are switched off" }[manager.lead_plans];
+  const last = rova.last_call;
+
+  const row = (agent) => {
+    const activity = agent.activity || {};
+    const firstCall = agent.role === "first_call";
+    const skipped = Object.entries(activity.skipped_by_reason || {});
+    const worked = activity.planned > 0 || activity.done > 0 || activity.failed > 0 || (firstCall && rova.first_calls_placed > 0);
+    const lastAt = [activity.last_at, firstCall && rova.first_calls_last_at].filter(Boolean).sort().pop();
+    const blocked = agent.enabled ? agent.capabilities.filter((entry) => !entry.available) : [];
+    return <tr key={agent.id} data-testid={`role-${agent.role}`}>
+      <td><p className="cw-role-name">{agent.builtin ? ROLE_NAME[agent.role] || agent.name : agent.name}{!agent.builtin && <span> · yours</span>}</p>
+        <p className="cw-small">{agent.builtin ? agent.description : agent.instructions ? `Your instructions: “${agent.instructions}”` : agent.description || "No instructions yet."}</p>
+        {firstCall && rova.first_calls_placed > 0 && <p className="cw-small" data-testid="first-calls">{plural(rova.first_calls_placed, "first call")} placed when leads arrived, {rova.first_calls_answered} answered.</p>}
+        {skipped.length > 0 && <p className="cw-small" data-tone="warn">{activity.skipped} not carried out: {skipped.map(([code, count]) => `${count} ${SKIPPED[code] || code.replace(/_/g, " ")}`).join(", ")}. Each lead shows the reason.</p>}
+        {!agent.enabled && activity.planned > 0 && <p className="cw-small" data-tone="warn">{plural(activity.planned, "planned step")} will be closed when due, because this role is off.</p>}
+        {blocked.map((entry) => <p key={entry.action} className="cw-small" data-tone="warn">{ABILITY[entry.action]} cannot run: {entry.note}</p>)}</td>
+      <td>{agent.stages.map((stage) => stage.label).join(", ") || "No stage"}</td>
+      <td><span className="cw-may">{agent.actions.map((key) => <span key={key}>{ABILITY[key]}</span>)}</span></td>
+      <td className="cw-num">{worked ? <>{activity.planned || 0} · {activity.done || 0} · <span data-tone={activity.failed > 0 ? "warn" : undefined}>{activity.failed || 0}</span></> : <span className="cw-idle">No activity in the last {days} days</span>}</td>
+      <td className="cw-when">{lastAt ? when(lastAt) : "—"}</td>
+      <td className="cw-row-end"><button type="button" className="cw-btn" onClick={() => setEditing(agent.id)} aria-label={`Edit ${agent.name}`}>Edit</button>
+        <label className="cw-switch"><input type="checkbox" role="switch" aria-label={`${agent.name} is on`} checked={agent.enabled} disabled={busy === agent.id} onChange={() => toggle(agent)} /></label></td>
+    </tr>;
   };
 
   return <div className="sm cw">
-    <header className="cw-head"><div><h1>AI crew</h1><p>The AI agents working this campaign, what they know and what they ask.</p></div>
-      <div className="cw-actions"><Link className="cw-btn" data-size="lg" to={`${base}/brain`}>Business brain</Link><Link className="cw-btn" data-size="lg" to={`${base}/brain/strategy`}>Sales strategy</Link>
-        <Link className="cw-btn" data-size="lg" to={`${base}/agents/autonomy`}>Autonomy & daily run</Link><Link className="cw-btn" data-size="lg" to={`${base}/agents/automations`}>Automations</Link></div></header>
+    {header}
     {error && <p role="alert" className="sm-alert">{error}</p>}
 
-    <section className="cw-group" aria-labelledby="cw-default"><div className="cw-group-head"><h2 id="cw-default">Default agents</h2><span>Come with every workspace · all read the <Link to={`${base}/brain`}>business brain</Link></span></div>
-      {!team && !error ? <p className="cw-muted">Loading your AI crew…</p> : <div className="cw-g3">
-        <article className="cw-agent" data-testid="agent-manager"><div className="cw-agent-top"><span className="cw-face"><CrewCharacter who="orbit" size={36} /></span><div><h3>Orbit · AI Manager</h3><p>Head of all agents</p></div>
-          {team && <Chip tone={team.manager.enabled ? "good" : ""}>{team.manager.enabled ? "Daily run on" : "Daily run off"}</Chip>}</div>
-          <p>Answers you in the AI Manager chat and writes a plan for a lead after each answered call. {team ? (team.manager.enabled ? `Prepares the daily plan at ${team.manager.run_time}.` : "The daily plan is not prepared while the daily run is off.") : ""}</p>
-          {foot("DEFAULT", <Link className="cw-btn" to={`${base}/agents/autonomy`}>Settings</Link>)}</article>
-        {rova.map((agent) => card(agent, "DEFAULT"))}
-        {pings.map((agent) => card(agent, "DEFAULT"))}
-        {otherDefaults.map((agent) => card(agent, "DEFAULT"))}
-      </div>}
-      {team?.unassigned_stages.length > 0 && <p role="note" className="cw-note">No agent works on <b>{team.unassigned_stages.map((stage) => stage.label).join(", ")}</b> leads, so those come to you as tasks.</p>}
+    <div className="cw-g2">
+      <section className="cw-card" data-testid="agent-manager">
+        <div className="cw-who"><span className="cw-mark" aria-hidden="true">O</span><div><h2>Orbit · Strategist <Chip tone={manager.enabled ? "good" : ""}>{manager.enabled ? "Daily run on" : "Daily run off"}</Chip></h2>
+          <p>Writes a plan and an insight for a lead after its call, and prepares the morning plan when the daily run is on.</p></div></div>
+        {orbitWorked ? <div className="cw-tiles">
+          <Tile label="PLANS" value={orbit.plans_written || 0} note={`written in ${days} days`} />
+          <Tile label="APPROVED" value={orbit.approved || 0} note={[orbit.approved_automatically > 0 && `${orbit.approved_automatically} automatically`, orbit.rejected > 0 && `${orbit.rejected} rejected by you`].filter(Boolean).join(" · ") || "none rejected"} />
+          <Tile label="WAITING" value={orbit.waiting || 0} note={orbit.waiting > 0 ? <Link to={base}>on Home now</Link> : "nothing waits for you"} tone={orbit.waiting > 0 ? "wait" : undefined} />
+          <Tile label="INSIGHTS" value={orbit.insights || 0} note="saved on leads" />
+        </div> : <p className="cw-idle" data-testid="orbit-idle">No activity in the last {days} days.</p>}
+        <p className="cw-line">Lead plans {planMode}.</p>
+        <p className="cw-line">{manager.enabled
+          ? <>{manager.last_plan ? <>Last morning plan: {manager.last_plan.day}{counts ? `, ${plural(counts.calls || 0, "call")} and ${plural(counts.emails || 0, "email")} planned` : ""}</> : "No morning plan prepared yet"}{manager.next_run_at ? ` · next run ${when(manager.next_run_at)}` : ` · runs at ${manager.run_time}`}</>
+          : "The daily plan is not prepared while the daily run is off."}</p>
+        {orbit.plans_from_template > 0 && <p className="cw-small">{plural(orbit.plans_from_template, "plan")} in these {days} days {orbit.plans_from_template === 1 ? "was a template" : "were templates"} because the AI model did not answer. Each is marked on its lead; one still waiting for approval is rewritten when the model answers.</p>}
+        {orbit.plans_after_no_answer > 0 && <p className="cw-small">{plural(orbit.plans_after_no_answer, "plan")} written for leads who never answered.</p>}
+        <div className="cw-model"><p className="cw-small">{ai.model?.label ? <>Orbit thinks with <b>{ai.model.label}</b>. </> : ""}Change the model in the top bar.</p>
+          <button type="button" className="cw-btn" disabled={["checking", "loading"].includes(ai.state)} onClick={() => ai.run("Reply with exactly AI connection working.", []).catch(() => {})}>{ai.state === "checking" ? "Testing…" : "Test connection"}</button>
+          <p className="cw-small" role="status" aria-live="polite">{{ loading: "Reading the saved model…", checking: "Sending a short request to the model (up to 60 seconds)…", working: `Working. ${ai.model?.label || "The model"} answered${ai.checkedAt ? ` at ${ai.checkedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}.`,
+            failed: ai.detail || "The model did not answer. Choose another model or try again.", missing: "This model has no provider key on the server, so it cannot answer. Choose another model.", untested: "Not tested yet." }[ai.state]}</p></div>
+        <div className="cw-links"><Link to={`${base}/agents/autonomy`}>Autonomy and daily run</Link><Link to={`${base}/brain`}>Business brain</Link><Link to={`${base}/brain/strategy`}>Sales strategy</Link></div>
+      </section>
+
+      <section className="cw-card" data-testid="agent-voice">
+        <div className="cw-who"><span className="cw-mark" data-kind="voice" aria-hidden="true">R</span><div><h2>Rova · Calling agent <Chip tone={voice.connected ? "good" : "warn"}>{voice.connected ? "Voice agent connected" : voice.paused ? "Calling paused" : "Not connected"}</Chip></h2>
+          <p>The one voice that speaks to leads. Every role below is Rova with a different brief.</p></div></div>
+        {rova.calls_placed > 0 ? <div className="cw-tiles">
+          <Tile label="CALLS" value={rova.calls_placed} note={`placed in ${days} days`} />
+          <Tile label="ANSWERED" value={rova.calls_answered || 0} note={answeredShare} />
+          <Tile label="PLAN CALLS TODAY" value={manager.plan_calls_today ?? 0} note={`of ${manager.max_calls_per_day} a day`} />
+          <Tile label="WITH LEAD CONTEXT" value={context.ai || 0} note="calls briefed by AI" />
+        </div> : <p className="cw-idle" data-testid="rova-idle">No calls in the last {days} days.</p>}
+        <p className="cw-line">{voice.provider ? <>{voice.agent_name ? `${voice.agent_name} · ` : ""}{voice.provider}{voice.number ? ` · calls from ${voice.number}` : ""}{voice.detail ? ` · ${voice.detail}` : ""}</> : voice.reason || "No voice agent is set up yet."}</p>
+        {!voice.connected && voice.provider && voice.reason && <p className="cw-small" data-tone="warn">{voice.reason}</p>}
+        {last && <p className="cw-line">Last call: {last.lead_id ? <Link to={`${base}/leads?lead=${last.lead_id}`}>{last.lead_name || "a lead"}</Link> : "a lead"}, {when(last.at)}, {last.answered ? "answered" : "not answered"}{length(last.duration_seconds) ? `, ${length(last.duration_seconds)}` : ""}</p>}
+        {noContext > 0 && <p className="cw-small">For {plural(noContext, "call")} the lead’s context was not prepared by AI; Rova called with the standard brief.</p>}
+        <div className="cw-links"><Link to={`${base}/agents/voice`}>Voice agent</Link><Link to={`${base}/qualification`}>Qualification rules and calling</Link>
+          <button type="button" className="cw-add" onClick={() => setDialog("questions")}>Qualification questions</button></div>
+      </section>
+    </div>
+
+    <section className="cw-card" aria-labelledby="cw-roles">
+      <div className="cw-card-head" style={{ alignItems: "center", marginBottom: 8 }}><h2 id="cw-roles">Rova’s roles</h2><button type="button" className="cw-btn" data-kind="primary" disabled={!team.stages.length} onClick={() => setDialog("role")}>+ Add a role</button></div>
+      <p className="cw-muted" style={{ marginBottom: 8 }}>Numbers are the last {days} days: planned · done · failed, counted from the daily plan and lead plans.</p>
+      <div className="cw-scroll"><table className="cw-table"><thead><tr><th scope="col">Role</th><th scope="col">Owns stage</th><th scope="col">May do</th><th scope="col" className="cw-num">Planned · done · failed</th><th scope="col">Last run</th><th scope="col" className="cw-row-end">On</th></tr></thead>
+        <tbody>{team.agents.map(row)}</tbody></table></div>
+      {team.unassigned_stages.length > 0 && <p role="note" className="cw-note" style={{ marginTop: 12 }}>No role works on <b>{team.unassigned_stages.map((stage) => stage.label).join(", ")}</b> leads, so those come to you as tasks.</p>}
     </section>
 
-    {team && <section className="cw-group" aria-labelledby="cw-mine"><div className="cw-group-head"><h2 id="cw-mine">Your agents</h2><span>Add agents for a stage or a job; the AI Manager coordinates them</span></div>
-      <div className="cw-g3">{mine.map((agent) => card(agent, "CREATED BY YOU"))}
-        <form className="cw-agent" data-new onSubmit={create} aria-label="Create an agent"><h3>Create an agent</h3>
-          <label className="cw-label">Agent name<input className="cw-input" data-size="sm" required maxLength={60} placeholder="e.g. Meeting Rescuer" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
-          <div className="cw-g2" data-tight><label className="cw-label">Works on leads in<select className="cw-input" data-size="sm" value={draft.stage || team.stages[0]?.key || ""} onChange={(event) => setDraft({ ...draft, stage: event.target.value })}>{team.stages.map((stage) => <option key={stage.key} value={stage.key}>{stage.label}</option>)}</select></label>
-            <label className="cw-label">Can do<select className="cw-input" data-size="sm" value={draft.actions} onChange={(event) => setDraft({ ...draft, actions: event.target.value })}>{CAN_DO.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label></div>
-          <label className="cw-label">Instructions<textarea className="cw-input" rows={2} maxLength={2000} placeholder="What is this agent responsible for?" value={draft.instructions} onChange={(event) => setDraft({ ...draft, instructions: event.target.value })} /></label>
-          <button type="submit" className="cw-btn" data-kind="primary" disabled={busy === "new" || !draft.name.trim() || !team.stages.length} style={{ alignSelf: "flex-start" }}>{busy === "new" ? "Creating…" : "Create agent"}</button></form>
-      </div></section>}
+    <section className="cw-card" aria-labelledby="cw-flow">
+      <div className="cw-card-head" style={{ alignItems: "center", marginBottom: 8 }}><h2 id="cw-flow">How a lead moves</h2><Link to={`${base}/agents/automations`} style={{ fontSize: 13 }}>Automations</Link></div>
+      <ol className="cw-flow">{flow.list.map(([title, what, how, tone], index) => <li key={title} data-testid={`step-${index + 1}`}><p>{index + 1}</p><p>{title}</p><p>{what}</p><p data-tone={tone || undefined}>{how}</p></li>)}</ol>
+      <div className="cw-banner" data-testid="flow-mode"><p>{flow.mode === "auto" ? <><b>Lead plans run on their own.</b> Calls and emails in a plan go out without a click, inside your limits and calling hours.{flow.waits.length ? ` Step${flow.waits.length > 1 ? "s" : ""} ${flow.waits.join(" and ")} still wait${flow.waits.length > 1 ? "" : "s"} for you.` : ""}</>
+        : flow.mode === "off" ? <><b>Lead plans are off.</b> Orbit writes no plan after a call, so nothing follows the first call by itself.</>
+        : <><b>Lead plans wait for you.</b> Step{flow.waits.length > 1 ? "s" : ""} {flow.waits.join(" and ")} wait{flow.waits.length > 1 ? "" : "s"} for your decision. Switch plans to run on their own and approved kinds of steps go out without a click.</>}
+        {" "}A lead can also be handed to you by a rule in Automations.</p>
+        <Chip tone={flow.mode === "auto" ? "good" : ""}>{flow.mode === "auto" ? "On its own" : flow.mode === "off" ? "Off" : "Review"}</Chip>
+        <Link className="cw-btn" to={`${base}/agents/autonomy`}>Change in Autonomy</Link></div>
+    </section>
 
-    <div className="cw-split">
-      <section className="cw-card"><Questions wsId={ws.id} />
-        <p className="cw-small" style={{ margin: "14px 0 0" }}>Scoring rules are on <Link to={`${base}/qualification`}>Qualification</Link>. Calling hours are on <Link to={`${base}/agents/autonomy`}>Autonomy and daily run</Link>.</p></section>
-      <div className="cw-col">
-        <section className="cw-card"><div className="cw-card-head"><h2>Voice agent</h2><Link to={`${base}/agents/voice`} style={{ fontSize: 13 }}>Manage</Link></div>
-          {!voice ? <p className="cw-muted">Loading…</p> : <>
-            <p className="cw-voice-name">{kind === "master" ? "Arevei trial agent" : kind === "dedicated" ? voice.dedicated?.agent_name || "Your own agent" : "Not set up yet"}</p>
-            <p className="cw-muted">{kind === "master" ? `Calls as ${voice.profile?.business_name || voice.defaults?.business_name || ws.name} · ${trial?.status === "active" ? (trial.calls_total ? `${trial.calls_left} of ${trial.calls_total} free calls left` : `${trial.days_left} days left`) : "trial ended"}`
-              : kind === "dedicated" ? `${voice.dedicated?.calling_number ? `Calls from ${voice.dedicated.calling_number} · ` : ""}${voice.calling_enabled ? "calling is on" : "calling is paused"}` : "Set up a voice agent so new leads can be called."}</p>
-            <p className="cw-small" style={{ margin: "10px 0 0" }}>Its name, language and tone are set on the <Link to={`${base}/agents/voice`}>voice agent page</Link>.</p></>}</section>
-      </div>
-    </div>
-
-    <div className="cw-g2">
-      <section className="cw-card"><div className="cw-card-head"><h2>Qualification profiles · advanced</h2><Link to={`${base}/qualification`} style={{ fontSize: 13 }}>+ New profile</Link></div>
-        <p className="cw-muted" style={{ marginBottom: 6 }}>One per product or campaign: rules, scoring weights, required facts, service locations, retries and the action when qualified. Test rules without making a call.</p>
-        {!catalog ? <p className="cw-muted">Loading…</p> : catalog.profiles.length === 0 ? <p className="cw-muted">No profile yet. Until one is the workspace default, connected calls wait for your review.</p>
-          : <ul className="cw-rows">{catalog.profiles.map((profile) => <li key={profile.id}><span><b>{profile.product_name}</b><span>{profile.voice_provider === "sarvam" ? "Sarvam" : "Plivo"} · {profile.retry?.max_attempts} attempts · qualified at {profile.qualified_threshold}+</span></span>
-            {profile.id === catalog.default_profile_id ? <Chip tone="warm">Workspace default</Chip> : <Chip tone="good">Active</Chip>}</li>)}</ul>}
-        <p style={{ margin: "14px 0 0" }}><Link className="cw-link-strong" to={`${base}/qualification`}>Edit profiles and test rules →</Link></p></section>
-      <section className="cw-card"><div className="cw-card-head"><h2>New lead calling</h2></div>
-        <p className="cw-muted" style={{ marginBottom: 12 }}>What happens right after a lead is created.</p>
-        {!calling ? <p className="cw-muted">Loading…</p> : <>
-          <div className="cw-seg" role="group" aria-label="New lead calling">{[["instant", "Call instantly"], ["delay", "After a delay"], ["daily", "At a set time each day"], ["manual", "Don’t call"]].map(([key, label]) =>
-            <button key={key} type="button" aria-pressed={mode === key} disabled={busy === "calling"} onClick={() => pickMode(key)}>{label}</button>)}</div>
-          {mode === "delay" && <label className="cw-label" style={{ marginTop: 12, maxWidth: 220 }}>Call after<select className="cw-input" data-size="sm" aria-label="Call delay" value={calling.initial_delay_seconds} disabled={busy === "calling"}
-            onChange={(event) => saveCalling({ ...calling, initial_delay_seconds: Number(event.target.value) }, "Call delay saved")}>{(DELAYS.some(([value]) => value === Number(calling.initial_delay_seconds)) ? DELAYS : [[Number(calling.initial_delay_seconds), `${calling.initial_delay_seconds} seconds`], ...DELAYS]).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
-          {mode === "daily" && <p className="cw-small" style={{ marginTop: 12 }}>New leads wait for the start of calling hours{calling.calling_window?.start ? ` (${calling.calling_window.start})` : ""}.</p>}
-          {mode === "manual" && <p className="cw-small" style={{ marginTop: 12 }}>Leads are only called when someone presses the call button.</p>}</>}
-        <p style={{ margin: "16px 0 0" }}><Link className="cw-link-strong" to={`${base}/agents/autonomy`}>Daily run, approvals and limits →</Link></p></section>
-    </div>
-
-    <section className="cw-card"><div className="cw-card-head"><h2>AI model</h2></div>
-      <p className="cw-muted" style={{ marginBottom: 0 }}>{ai.model?.label ? <>This workspace uses <b>{ai.model.label}</b>. </> : ""}Change the model in the top bar. The voice agent has its own.</p>
-      <div className="cw-actions" style={{ marginTop: 14, alignItems: "center" }}>
-        <button type="button" className="cw-btn" disabled={["checking", "loading"].includes(ai.state)} onClick={() => ai.run("Reply with exactly AI connection working.", []).catch(() => {})}>{ai.state === "checking" ? "Testing…" : "Test connection"}</button>
-        <p className="cw-small" role="status" aria-live="polite" style={{ margin: 0 }}>{{ loading: "Reading the saved model…", checking: "Sending a short request to the model (up to 60 seconds)…", working: `Working. ${ai.model?.label || "The model"} answered${ai.checkedAt ? ` at ${ai.checkedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}.`,
-          failed: ai.detail || "The model did not answer. Choose another model or try again.", missing: "This model has no provider key on the server, so it cannot answer. Choose another model.", untested: "Not tested yet. Press Test connection to send one short request." }[ai.state]}</p></div></section>
-
+    {dialog === "questions" && <QuestionsModal wsId={ws.id} onClose={() => setDialog("")} />}
+    {dialog === "role" && <NewRoleModal stages={team.stages} busy={busy === "new"} onClose={() => setDialog("")}
+      onCreate={async (body) => { if (await send("new", () => api.post(`/workspaces/${ws.id}/ai-agents`, body), "Role created")) setDialog(""); }} />}
     {open && <AgentDialog agent={open} stages={team.stages} busy={busy === "save"} onClose={() => setEditing("")}
       onSave={async (changes) => { if (await send("save", () => api.patch(`/workspaces/${ws.id}/ai-agents/${open.id}`, changes), "Saved")) setEditing(""); }}
-      onDelete={async () => { if (window.confirm(`Delete ${open.name}?`) && await send("save", () => api.delete(`/workspaces/${ws.id}/ai-agents/${open.id}`), "Agent deleted")) setEditing(""); }} />}
+      onDelete={async () => { if (window.confirm(`Delete ${open.name}?`) && await send("save", () => api.delete(`/workspaces/${ws.id}/ai-agents/${open.id}`), "Role deleted")) setEditing(""); }} />}
   </div>;
 }

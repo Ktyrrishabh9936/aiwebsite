@@ -341,3 +341,26 @@ def test_with_calendly_connected_the_lead_is_emailed_the_booking_link(world):
     assert "Meeting requested: Asha Rao" in to_owner["subject"] and "Calendly link" in to_owner["html"]
     assert "Calendly booking link was emailed" in saved["lead_notes"][-1]["body"]
     assert status["calendly"] == {"connected": True, "url": "https://calendly.com/studio/demo"} and status["calendar"]["provider"] == "calendly"
+
+
+def test_crew_page_gets_first_calls_last_call_and_the_real_settings(world, monkeypatch):
+    async def scenario():
+        ws = await world.db.workspaces.find_one({"_id": ObjectId(world.ws_id)})
+        monkeypatch.setattr(ai_agents, "access", AsyncMock(return_value=(world.db, {"email": "owner@example.com"}, ws)))
+        person = lead("new")
+        person["workspace_id"] = world.ws_id
+        await world.db.crm_leads.insert_one(person)
+        now = ai_ops.utcnow()
+        base = {"workspace_id": world.ws_id, "lead_id": str(person["_id"])}
+        await world.db.plivo_call_sessions.insert_one({**base, "_id": ObjectId(), "auto_triggered": True, "answered_at": None,
+                                                       "created_at": (now - timedelta(hours=3)).isoformat()})
+        await world.db.plivo_call_sessions.insert_one({**base, "_id": ObjectId(), "auto_triggered": True, "answered_at": now.isoformat(), "duration": "242",
+                                                       "call_brief": {"text": "Follow up", "purpose": "follow_up_call"}, "created_at": (now - timedelta(minutes=5)).isoformat()})
+        return await ai_agents.list_agents(world.ws_id, None)
+
+    listed = asyncio.run(scenario())
+    calling = listed["performance"]["calling"]
+    assert (calling["calls_placed"], calling["first_calls_placed"], calling["first_calls_answered"]) == (2, 1, 0)   # the briefed follow-up is not a first call
+    assert calling["last_call"]["answered"] and calling["last_call"]["duration_seconds"] == 242 and calling["last_call"]["lead_id"]
+    assert listed["manager"]["lead_plans"] in {"review", "auto", "off"} and listed["manager"]["max_calls_per_day"] >= 0
+    assert listed["manager"]["plan_calls_today"] == 0 and "max_attempts" in listed["channels"]["calling"]
