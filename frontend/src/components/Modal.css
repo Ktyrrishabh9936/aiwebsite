@@ -1,19 +1,24 @@
-.sm.md-veil { position: fixed; inset: 0; z-index: 95; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(16, 8, 6, 0.72); }
+.sm.md-veil { position: fixed; inset: 0; z-index: 95; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(16, 8, 6, 0.55); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); animation: md-fade 0.15s ease-out; }
+.md-box { animation: md-rise 0.18s ease-out; }
+@keyframes md-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes md-rise { from { opacity: 0; transform: translateY(8px) scale(0.99); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sm.md-veil, .md-box { animation: none; } }
 .md-box { width: 100%; max-width: 560px; max-height: calc(100vh - 48px); display: flex; flex-direction: column; border-radius: var(--sm-radius-feature); background: var(--sm-surface-elevated); border: 1px solid var(--sm-border); box-shadow: 0 40px 100px rgba(0, 0, 0, 0.6); color: var(--sm-text); outline: none; }
 .md-veil[data-size="lg"] .md-box { max-width: 760px; }
-.md-veil[data-size="full"] { padding: 0; }
-.md-veil[data-size="full"] .md-box { max-width: none; height: 100vh; max-height: none; border-radius: 0; border: 0; }
+/* "full" is a large window, not the whole screen: the sidebar and top bar stay visible around it. */
+.md-veil[data-size="full"] { padding: 32px; }
+.md-veil[data-size="full"] .md-box { max-width: 1120px; height: calc(100vh - 64px); max-height: 920px; }
+.md-veil[data-size="full"] .md-box[data-wide] { max-width: 1320px; }
 .md-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 24px 28px 16px; border-bottom: 1px solid var(--sm-border); }
 .md-head h2 { margin: 0; font-size: 22px; line-height: 30px; font-weight: 700; }
 .md-head p { margin: 4px 0 0; font-size: 14px; line-height: 20px; color: var(--sm-text-secondary); }
 .md-close { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; border: 1px solid var(--sm-border); background: transparent; color: var(--sm-text); cursor: pointer; }
 .md-close:hover { background: rgba(255, 255, 255, 0.06); }
 .md-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 28px; display: flex; flex-direction: column; gap: 14px; }
-.md-veil[data-size="full"] .md-body { padding: 24px max(28px, calc((100vw - 960px) / 2)); }
-.md-veil[data-size="full"] .md-head, .md-veil[data-size="full"] .md-foot { padding-left: max(28px, calc((100vw - 960px) / 2)); padding-right: max(28px, calc((100vw - 960px) / 2)); }
 .md-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding: 16px 28px 24px; border-top: 1px solid var(--sm-border); }
 @media (max-width: 640px) {
-  .sm.md-veil { padding: 0; align-items: flex-end; }
+  .sm.md-veil, .md-veil[data-size="full"] { padding: 0; align-items: flex-end; }
+  .md-veil[data-size="full"] .md-box { height: 92vh; }
   .md-box { max-width: none; max-height: 92vh; border-radius: var(--sm-radius-feature) var(--sm-radius-feature) 0 0; }
   .md-head, .md-body, .md-foot { padding-left: 18px; padding-right: 18px; }
 }

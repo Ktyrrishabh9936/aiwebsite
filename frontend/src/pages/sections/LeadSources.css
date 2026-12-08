@@ -159,9 +159,7 @@
 /* Set-ups inside the dialog */
 .sm.st.ls-embed { padding: 0; min-height: 0; background: transparent; }
 .ls-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
-.md-veil[data-size="full"] .md-box[data-wide] .md-head, .md-veil[data-size="full"] .md-box[data-wide] .md-body { padding-left: max(28px, calc((100vw - 1480px) / 2)); padding-right: max(28px, calc((100vw - 1480px) / 2)); }
 .md-body .ls-field .sm-input, .md-body > .sm-input { height: 44px; width: 100%; box-sizing: border-box; color-scheme: dark; }
 .ls-copy p { margin: 0 0 6px; font-size: 12px; color: var(--sm-text-secondary); }
 .ls-copy > div { display: flex; align-items: flex-start; gap: 10px; }
 .ls-copy code { flex: 1; min-width: 0; padding: 10px 12px; border-radius: var(--sm-radius-button); border: 1px solid var(--sm-border); background: var(--sm-bg-secondary); font-size: 12px; line-height: 18px; color: var(--sm-warm-ivory); white-space: pre-wrap; overflow-wrap: anywhere; }
-@media (max-width: 640px) { .md-veil[data-size="full"] .md-box[data-wide] .md-head, .md-veil[data-size="full"] .md-box[data-wide] .md-body { padding-left: 18px; padding-right: 18px; } }

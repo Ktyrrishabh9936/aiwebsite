@@ -159,3 +159,6 @@
 .st-kbd { width: 0; overflow: hidden; opacity: 0; }
 .st-kbd:focus-visible { width: auto; overflow: visible; opacity: 1; }
 
+
+/* AI usage detail opens in place under its card (Plan and usage). */
+.st-usage-detail { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--sm-border); display: flex; flex-direction: column; gap: 18px; min-width: 0; overflow-x: auto; }
