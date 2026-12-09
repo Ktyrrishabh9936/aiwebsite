@@ -401,7 +401,7 @@ export default function WorkspaceLayout() {
         <main id="workspace-content" tabIndex={-1} hidden={agentMode} className={`sh-main ${agentMode ? "hidden" : ""} ${isBlogEditor ? "sh-main-fixed" : ""}`}>
           {/* A page file that is still downloading shows a spinner here; the sidebar and top bar stay on screen. */}
           <Suspense fallback={<div className="sh-page-wait" role="status" aria-label="Loading page"><Loader2 size={20} className="sm-spin" /></div>}>
-            <Outlet key={dataVersion} context={{ ws, setWs, refresh, loadNotes, shell: { analytics, plan, zone, reloadCounts: loadCounts, openAi: () => setAgentMode(true) } }} />
+            <Outlet key={dataVersion} context={{ ws, setWs, refresh, loadNotes, shell: { analytics, plan, zone, reloadCounts: loadCounts, openAi: () => { setAgentVisited(true); setAgentMode(true); } } }} />
           </Suspense>
         </main>
         {agentVisited && <div hidden={!agentMode} className={agentMode ? "sh-main" : "hidden"}><AgentWorkspace key={ws.id} ws={ws} active={agentMode} /></div>}

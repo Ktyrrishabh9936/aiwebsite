@@ -6,7 +6,7 @@ import api from "../lib/api";
 let mockLocation = { pathname: "/app/w/w1", search: "" };
 const mockNavigate = jest.fn();
 jest.mock("react-router-dom", () => ({
-  useParams: () => ({ wsId: "w1" }), useNavigate: () => mockNavigate, useLocation: () => mockLocation, Outlet: () => <div data-testid="page" />,
+  useParams: () => ({ wsId: "w1" }), useNavigate: () => mockNavigate, useLocation: () => mockLocation, Outlet: ({ context }) => <div data-testid="page"><button type="button" onClick={context?.shell?.openAi}>Open AI Manager</button></div>,
   Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a>,
 }), { virtual: true });
 jest.mock("@tanstack/react-query", () => {
@@ -70,6 +70,16 @@ test("the shell shows the sidebar, counts, trial card and switches workspace", a
   expect(mockNavigate).toHaveBeenCalledWith("/app/w/w2");
 
   await act(async () => [...container.querySelectorAll("button")].find((node) => node.textContent === "AI mode").click());
+  expect(container.querySelector('[data-testid="ai-mode"]')).not.toBeNull();
+  expect(container.querySelector("main").hidden).toBe(true);
+});
+
+test("Open AI Manager on a page opens the same AI mode as the top bar switch", async () => {
+  serve();
+  await act(async () => root.render(<WorkspaceLayout />));
+  await flush();
+  expect(container.querySelector('[data-testid="ai-mode"]')).toBeNull();
+  await act(async () => [...container.querySelectorAll("button")].find((node) => node.textContent === "Open AI Manager").click());
   expect(container.querySelector('[data-testid="ai-mode"]')).not.toBeNull();
   expect(container.querySelector("main").hidden).toBe(true);
 });
