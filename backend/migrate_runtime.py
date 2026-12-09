@@ -91,6 +91,8 @@ async def migrate():
         (db.tasks, [("workspace_id", 1), ("source", 1), ("status", 1), ("scheduled_time", 1)], {}),  # follow-ups, due count
         (db.tasks, [("workspace_id", 1), ("lead_id", 1), ("status", 1)], {}),                        # lead insights
         (db.tasks, [("status", 1), ("requires_approval", 1), ("scheduled_time", 1)], {}),            # 5-second scheduler tick
+        (db.site_rate_limits, [("key", 1), ("at", 1)], {}),  # landing site rate limits
+        (db.site_rate_limits, [("expires_at", 1)], {"expireAfterSeconds": 0}),  # old hits clean themselves up
         (db.crm_leads, [("qualification_call.status", 1), ("qualification_call.scheduled_for", 1)], {"sparse": True}),  # scheduler tick, due calls
         (db.crm_leads, [("workspace_id", 1), ("customer_id", 1)], {}),                               # customers and their repeat deals
         (db.crm_leads, [("google_sheet_sync_status", 1), ("google_sheet_sync_next_attempt_at", 1)], {}),  # sheet status retries

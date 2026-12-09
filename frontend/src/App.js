@@ -8,15 +8,20 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import TimezoneBoundary from "./components/TimezoneBoundary";
 
-const Landing = lazy(() => import("./pages/Landing"));
+// The public SalesMars site (src/site): home, calculator, legal pages and the live demo.
+const SiteLayout = lazy(() => import("./site/SiteLayout"));
+const SiteHome = lazy(() => import("./site/pages/Home"));
+const SiteCalculator = lazy(() => import("./site/pages/CalculatorPage"));
+const SiteDemo = lazy(() => import("./site/pages/Demo"));
+const Terms = lazy(() => import("./site/pages/Terms"));
+const Privacy = lazy(() => import("./site/pages/Privacy"));
+const DataPolicy = lazy(() => import("./site/pages/DataPolicy"));
 const CheckDemo = lazy(() => import("./pages/CheckDemo"));
 const Login = lazy(() => import("./pages/Login"));
 const JoinWorkspace = lazy(() => import("./pages/JoinWorkspace"));
 const Register = lazy(() => import("./pages/Register"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
-const Terms = lazy(() => import("./pages/Legal").then((m) => ({ default: m.Terms })));
-const Privacy = lazy(() => import("./pages/Legal").then((m) => ({ default: m.Privacy })));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Onboarding = lazy(() => import("./pages/Onboarding"));
 const Plans = lazy(() => import("./pages/Plans"));
@@ -76,6 +81,12 @@ function CrmRoute() {
   return <Navigate to="../leads" replace />;
 }
 
+/** The site's old /signup address: the app's sign-up page, with the plan, partner code and UTMs kept. */
+function SignupRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={`/register${search}`} replace />;
+}
+
 function Protected() {
   const location = useLocation();
   const { user, ready, connectionError, retryAuth } = useAuth();
@@ -94,15 +105,21 @@ function App() {
             <ApplicationAppearance>
             <Suspense fallback={<div className="min-h-screen grid place-items-center text-muted-foreground">Loading…</div>}>
             <Routes>
-              <Route path="/" element={<Landing />} />
+              <Route element={<SiteLayout />}>
+                <Route path="/" element={<SiteHome />} />
+                <Route path="/calculator" element={<SiteCalculator />} />
+                <Route path="/terms" element={<Terms />} />
+                <Route path="/privacy" element={<Privacy />} />
+                <Route path="/data-policy" element={<DataPolicy />} />
+                <Route path="/demo/:id" element={<SiteDemo />} />
+              </Route>
+              <Route path="/signup" element={<SignupRedirect />} />
               <Route path="/check-demo" element={<CheckDemo />} />
               <Route path="/login" element={<Login />} />
               <Route path="/join/:token" element={<JoinWorkspace />} />
               <Route path="/register" element={<Register />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/reset-password" element={<ResetPassword />} />
-              <Route path="/terms" element={<Terms />} />
-              <Route path="/privacy" element={<Privacy />} />
               <Route path="/blog/:slug" element={<PublicBlog />} />
               <Route path="/plan" element={<PlanApproval />} />
               <Route path="/approve" element={<OwnerApproval />} />

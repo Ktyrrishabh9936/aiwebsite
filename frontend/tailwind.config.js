@@ -18,6 +18,12 @@ module.exports = {
         sm: 'calc(var(--radius) - 4px)'
       },
       colors: {
+        // SalesMars public site (src/site): its own tokens, prefixed so they never change the app's colours.
+        site: {
+          space: '#100806', bg2: '#17110f', surface: '#1d1411', elevated: '#24120d', hover: '#2c1b15', line: '#3a2a23',
+          mars: '#ff5a1f', 'mars-hover': '#ff7a45', amber: '#ff9a30', ivory: '#f5f0e8', sub: '#b9a99c', muted: '#817268',
+          ok: '#47c78a', warn: '#f4b44d', err: '#ff5b52', info: '#64a9ff',
+        },
         background: 'hsl(var(--background))',
         foreground: 'hsl(var(--foreground))',
         card: {

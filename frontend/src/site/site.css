@@ -1,0 +1,60 @@
+/* SalesMars public site. Everything is scoped under .site so the app keeps its own look.
+   Colours come from tailwind.config.js (colors.site.*); this file holds the site's shared classes.
+   It is imported before index.css (see index.js) and its class rules weigh one class, like Tailwind's
+   components layer: Tailwind utilities on the same element still win, as on the original site. */
+
+html.site-html { scroll-behavior: smooth; scroll-padding-top: 80px; background: #100806; }
+html.site-html body { background: #100806; }
+
+.site {
+  --color-space: #100806; --color-bg2: #17110f; --color-surface: #1d1411; --color-elevated: #24120d; --color-hover: #2c1b15;
+  --color-line: #3a2a23; --color-mars: #ff5a1f; --color-mars-hover: #ff7a45; --color-amber: #ff9a30; --color-ivory: #f5f0e8;
+  --color-sub: #b9a99c; --color-muted: #817268; --color-ok: #47c78a; --color-warn: #f4b44d; --color-err: #ff5b52; --color-info: #64a9ff;
+  min-height: 100vh;
+  background: var(--color-space);
+  color: var(--color-ivory);
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
+}
+/* Tailwind 4 (the site's original) draws borders in the current colour; Tailwind 3 uses a light grey. */
+.site *, .site ::before, .site ::after { border-color: currentColor; }
+.site :focus-visible { outline: 2px solid var(--color-mars); outline-offset: 3px; }
+/* The app's base styles give headings Cabinet Grotesk and selections the app blue: the site keeps Inter and the browser's own. */
+.site :is(h1, h2, h3, h4, h5, h6) { font-family: inherit; }
+.site ::selection { background: Highlight; color: HighlightText; }
+/* The setup dialog is a native <dialog>: give it the site font too. */
+.site dialog { font-family: inherit; color: var(--color-ivory); }
+
+:where(.site) .wrap { max-width: 1200px; margin: 0 auto; padding: 0 40px; }
+@media (max-width: 680px) { :where(.site) .wrap { padding: 0 16px; } }
+
+:where(.site) .eyebrow { margin: 0 0 12px; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--color-amber); }
+:where(.site) .h2 { font-size: 44px; line-height: 52px; font-weight: 800; letter-spacing: -0.02em; }
+@media (max-width: 680px) { :where(.site) .h2 { font-size: 30px; line-height: 36px; } }
+
+:where(.site) .btn-pri { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 10px; background: var(--color-mars); color: var(--color-space); font-weight: 600; transition: background .15s; }
+:where(.site) .btn-pri:hover { background: var(--color-mars-hover); }
+:where(.site) .btn-sec { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 10px; border: 1px solid var(--color-muted); background: var(--color-surface); color: var(--color-ivory); font-weight: 500; transition: background .15s, border-color .15s; }
+:where(.site) .btn-sec:hover { background: var(--color-hover); border-color: var(--color-sub); }
+:where(.site) .card { border-radius: 18px; background: var(--color-surface); border: 1px solid var(--color-line); }
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(.site) .pulse { animation: site-pulse 1.6s ease-in-out infinite; }
+  :where(.site) .rise { animation: site-rise .35s ease-out; }
+  :where(.site) .reveal { opacity: 0; transform: translateY(16px); transition: opacity .6s ease-out, transform .6s ease-out; }
+  :where(.site) .reveal.in { opacity: 1; transform: none; }
+  :where(.site) .wave { animation: site-wave 0.9s ease-in-out infinite; }
+  :where(.site) .ringout { animation: site-ringout 1.4s ease-out infinite; }
+}
+@keyframes site-wave { 0%, 100% { height: 4px; } 50% { height: 28px; } }
+@keyframes site-ringout { from { transform: scale(1); opacity: .8; } to { transform: scale(1.6); opacity: 0; } }
+@keyframes site-pulse { 50% { opacity: .3; } }
+@keyframes site-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+:where(.site) .legal h2 { margin: 40px 0 12px; font-size: 22px; line-height: 30px; font-weight: 700; color: var(--color-ivory); }
+:where(.site) .legal p, :where(.site) .legal li { color: var(--color-sub); font-size: 16px; line-height: 26px; }
+:where(.site) .legal p + p { margin-top: 12px; }
+:where(.site) .legal ul { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; padding-left: 20px; list-style: disc; }
+:where(.site) .legal b { color: var(--color-ivory); font-weight: 600; }
+:where(.site) .legal a { color: var(--color-amber); text-decoration: underline; text-underline-offset: 3px; }

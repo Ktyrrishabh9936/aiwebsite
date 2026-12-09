@@ -1323,6 +1323,8 @@ from lead_forms import router as lead_forms_router, public_router as lead_forms_
 api.include_router(onboarding_router)
 api.include_router(lead_forms_router)
 api.include_router(lead_forms_public_router)
+from site_api import router as site_router  # public landing site: live demo, setup requests
+api.include_router(site_router)
 from connectors import router as connectors_router
 from ai_ops import router as ai_ops_router, public_router as ai_ops_public_router, ai_ops_loop
 from ai_agents import router as ai_agents_router
