@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { DESCRIPTION, TITLE } from "./content";
 
-export const SITE_URL = (process.env.REACT_APP_SITE_URL || "https://ainativemanager.vercel.app").replace(/\/+$/, "");
+export const SITE_URL = (process.env.REACT_APP_SITE_URL || "https://salesmars.si").replace(/\/+$/, "");
 
 function setTag(selector, attr, key, value) {
   let tag = document.head.querySelector(selector);

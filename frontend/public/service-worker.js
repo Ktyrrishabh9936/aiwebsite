@@ -11,7 +11,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("push", (event) => {
   let payload = {};
   try { payload = event.data?.json() || {}; } catch { /* Show a fallback for an empty payload. */ }
-  event.waitUntil(self.registration.showNotification(payload.title || "Arevei follow-up", {
+  event.waitUntil(self.registration.showNotification(payload.title || "SalesMars follow-up", {
     body: payload.body || "You have a follow-up reminder.",
     icon: new URL("pwa-icon-192.png", self.registration.scope).href,
     badge: new URL("pwa-icon-192.png", self.registration.scope).href,

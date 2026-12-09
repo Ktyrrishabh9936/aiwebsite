@@ -46,7 +46,7 @@ export default function Embed() {
       .finally(() => setPreviewLoading(false));
   }, [ws.id]);
 
-  const scriptSnippet = `<!-- Arevei Blog System - uses a publishable read-only blog key -->
+  const scriptSnippet = `<!-- SalesMars Blog System - uses a publishable read-only blog key -->
 <div id="arevei-blog"></div>
 <script src="${backend}/api/embed/widget.js?key=${key}" defer></script>`;
 
@@ -95,7 +95,7 @@ GET ${backend}/api/public/blog/{slug}`;
       <div>
         <h1 className="font-display text-3xl font-black tracking-tight">Add Blog System</h1>
         <p className="text-muted-foreground mt-1">
-          Drop your Arevei-managed blog into any codebase. This app stays the control panel - you write and publish here,
+          Drop your SalesMars-managed blog into any codebase. This app stays the control panel - you write and publish here,
           it appears there automatically through a frontend-safe read-only key. {count} published post{count === 1 ? "" : "s"} live.
         </p>
       </div>
@@ -111,7 +111,7 @@ GET ${backend}/api/public/blog/{slug}`;
       </div>
 
       <div className="rounded-md border border-border bg-secondary/30 p-4 text-sm leading-6 text-muted-foreground">
-        This key is safe to place in frontend code because it can only read published blog content. Private Arevei auth tokens, admin keys, and model provider keys should never be added to customer codebases.
+        This key is safe to place in frontend code because it can only read published blog content. Private SalesMars auth tokens, admin keys, and model provider keys should never be added to customer codebases.
       </div>
 
       <Tabs defaultValue="script">

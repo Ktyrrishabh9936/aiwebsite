@@ -38,7 +38,7 @@ test("shows the trial agent, the channels and opens the existing voice setup", a
   await act(async () => root.render(<SettingsVoice />));
   await flush();
   expect(container.querySelector('[aria-label="Settings sections"] [aria-current="page"]').textContent).toBe("Voice & channels");
-  expect(container.querySelector(".st-active").textContent).toContain("Arevei trial agentSarvam · calls as Northlight Studio · nothing to set up3 of 5 free calls left");
+  expect(container.querySelector(".st-active").textContent).toContain("SalesMars trial agentSarvam · calls as Northlight Studio · nothing to set up3 of 5 free calls left");
   expect(container.querySelectorAll(".st-pips span[data-used]").length).toBe(2);
   expect([...container.querySelectorAll(".st-rows li")].map((row) => row.textContent)).toEqual(["EmailGoogle · sarah@northlight.studioConnected", "CalendarGoogle Calendar · sarah@northlight.studioConnected",
     "CalendlyYour booking linkNot set", "SMSTwilioNot set", "WhatsAppOpens WhatsApp with the message ready: you send itNo setup needed"]);

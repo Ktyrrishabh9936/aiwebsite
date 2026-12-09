@@ -70,7 +70,7 @@ function TrialBanner({ data }) {
     <div className="pl-trial-main"><PhoneMark /><div>
       <p className="pl-trial-title">{ended ? "Your free trial has ended" : `Free trial · ${trial.calls_left} of ${trial.calls_total} AI calls left`}</p>
       <p className="pl-trial-sub">{ended ? "You’re on the Free plan — your leads and settings stay. Choose a plan and connect your own voice agent to keep calling."
-        : `Calls use Arevei’s voice agent. When your trial ends you move to the Free plan — your leads and settings stay.${trial.status === "active" ? ` ${trial.days_left} day${trial.days_left === 1 ? "" : "s"} left to use them.` : ""}`}</p>
+        : `Calls use the SalesMars voice agent. When your trial ends you move to the Free plan — your leads and settings stay.${trial.status === "active" ? ` ${trial.days_left} day${trial.days_left === 1 ? "" : "s"} left to use them.` : ""}`}</p>
     </div></div>
     <div className="pl-pips" role="img" aria-label={`${trial.calls_used} of ${trial.calls_total} calls used`}>{Array.from({ length: trial.calls_total }, (_, i) => <span key={i} data-used={i < trial.calls_used || undefined} />)}</div>
   </section>;
@@ -150,7 +150,7 @@ export default function Plans() {
     setBusy(`request:${kind}`);
     try {
       await api.post("/plans/requests", { kind, plan: plan || null, workspace_id: wsId || null });
-      setNotice({ tone: "ok", text: kind === "upgrade" ? "Request sent. The Arevei team will contact you to switch on your plan." : "Request sent. The Arevei team will contact you with a quote." });
+      setNotice({ tone: "ok", text: kind === "upgrade" ? "Request sent. The SalesMars team will contact you to switch on your plan." : "Request sent. The SalesMars team will contact you with a quote." });
     } catch (e) { setNotice({ tone: "error", text: formatError(e.response?.data?.detail || e.message) }); }
     finally { setBusy(""); }
   };
@@ -236,7 +236,7 @@ export default function Plans() {
 
     <div className="pl-extra">
       <section className="pl-panel pl-dfy" aria-labelledby="dfy">
-        <div><p className="pl-eyebrow">OFFICIAL PARTNER · AREVEI</p><h2 id="dfy">Done-for-you setup</h2><p>Arevei sets up your campaign end to end: lead sources, AI agent, questions, follow-ups and testing. Priced per campaign — and it costs less on higher plans.</p></div>
+        <div><p className="pl-eyebrow">SALESMARS TEAM</p><h2 id="dfy">Done-for-you setup</h2><p>Our team sets up your campaign end to end: lead sources, AI agent, questions, follow-ups and testing. Priced per campaign — and it costs less on higher plans.</p></div>
         <button type="button" className="pl-btn" data-kind="accent" onClick={() => sendRequest("setup_quote")} disabled={busy === "request:setup_quote"}>Get a quote</button>
       </section>
       <section className="pl-panel pl-coupon" aria-labelledby="cp">

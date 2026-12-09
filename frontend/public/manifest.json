@@ -1,7 +1,7 @@
 {
   "id": "./app",
-  "name": "Arevei AI Manager",
-  "short_name": "AI Manager",
+  "name": "SalesMars",
+  "short_name": "SalesMars",
   "description": "Your AI-native sales manager.",
   "start_url": "./app",
   "scope": "./",

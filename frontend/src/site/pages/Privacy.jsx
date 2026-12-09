@@ -9,7 +9,7 @@ const metadata = {
 };
 export default function Page() {
     useMeta({ title: metadata.title, description: metadata.description, path: "/privacy" });
-    return (<LegalPage title="Privacy policy" intro={`This policy explains what personal data ${COMPANY.legalName} (“${COMPANY.tradeName}”, “we”, “us”) collects when you use the SalesMars website and live demo, why we collect it, and the choices you have.`}>
+    return (<LegalPage title="Privacy policy" intro={`This policy explains what personal data ${COMPANY.legalName} (“${COMPANY.brand}”, “we”, “us”) collects when you use the SalesMars website and live demo, why we collect it, and the choices you have.`}>
       <h2>Who we are</h2>
       <p>SalesMars is a product of {COMPANY.tradeName}, a brand of {COMPANY.legalName}, India. For data on this website we decide how it is used. For leads our customers manage in SalesMars, see our <Link href="/data-policy">data policy</Link>.</p>
 

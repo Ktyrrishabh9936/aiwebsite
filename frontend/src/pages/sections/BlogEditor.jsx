@@ -123,7 +123,7 @@ export default function BlogEditor() {
       title: blog.title,
       excerpt: blog.excerpt || "",
       hero_image: blog.hero_image || "",
-      author: blog.author || "Arevei AI",
+      author: blog.author || "SalesMars AI",
       read_time: blog.read_time || "5 min read",
       tags: blog.tags || [],
       blocks: htmlToBlocks(contentHtml),

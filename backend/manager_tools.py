@@ -43,7 +43,7 @@ CORE_TOOLS = [
          {"lead_id": ID}, ["lead_id"], agent="Follow-up specialist", page="crm"),
     tool("start_initial_qualification", "Delegating initial qualification", "AI Agents", "Start initial qualification only when explicitly instructed. Follow-up calls belong to humans. Returns acceptance, not a finished call.",
          {"lead_id": ID}, ["lead_id"], writes=True, agent="Qualification agent", page="crm"),
-    tool("get_product_help", "Checking Arevei product guide", "Help", "Look up how Arevei features work, why they help and how to set them up (AI Manager, Brain, strategy, CRM, qualification, voice agent, SMS, WhatsApp, Ads to CRM, Landing Page Forms, sales team, properties, notifications, billing). Use for any question about the product itself or what to set up next.",
+    tool("get_product_help", "Checking the SalesMars product guide", "Help", "Look up how SalesMars features work, why they help and how to set them up (AI Manager, Brain, strategy, CRM, qualification, voice agent, SMS, WhatsApp, Ads to CRM, Landing Page Forms, sales team, properties, notifications, billing). Use for any question about the product itself or what to set up next.",
          {"question": {"type": "string", "minLength": 1, "maxLength": 500}}, ["question"]),
     tool("get_qualification_status", "Checking qualification progress", "AI Agents", "Read the latest initial qualification session and outcome.",
          {"lead_id": ID}, ["lead_id"], agent="Qualification agent", page="crm"),
@@ -273,7 +273,7 @@ class ManagerTools(PageTools):
                     "session_id": result.get("session_id"), "state": result.get("status", "started"), "provider": result.get("provider"), "message": "Qualification requested; call outcome is pending."}
         if name == "get_product_help":
             import product_knowledge
-            matches = product_knowledge.search(args["question"], limit=2) or [product_knowledge.get("getting-started-with-arevei")]
+            matches = product_knowledge.search(args["question"], limit=2) or [product_knowledge.get("getting-started-with-salesmars")]
             return {"docs": [m for m in matches if m], "contact": {"name": "arevei", "email": "admin@arevei.com"}}
         if name == "get_qualification_status":
             lead = await self.lead(args["lead_id"])

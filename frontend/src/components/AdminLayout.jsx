@@ -42,12 +42,12 @@ export default function AdminLayout({ current, title, subtitle, actions, childre
   }, [name]);
   return <div className="sm al">
     <aside className="al-side">
-      <div className="al-brand"><Link className="sm-logo" to="/app" aria-label="Back to the app"><SalesMarsMark />SalesMars</Link><span>AREVEI ADMIN</span></div>
+      <div className="al-brand"><Link className="sm-logo" to="/app" aria-label="Back to the app"><SalesMarsMark />SalesMars</Link><span>ADMIN</span></div>
       <nav aria-label="Admin" className="al-nav">{NAV.map(([label, to]) => <Link key={label} to={to} aria-current={current === label ? "page" : undefined}>{label}</Link>)}</nav>
       <Link className="al-back" to="/app">← Back to the app</Link>
     </aside>
     <div className="al-pad">
-      {user?.role !== "admin" ? <p role="alert" className="sm-alert">This area is for the Arevei team only.</p> : <>
+      {user?.role !== "admin" ? <p role="alert" className="sm-alert">This area is for the SalesMars team only.</p> : <>
         <header className="al-head"><div><h1>{title}</h1><p>{subtitle}</p></div>{actions && <div className="al-actions">{actions}</div>}</header>
         {children}
       </>}

@@ -56,7 +56,7 @@ You are the voice lead-qualification assistant for {business_name}.
 Every call receives exactly these three String variables:
 - lead_name: the lead's name
 - lead_phone: the lead's phone number; use it for reference only and never read it aloud unless confirmation is necessary
-- lead_context: a factual briefing prepared by AREVEI from the campaign form and CRM history
+- lead_context: a factual briefing prepared by SalesMars from the campaign form and CRM history
 
 # OBJECTIVE
 {objective}
@@ -81,12 +81,12 @@ Every call receives exactly these three String variables:
 {INBOUND_PROMPT_BASIC}
 
 # RESULT
-Capture the qualification facts required by the agent's existing output variables so AREVEI can update the CRM after the call."""
+Capture the qualification facts required by the agent's existing output variables so SalesMars can update the CRM after the call."""
 
 
 def sarvam_setup_prompt(business_name, offer, objective, instructions):
     runtime_prompt = sarvam_runtime_prompt(business_name, offer, objective, instructions)
-    return f"""Configure this Sarvam voice agent for AREVEI lead qualification.
+    return f"""Configure this Sarvam voice agent for SalesMars lead qualification.
 
 # REQUIRED CONFIGURATION CHANGES
 1. Preserve every existing final/output variable exactly as it is. Do not remove, rename, retype, or replace any output variable because the current CRM qualification callback already depends on it.
@@ -126,7 +126,7 @@ def sarvam_output_setup_prompt():
 # IMPORTANT
 - Keep the existing input variables and runtime instructions unchanged.
 - Create the final agent variables listed below as flat top-level variables, all with type String.
-- Do not create qualification score, lead status, category, temperature, or next-action outputs. AREVEI calculates those itself.
+- Do not create qualification score, lead status, category, temperature, or next-action outputs. SalesMars calculates those itself.
 - Populate outputs only from facts explicitly stated or reliably confirmed during the call.
 - Leave nullable fields empty when unknown. Never guess missing values.
 - Show the proposed output-variable configuration for review before committing it.
@@ -293,12 +293,12 @@ async def sarvam_setup_guide(ws_id: str, request: Request, body: SarvamSetupGuid
             "Open the existing agent, or duplicate it, in Sarvam's AI agent builder and paste this setup prompt into the builder chat.",
             "Review Sarvam's proposed changes: it should configure only lead_name, lead_phone, and lead_context as String inputs while leaving every existing output variable unchanged.",
             "Test the updated agent in Sarvam and commit a new version.",
-            "Paste the committed App ID, version, connection, phone number, and API key into AREVEI.",
+            "Paste the committed App ID, version, connection, phone number, and API key into SalesMars.",
             "Select Lead context (recommended), save, test the connection, then place one test call.",
         ],
         "fresh_agent_steps": [
             "First paste the main setup prompt into Sarvam's AI agent builder.",
-            "Then paste the separate output-variable prompt so Sarvam configures AREVEI's standard qualification results.",
+            "Then paste the separate output-variable prompt so Sarvam configures the SalesMars standard qualification results.",
             "Review the input and output changes, test the complete agent, and commit a version.",
         ],
     }

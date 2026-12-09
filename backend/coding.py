@@ -98,7 +98,7 @@ SCAFFOLDS = {
         "index.html": (
             "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\" />\n"
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n"
-            "<title>Arevei App</title>\n</head>\n<body>\n<div id=\"root\"></div>\n"
+            "<title>SalesMars App</title>\n</head>\n<body>\n<div id=\"root\"></div>\n"
             "<script type=\"module\" src=\"/src/main.jsx\"></script>\n</body>\n</html>\n"
         ),
         "src/main.jsx": (
@@ -111,8 +111,8 @@ SCAFFOLDS = {
             "  return (\n"
             "    <main className=\"shell\">\n"
             "      <section className=\"hero\">\n"
-            "        <p className=\"eyebrow\">Arevei starter</p>\n"
-            "        <h1>Welcome to your Arevei app</h1>\n"
+            "        <p className=\"eyebrow\">SalesMars starter</p>\n"
+            "        <h1>Welcome to your SalesMars app</h1>\n"
             "        <p className=\"lead\">A polished React canvas is ready. Ask the coding agent to turn this into a product, portfolio, store, dashboard, or game.</p>\n"
             "        <div className=\"actions\">\n"
             "          <a href=\"#features\">Explore starter</a>\n"
@@ -149,7 +149,7 @@ SCAFFOLDS = {
             "import http from 'http'\n\n"
             "const server = http.createServer((req, res) => {\n"
             "  res.writeHead(200, { 'Content-Type': 'text/html' })\n"
-            "  res.end('<h1>Arevei Node server</h1><p>Ask the agent to build your API or app.</p>')\n"
+            "  res.end('<h1>SalesMars Node server</h1><p>Ask the agent to build your API or app.</p>')\n"
             "})\n\n"
             "server.listen(5173, '0.0.0.0', () => console.log('listening on 5173'))\n"
         ),
@@ -158,12 +158,12 @@ SCAFFOLDS = {
         "index.html": (
             "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\" />\n"
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n"
-            "<title>Arevei Site</title>\n<style>body{font-family:system-ui;background:#0a0a0a;color:#f5f5f5;display:grid;place-items:center;height:100vh;margin:0;text-align:center}</style>\n"
-            "</head>\n<body>\n<div><h1>Welcome to your Arevei site</h1><p>Ask the agent to build anything.</p></div>\n</body>\n</html>\n"
+            "<title>SalesMars Site</title>\n<style>body{font-family:system-ui;background:#0a0a0a;color:#f5f5f5;display:grid;place-items:center;height:100vh;margin:0;text-align:center}</style>\n"
+            "</head>\n<body>\n<div><h1>Welcome to your SalesMars site</h1><p>Ask the agent to build anything.</p></div>\n</body>\n</html>\n"
         ),
     },
     "blank": {
-        "README.md": "# New Arevei project\n\nThis is a blank sandbox. Ask the coding agent to build anything in any language or framework — it controls the full filesystem, config, and terminal.\n",
+        "README.md": "# New SalesMars project\n\nThis is a blank sandbox. Ask the coding agent to build anything in any language or framework — it controls the full filesystem, config, and terminal.\n",
     },
 }
 TEMPLATES = list(SCAFFOLDS.keys())
@@ -231,14 +231,14 @@ def build_coding_router(db):
             "widget_script": f"<div id=\"arevei-blog\"></div>\n<script src=\"{api_base}/api/embed/widget.js?key={key}\" defer></script>",
             "security_notes": [
                 "This is a frontend-safe publishable key for reading published blogs only.",
-                "Do not add private Arevei auth tokens, user tokens, admin keys, provider keys, or environment secrets.",
+                "Do not add private SalesMars auth tokens, user tokens, admin keys, provider keys, or environment secrets.",
                 "Use only public blog endpoints in customer codebases.",
             ],
             "integration_rules": [
                 "Inspect the repo first and preserve its framework, routing, styling, spacing, typography, and component conventions.",
                 "Add loading, empty, and error states.",
                 "Never expose draft blogs or admin controls in the external project.",
-                "Use real data from the public Arevei blog endpoints. Do not hardcode sample blog posts unless the API response is empty.",
+                "Use real data from the public SalesMars blog endpoints. Do not hardcode sample blog posts unless the API response is empty.",
                 "If a previous implementation added placeholder blog data, replace it with API-backed rendering.",
             ],
         }
@@ -247,7 +247,7 @@ def build_coding_router(db):
         if not ctx:
             return ""
         return (
-            "\n\nAREVEI BLOG INTEGRATION CONTEXT\n"
+            "\n\nSALESMARS BLOG INTEGRATION CONTEXT\n"
             f"Workspace: {ctx['workspace_name']}\n"
             f"Publishable Blog Key: {ctx['publishable_blog_key']}\n"
             f"API Base URL: {ctx['api_base_url']}\n"
@@ -256,13 +256,13 @@ def build_coding_router(db):
             f"Widget snippet for static sites:\n{ctx['widget_script']}\n\n"
             "Security rules:\n"
             "- This is a frontend-safe publishable key for reading published blogs only.\n"
-            "- Do not add private Arevei auth tokens, user tokens, admin keys, provider keys, or environment secrets.\n"
-            "- Do not create/edit/publish/delete Arevei blogs from the customer codebase.\n\n"
+            "- Do not add private SalesMars auth tokens, user tokens, admin keys, provider keys, or environment secrets.\n"
+            "- Do not create/edit/publish/delete SalesMars blogs from the customer codebase.\n\n"
             "Implementation rules:\n"
             "- Inspect the repository before editing and match its current framework and design language.\n"
             "- Prefer a native integration for the stack; use the widget only for simple static sites or unknown stacks.\n"
             "- Add loading, empty, and error states for the blog UI.\n"
-            "- Fetch real published posts from the Arevei public API.\n"
+            "- Fetch real published posts from the SalesMars public API.\n"
             "- Do not hardcode fake/sample blog posts unless the API returns an empty list.\n"
             "- If placeholder blog posts already exist in the project, replace them with API-backed rendering.\n"
         )

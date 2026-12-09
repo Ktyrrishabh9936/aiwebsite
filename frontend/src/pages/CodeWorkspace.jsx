@@ -189,7 +189,7 @@ export default function CodeWorkspace() {
 
   const changeModel = async (id) => { const r = await api.patch(`/code/projects/${pid}`, { model_id: id }); setProject(r.data); };
   const sync = () => { loadFiles(); loadProject(); toast.success("Sandbox synced"); };
-  const blogIntegrationPrompt = "Integrate this project with my Arevei blog system using the current workspace publishable blog API. Inspect the repo first, match the existing UI/design/routing style, remove any fake or hardcoded placeholder blog posts, fetch real published posts from the Arevei public API, add blog list and article detail UI when the stack supports it, render a proper empty state if no posts are returned, and do not add any private tokens or secrets.";
+  const blogIntegrationPrompt = "Integrate this project with my SalesMars blog system using the current workspace publishable blog API. Inspect the repo first, match the existing UI/design/routing style, remove any fake or hardcoded placeholder blog posts, fetch real published posts from the SalesMars public API, add blog list and article detail UI when the stack supports it, render a proper empty state if no posts are returned, and do not add any private tokens or secrets.";
   const integrateBlogs = async () => {
     try {
       await api.get(`/code/projects/${pid}/blog-context`);
@@ -285,7 +285,7 @@ export default function CodeWorkspace() {
             <DialogTitle className="font-display">Choose blog workspace</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">Choose which Arevei workspace should supply published blog posts for this code project.</p>
+            <p className="text-sm text-muted-foreground">Choose which SalesMars workspace should supply published blog posts for this code project.</p>
             <div className="space-y-2">
               {workspaces.map((workspace) => (
                 <button

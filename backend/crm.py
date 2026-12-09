@@ -79,7 +79,7 @@ DEFAULT_TEMPLATE = {
     ),
 }
 DEFAULT_ORGANIZATION = {
-    "company_name": "Arevei Realty",
+    "company_name": "Your company name",
     "logo_url": "",
     "address": "Add your company address",
     "phone": "",

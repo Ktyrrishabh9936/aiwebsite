@@ -330,7 +330,7 @@ export function Footer() {
         </div>
       </div>
       <div className="border-t border-site-hover">
-        <p className="wrap py-5 text-[12px] text-site-muted">© 2026 {COMPANY.legalName}. {COMPANY.brand} is a product of {COMPANY.tradeName}, a brand of {COMPANY.legalName}.</p>
+        <p className="wrap py-5 text-[12px] text-site-muted">© 2026 {COMPANY.legalName}. {COMPANY.brand} by {COMPANY.tradeName}.</p>
       </div>
     </footer>);
 }

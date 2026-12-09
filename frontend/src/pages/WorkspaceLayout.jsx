@@ -327,9 +327,9 @@ export default function WorkspaceLayout() {
         <div className="sh-links"><Link to={`${base}/settings/usage`}>Plan and usage</Link><Link to={`/app/plans?ws=${wsId}`}>Plans and billing</Link>
           <Link to={`${base}/settings/workspace`}>Workspaces</Link><Link to={`${base}/settings`}>Settings</Link></div>
         <div className="sh-model"><span>What’s new</span><ProductUpdates userId={user?.id} wsId={wsId} onExplore={(path) => { setPanel(""); navigate(path); }} /></div>
-        {user?.role === "admin" && <p className="sh-panel-label">AREVEI TOOLS</p>}
+        {user?.role === "admin" && <p className="sh-panel-label">ADMIN TOOLS</p>}
         {user?.role === "admin" && <div className="sh-links">{TOOLS.map(([to, label]) => <Link key={to} to={`${base}/${to}`}>{label}</Link>)}</div>}
-        <div className="sh-links sh-links-end">{user?.role === "admin" && <Link to="/app/admin/metrics">Arevei admin</Link>}
+        <div className="sh-links sh-links-end">{user?.role === "admin" && <Link to="/app/admin/metrics">Admin</Link>}
           <button type="button" data-testid="account-logout" onClick={signOut}>Log out</button></div>
       </div>}
     </div>
@@ -359,7 +359,7 @@ export default function WorkspaceLayout() {
             <div className="sh-who"><span className="sh-avatar" aria-hidden="true">{initial}</span><span><b>{user?.name || "Account"}</b><span>{user?.email}</span></span></div>
             <div className="sh-links"><Link to={`/app/plans?ws=${wsId}`}>Plans and billing</Link><Link to={`${base}/settings/workspace`}>Workspaces</Link>
               {user?.role === "admin" && TOOLS.map(([to, label]) => <Link key={to} to={`${base}/${to}`}>{label}</Link>)}
-              {user?.role === "admin" && <Link to="/app/admin/metrics">Arevei admin</Link>}
+              {user?.role === "admin" && <Link to="/app/admin/metrics">Admin</Link>}
               <button type="button" data-testid="drawer-logout" onClick={signOut}>Log out</button></div>
           </div>
         </div>

@@ -141,15 +141,37 @@ def _layout(*, theme, header_html, body_html, title="", eyebrow="", cta_label=No
 </html>"""
 
 
+PUBLIC_APP_URL = "https://ainativemanager.vercel.app"
+
+
+def email_logo_url():
+    """The SalesMars mark (frontend/public/email-logo.png) as an absolute address a mail client can load.
+
+    EMAIL_LOGO_URL overrides it. Otherwise it is served by the web app at FRONTEND_URL; a local
+    FRONTEND_URL (localhost) cannot be reached from an inbox, so the public app address is used.
+    """
+    override = os.environ.get("EMAIL_LOGO_URL", "").strip()
+    if override:
+        return override
+    base = frontend_url()
+    if re.search(r"//(localhost|127\.0\.0\.1|0\.0\.0\.0)(:|/|$)", base):
+        base = PUBLIC_APP_URL
+    return f"{base}/email-logo.png"
+
+
 def _wordmark():
+    """SalesMars header: the real mark (orange planet with its ring) and the name, as in the site's emails."""
+    logo = html.escape(email_logo_url(), quote=True)
     return (f'<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>'
-            f'<td width="18" height="18" bgcolor="{SM["accent"]}" style="width:18px;height:18px;line-height:18px;font-size:0;background:{SM["accent"]};border-radius:9px">&nbsp;</td>'
-            f'<td style="padding-left:10px;font-family:{FONT};font-size:19px;line-height:24px;font-weight:700;color:{SM["text"]}">SalesMars</td></tr></table>')
+            f'<td width="32" style="width:32px;vertical-align:middle"><img src="{logo}" width="32" height="32" alt="SalesMars" '
+            f'style="display:block;width:32px;height:32px;border:0;outline:none;text-decoration:none;border-radius:7px"></td>'
+            f'<td style="padding-left:10px;vertical-align:middle;font-family:{FONT};font-size:20px;line-height:24px;font-weight:800;'
+            f'letter-spacing:-.02em;color:{SM["text"]}">SalesMars</td></tr></table>')
 
 
 def _base_email(title, eyebrow, body_html, cta_label=None, cta_url=None, *, preheader="", footer=""):
     """An email to an owner or team member, in the SalesMars look."""
-    footer_html = html.escape(footer) if footer else "This email was sent by SalesMars, a product of Arevei. If you did not request it, you can safely ignore it."
+    footer_html = html.escape(footer) if footer else "Sent by SalesMars (salesmars.si), by Arevei. If you did not request this, you can ignore it."
     return _layout(theme="salesmars", header_html=_wordmark(), title=title, eyebrow=eyebrow, body_html=body_html,
                    cta_label=cta_label, cta_url=cta_url, footer_html=footer_html, preheader=preheader)
 

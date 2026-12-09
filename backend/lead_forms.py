@@ -276,7 +276,7 @@ async def send_test(ws_id: str, form_id: str, request: Request, body: dict = Bod
     db = db_from(request)
     doc = await owned_form(db, ws_id, form_id)
     payload = {
-        "full_name": (body or {}).get("full_name") or "Test Lead (Arevei)",
+        "full_name": (body or {}).get("full_name") or "Test Lead (SalesMars)",
         "email": (body or {}).get("email") or "test.lead@example.com",
         "phone": (body or {}).get("phone") or "9876543210",
         "country_code": (body or {}).get("country_code") or doc["fields"]["phone"].get("default_country", "IN"),
@@ -737,7 +737,7 @@ EMBED_JS = r"""
     form.appendChild(hp);
     var gen = el("div", {"class": "gen", role: "alert"}); form.appendChild(gen);
     var btn = el("button", {type: "submit", text: a.button_label || "Submit"}); form.appendChild(btn);
-    form.appendChild(el("div", {"class": "pw", text: "Secured by Arevei"}));
+    form.appendChild(el("div", {"class": "pw", text: "Secured by SalesMars"}));
     var sid = uid();
     form.addEventListener("submit", function(e){
       e.preventDefault();

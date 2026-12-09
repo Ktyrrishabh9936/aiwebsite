@@ -104,7 +104,7 @@ export function LiveDemo({ country }) {
             <div className="flex flex-col gap-1.5">
               <label className="flex items-start gap-3 text-sm leading-5 text-site-sub">
                 <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} aria-invalid={!!errors.consent} aria-describedby={errors.consent ? "e-consent" : undefined} className="mt-0.5 h-5 w-5 flex-none accent-site-mars"/>
-                I agree to receive one demo call from SalesMars’ AI agent and a follow-up from Arevei.
+                I agree to receive one demo call from SalesMars’ AI agent and a follow-up from the SalesMars team.
               </label>
               {errors.consent && <Err id="e-consent">{errors.consent}</Err>}
             </div>
@@ -116,7 +116,7 @@ export function LiveDemo({ country }) {
               {sending ? "Starting…" : "Start the live demo"}
             </button>
             <p className="text-center text-xs leading-[18px] text-site-sub">
-              Our AI agent will call your phone as part of the demo. We’ll only use your details for this demo and a follow-up from Arevei.
+              Our AI agent will call your phone as part of the demo. We’ll only use your details for this demo and a follow-up from the SalesMars team.
             </p>
           </form>
       </div>

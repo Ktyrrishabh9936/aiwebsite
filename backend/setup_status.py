@@ -31,7 +31,7 @@ def build_items(facts, ws_id):
     if not agent:
         can_try = trial.get("status") == "available"
         items.append(item("voice", "blocking", "No voice agent is connected, so the AI cannot call your leads.",
-                          "Start the free trial (5 calls on Arevei's agent) or connect your own Sarvam agent." if can_try
+                          "Start the free trial (5 calls on the SalesMars agent) or connect your own Sarvam agent." if can_try
                           else "Connect your own Sarvam agent. It takes about five minutes.",
                           "Set up voice agent", f"{base}/agents/voice"))
     elif agent == "master" and trial.get("status") == "expired":

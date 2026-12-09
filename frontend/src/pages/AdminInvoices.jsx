@@ -9,7 +9,7 @@ export default function AdminInvoices() {
   const [data, error] = useAdminData("/admin/invoices");
   return <AdminLayout current="Invoices & GST" title="Invoices & GST" subtitle="Subscription payments the app has received through Dodo Payments.">
     {data && !data.payments_enabled && <p className="ad-info" data-tone="warn">Online payment is not switched on in this environment, so no new payment will appear here.</p>}
-    <p className="ad-info">Dodo Payments is the <b>merchant of record</b>: it issues the tax invoice to the customer, collects GST or VAT and pays Arevei out. Amounts here are <b>before tax</b>. Tax collected, refunds, payouts and the invoice PDFs are in the Dodo Payments dashboard (search by payment id); the app does not store them.</p>
+    <p className="ad-info">Dodo Payments is the <b>merchant of record</b>: it issues the tax invoice to the customer, collects GST or VAT and pays SalesMars out. Amounts here are <b>before tax</b>. Tax collected, refunds, payouts and the invoice PDFs are in the Dodo Payments dashboard (search by payment id); the app does not store them.</p>
     {error && <p role="alert" className="sm-alert">{error}</p>}
     {!data && !error && <p className="ad-info"><Loader2 size={16} className="sm-spin" /> Loading payments…</p>}
     {data && <>

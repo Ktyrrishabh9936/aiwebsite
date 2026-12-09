@@ -44,7 +44,7 @@ function RegionForm({ region, onClose, onSaved }) {
       </div>
       {region?.code !== "ROW" && <label className="sm-field">Countries billed in this region (two-letter codes)
         <input className="sm-input" value={form.countries} onChange={set("countries")} placeholder="DE, FR, NL, ES, IT" /></label>}
-      <p className="ad-note">Setup prices are for the Arevei team only; customers always see “Get a quote”. Add-on prices (extra leads, extra members) follow the Growth price automatically. The tax is added on top of these prices at checkout and shown on the invoice.</p>
+      <p className="ad-note">Setup prices are for the SalesMars team only; customers always see “Get a quote”. Add-on prices (extra leads, extra members) follow the Growth price automatically. The tax is added on top of these prices at checkout and shown on the invoice.</p>
       {!fixed && <label className="ad-check"><input type="checkbox" checked={form.active} onChange={set("active")} />Active. When switched off, these countries see Rest of world prices.</label>}
       {error && <p role="alert" className="sm-alert">{error}</p>}
       <div className="ad-actions"><button type="button" className="sm-sec" onClick={onClose}>Cancel</button><button type="submit" className="sm-pri" disabled={busy}>{busy ? <><Loader2 size={16} className="sm-spin" />Saving…</> : "Save region"}</button></div>

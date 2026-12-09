@@ -49,7 +49,7 @@ export function SetupModal() {
       <div className="max-h-[85vh] overflow-y-auto p-6 sm:p-8">
         <div className="mb-5 flex items-start justify-between gap-4">
           <div>
-            <p className="eyebrow mb-1">{subject === "Custom plan" ? "CUSTOM PLAN" : "OFFICIAL PARTNER · AREVEI"}</p>
+            <p className="eyebrow mb-1">{subject === "Custom plan" ? "CUSTOM PLAN" : "DONE-FOR-YOU SETUP"}</p>
             <h2 id="setup-title" className="text-2xl font-bold leading-8">{subject === "Custom plan" ? "Talk to us" : subject === "Contact" ? "Contact us" : "Get it done for you"}</h2>
           </div>
           <button type="button" aria-label="Close" onClick={() => ref.current?.close()} className="btn-sec h-10 w-10 flex-none">
@@ -62,7 +62,7 @@ export function SetupModal() {
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>
               Thanks, we’ve got it.
             </p>
-            <p className="text-site-sub">The Arevei team will get back to you soon.</p>
+            <p className="text-site-sub">The SalesMars team will get back to you soon.</p>
             <button type="button" onClick={() => ref.current?.close()} className="btn-pri h-12 text-base">Close</button>
           </div>) : (<form onSubmit={submit} noValidate className="grid gap-4 sm:grid-cols-2">
             <label className={label}>Name<input name="name" autoComplete="name" required className={field}/></label>

@@ -273,7 +273,7 @@ def lookup_saves(with_opening=True):
 def lookup_tool_arguments(app_id, ws_id, token):
     """Flat create shape; the caller binding and opening line are added with configure_app_tool right after."""
     from voice_config import public_base
-    return {"agent_id": app_id, "name": TOOL_NAME, "description": "Looks up the caller in AREVEI's CRM before the agent speaks.",
+    return {"agent_id": app_id, "name": TOOL_NAME, "description": "Looks up the caller in the SalesMars CRM before the agent speaks.",
             "url": f"{public_base()}/api/sarvam/inbound/{ws_id}/context", "method": "POST", "lifecycle": "on_start",
             "headers": {TOKEN_HEADER: token}, "timeout_seconds": 5,
             "body": {"existing_name": {"type": "agent_variable", "value": {"variable_name": "lead_name"}},
@@ -399,7 +399,7 @@ async def prepare_agent(mcp, route, app_id, ws_id, token, welcome):
 
 def deployment_name(number):
     """Sarvam deployment names allow only letters, digits, underscore, hyphen and spaces (max 50)."""
-    return re.sub(r"[^\w\- ]", "", f"AREVEI inbound {number}")[:50].strip()
+    return re.sub(r"[^\w\- ]", "", f"SalesMars inbound {number}")[:50].strip()
 
 
 async def find_conflicts(mcp, number, app_id, own_deployment_id):
@@ -483,7 +483,7 @@ async def enable_inbound(db, ws_id, user=None):
             setup = await prepare_agent(mcp, route, app_id, ws_id, token, inbound_welcome(agent_name, business_name))
             token, lookup = setup["token"], setup["caller_lookup"]
             if setup["changed"]:
-                await mcp.tool("agents", {"operation": "commit", "id": app_id, "params": {"app_version_description": "Inbound calls set up by AREVEI"}})
+                await mcp.tool("agents", {"operation": "commit", "id": app_id, "params": {"app_version_description": "Inbound calls set up by SalesMars"}})
             # Always the newest committed version: an earlier attempt may have committed the inbound setup
             # before failing, leaving the saved config on an older version without it.
             version = max(int(config["app_version"]), await latest_committed(mcp, app_id))

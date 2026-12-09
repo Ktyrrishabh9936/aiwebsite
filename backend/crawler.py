@@ -6,7 +6,7 @@ from bs4 import BeautifulSoup
 
 logger = logging.getLogger("crawler")
 
-HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; AreveiBot/1.0; +https://arevei.ai)"}
+HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; SalesMarsBot/1.0; +https://salesmars.si)"}
 
 
 def _clean_text(soup):

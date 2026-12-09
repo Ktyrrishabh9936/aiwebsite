@@ -1,16 +1,16 @@
 <!--
-Arevei product knowledge used by the AI Manager (chat, Agent Mode and onboarding).
+SalesMars product knowledge used by the AI Manager (chat, Agent Mode and onboarding).
 Each "# " heading is one feature. Keep the same "## " sections so retrieval works:
 What it does / Why it matters / How to set it up / Tips to get the most out of it / Questions people ask.
 "Keywords:" lines improve matching and are not shown to users.
 -->
 
-# Getting started with Arevei
-Keywords: start, setup, onboarding, first steps, next, recommend, benefit, value, overview, what is arevei
+# Getting started with SalesMars
+Keywords: start, setup, onboarding, first steps, next, recommend, benefit, value, overview, what is salesmars, what is arevei
 ## What it does
-Arevei is an AI sales team for your business. It captures leads from ads and landing pages, calls them within minutes to qualify them, keeps your CRM organised, and gives you a daily plan to hit your revenue target.
+SalesMars is an AI sales team for your business. It captures leads from ads and landing pages, calls them within minutes to qualify them, keeps your CRM organised, and gives you a daily plan to hit your revenue target.
 ## Why it matters
-Most businesses lose leads to slow follow-up and no clear plan. Arevei fixes both automatically.
+Most businesses lose leads to slow follow-up and no clear plan. SalesMars fixes both automatically.
 ## How to set it up
 1. Train your Business Brain with your website.
 2. Answer the AI-guided sales strategy questions.
@@ -19,10 +19,10 @@ Most businesses lose leads to slow follow-up and no clear plan. Arevei fixes bot
 5. Check the AI Manager's morning briefing each day.
 ## Tips to get the most out of it
 - Connect at least one lead source in your first week; the AI gets better with real leads.
-- Need help? The Arevei team can set everything up for you: contact arevei at admin@arevei.com.
+- Need help? The SalesMars team can set everything up for you: contact the SalesMars team at admin@arevei.com.
 ## Questions people ask
 - How long does setup take? About 8–10 minutes with the AI-guided setup.
-- Can someone set it up for me? Yes. Choose "Contact Arevei for setup" or email admin@arevei.com.
+- Can someone set it up for me? Yes. Choose "Contact us for setup" or email admin@arevei.com.
 
 # AI Manager
 Keywords: what can you do, capabilities, help, manager, assistant, agent mode, chat, sales head
@@ -39,13 +39,13 @@ Instead of digging through screens, you ask in plain language ("Which hot leads 
 - Report outcomes after calls: "Priya agreed to a site visit on Friday, add a note and a follow-up."
 - Keep your sales strategy up to date so advice matches your current targets.
 ## Questions people ask
-- What can you do? Answer questions about leads, payments, follow-ups and strategy; create and update leads; schedule follow-ups; assign salespeople; start initial qualification calls; explain any Arevei feature.
+- What can you do? Answer questions about leads, payments, follow-ups and strategy; create and update leads; schedule follow-ups; assign salespeople; start initial qualification calls; explain any SalesMars feature.
 - Can it message customers? No. It never sends messages, publishes, deletes or takes payments on its own.
 
 # Business Brain
 Keywords: brain, website, crawl, train, retrain, company knowledge, business profile
 ## What it does
-The Brain is the AI's understanding of your company. Arevei reads your website and builds a profile of your business, offers, audience, brand voice, goals and evidence. Every AI feature uses it.
+The Brain is the AI's understanding of your company. SalesMars reads your website and builds a profile of your business, offers, audience, brand voice, goals and evidence. Every AI feature uses it.
 ## Why it matters
 A trained Brain makes qualification calls, strategy and Manager answers sound like your business instead of generic AI.
 ## How to set it up
@@ -56,7 +56,7 @@ A trained Brain makes qualification calls, strategy and Manager answers sound li
 - Correct anything wrong in the Brain; the AI treats it as truth.
 - Add details your website doesn't show, such as pricing ranges or service areas.
 ## Questions people ask
-- My website blocks crawlers or I don't have one. Answer the onboarding questions; Arevei builds a starter Brain from your answers.
+- My website blocks crawlers or I don't have one. Answer the onboarding questions; SalesMars builds a starter Brain from your answers.
 
 # Sales strategy and daily briefings
 Keywords: strategy, roadmap, revenue target, briefing, morning review, goals, plan, budget
@@ -134,7 +134,7 @@ Speed to lead wins deals. Leads are contacted within minutes, day or night, and 
 # Voice agent
 Keywords: voice, call, phone, plivo, sarvam, telephony, calling number, inbound
 ## What it does
-The voice agent places AI qualification calls to new leads and can answer inbound calls. Arevei supports Plivo and Sarvam as voice providers.
+The voice agent places AI qualification calls to new leads and can answer inbound calls. SalesMars supports Plivo and Sarvam as voice providers.
 ## Why it matters
 An AI that calls every lead instantly increases contact rates and frees your team from first-touch calls.
 ## How to set it up
@@ -145,14 +145,14 @@ An AI that calls every lead instantly increases contact rates and frees your tea
 - Use a local number for the country you're calling; answer rates are higher.
 - Use the Sarvam setup guide to generate an agent prompt from your business details.
 ## Questions people ask
-- I don't have a provider account. Contact arevei at admin@arevei.com and the team will help set it up.
+- I don't have a provider account. Contact the SalesMars team at admin@arevei.com and the team will help set it up.
 
 # SMS
 Keywords: sms, text message, twilio, texting
 ## What it does
 Send SMS to leads directly from their CRM record using your Twilio account. Messages are logged on the lead.
 ## Why it matters
-Some leads never answer calls but reply to texts. SMS gives your team a second channel without leaving Arevei.
+Some leads never answer calls but reply to texts. SMS gives your team a second channel without leaving SalesMars.
 ## How to set it up
 1. During onboarding open SMS, or go to Settings → SMS (Twilio).
 2. Enter your Twilio Account SID, Auth Token and sending number or Messaging Service SID.
@@ -171,7 +171,7 @@ WhatsApp is where many customers prefer to talk, especially in India and the Mid
 ## How to set it up
 No setup needed. Open a lead in the CRM and click WhatsApp.
 ## Questions people ask
-- Can Arevei send WhatsApp messages automatically? Not yet; messages are sent by you.
+- Can SalesMars send WhatsApp messages automatically? Not yet; messages are sent by you.
 
 # Ads to CRM (Meta Lead Ads via Google Sheets)
 Keywords: meta, facebook, instagram, lead ads, google sheet, ads, workflow, connector
@@ -203,11 +203,11 @@ Website leads get the same instant AI qualification call as ad leads, and UTM tr
 4. Add your website domain under Security and access, save the form, then send a test lead.
 ## Tips to get the most out of it
 - Use a separate form per landing page or campaign so you can compare results.
-- Tag ad links with utm_source, utm_medium and utm_campaign; Arevei captures them automatically.
+- Tag ad links with utm_source, utm_medium and utm_campaign; SalesMars captures them automatically.
 - The hosted link and responsive iframe both preserve UTM and click-ID attribution.
 - Set the default country code to where most of your customers are.
 ## Questions people ask
-- What if the same person submits twice? Arevei updates the existing lead and notes the repeat enquiry instead of creating a duplicate.
+- What if the same person submits twice? SalesMars updates the existing lead and notes the repeat enquiry instead of creating a duplicate.
 - Does it work with WordPress or Webflow? Yes. Use "Connect existing form" or the embed script.
 - Can I share the form without a website? Yes. Click Share & embed and copy the hosted page link.
 
@@ -241,14 +241,14 @@ The AI Manager can answer "what's available under 1 crore?" and match leads to i
 # Notifications and mobile app
 Keywords: notifications, push, mobile, app, pwa, alerts, reminders, phone app
 ## What it does
-Get in-app notifications for new leads, trained Brains and briefings, plus push notifications on your phone for due follow-ups. Arevei can be installed as a mobile app (PWA).
+Get in-app notifications for new leads, trained Brains and briefings, plus push notifications on your phone for due follow-ups. SalesMars can be installed as a mobile app (PWA).
 ## Why it matters
 You never miss a follow-up or a hot lead, even away from your desk.
 ## How to set it up
 1. Open Settings → Mobile app & notifications.
 2. Install the app on your phone and allow notifications.
 ## Questions people ask
-- Do I need an app store? No. Add Arevei to your home screen from the browser.
+- Do I need an app store? No. Add SalesMars to your home screen from the browser.
 
 # Billing and AI usage
 Keywords: billing, plan, pricing, usage, credits, cost, subscription, upgrade
@@ -259,4 +259,4 @@ Understand what each AI feature costs and control spend.
 ## How to set it up
 Open Settings → Billing and AI usage.
 ## Questions people ask
-- How do I upgrade or get a custom plan? Contact arevei at admin@arevei.com.
+- How do I upgrade or get a custom plan? Contact the SalesMars team at admin@arevei.com.

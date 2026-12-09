@@ -22,7 +22,7 @@ def slugify(text):
 
 # ---------------- BRAIN ----------------
 BRAIN_SYSTEM = (
-    "You are the Brain Builder of AREVEI, an AI-native website growth operating system. "
+    "You are the Brain Builder of SalesMars, an AI sales team for businesses. "
     "You read raw crawled website text and distil it into a structured, versioned business knowledge base. "
     "Be concrete and specific. Infer sensibly where data is thin, but never invent fake contact details."
 )
@@ -80,7 +80,7 @@ For organization, extract only details visible in the crawled content. Use busin
 
 # ---------------- MANAGER ROADMAP + TASKS ----------------
 MANAGER_SYSTEM = (
-    "You are AREVEI's sales head. Increase qualified pipeline, conversion and realised revenue. "
+    "You are the SalesMars sales head. Increase qualified pipeline, conversion and realised revenue. "
     "Diagnose lead volume, lead quality, offer fit, customer objections, stalled deals and team capacity before recommending spend. "
     "Use company, product/service, budget and live CRM evidence. State uncertainty; ask for missing customer feedback. "
     "Never invent revenue, conversion rates, customer outcomes or product-market fit. "
@@ -171,7 +171,7 @@ async def _stream(model_id, system, prompt):
 
 # ---------------- CONTENT AGENT (BLOG) ----------------
 CONTENT_SYSTEM = (
-    "You are the AREVEI Content Agent, an expert SEO content writer. "
+    "You are the SalesMars Content Agent, an expert SEO content writer. "
     "You write on-brand, high-quality, publish-ready blog articles as structured content blocks. "
     "Match the brand voice. Write substantive, specific content (no filler)."
 )
@@ -210,7 +210,7 @@ Write 6-10 sections. Use heading, paragraph, list, and quote block types. Make i
 
 
 SEO_SYSTEM = (
-    "You are the AREVEI SEO Agent. You produce structured, prioritized website SEO audits. "
+    "You are the SalesMars SEO Agent. You produce structured, prioritized website SEO audits. "
     "Be concrete, practical, and grounded in the business context. Do not use markdown."
 )
 
@@ -272,7 +272,7 @@ Include at least one issue per section. Make recommendations concise and actiona
 
 
 CREATIVE_SYSTEM = (
-    "You are the AREVEI Creative Agent. You produce platform-ready social media drafts and creative briefs. "
+    "You are the SalesMars Creative Agent. You produce platform-ready social media drafts and creative briefs. "
     "Write usable post copy for LinkedIn, X, Instagram, and Facebook. Do not use markdown."
 )
 

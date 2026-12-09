@@ -13,7 +13,7 @@ export function Logo({ className = "", to = "/" }) {
   const inner = (
     <span className={`app-brand ${className}`}>
       <span className="app-brand-symbol" aria-hidden="true">AI</span>
-      <span className="app-brand-name">AI Manager<small>by Arevei</small></span>
+      <span className="app-brand-name">SalesMars</span>
     </span>
   );
   if (to) return <Link to={to} data-testid="logo-link">{inner}</Link>;

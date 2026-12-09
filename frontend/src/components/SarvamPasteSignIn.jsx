@@ -58,7 +58,7 @@ export default function SarvamPasteSignIn({ workspaceId, onConnected, onCancel }
     <div className="sm va" aria-label="Finish Sarvam sign-in"><div className="va-box">
       <p className="va-title">Finish the Sarvam sign-in</p>
       <ol className="va-steps-list">
-        <li>Approve AREVEI in the Sarvam window that opened.</li>
+        <li>Approve SalesMars in the Sarvam window that opened.</li>
         <li>That window then shows "This site can't be reached". This is expected.</li>
         <li>Copy the whole address from that window's address bar (it starts with http://127.0.0.1), come back here and click "Use copied address".</li>
       </ol>

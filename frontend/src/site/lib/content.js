@@ -1,5 +1,5 @@
 export const FAQS = [
-    ["Do I need anything to start the free trial?", "No. Your 5 trial calls run on Arevei’s voice agent, so you can test SalesMars on a real lead in about 5 minutes."],
+    ["Do I need anything to start the free trial?", "No. Your 5 trial calls run on the SalesMars voice agent, so you can test SalesMars on a real lead in about 5 minutes."],
     ["What happens after the 5 calls?", "You move to the Free plan and keep your leads, CRM and AI Manager. To keep calling, choose Growth or Growth Pro and connect your own voice agent."],
     ["Can I run more than one campaign?", "Yes. Each campaign gets its own workspace and AI agent. Growth Pro lets you run several workspaces within your team."],
     ["Can my team use it?", "Yes, on web or as a phone app. Each team member sees only the leads you share with them."],

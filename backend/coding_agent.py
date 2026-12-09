@@ -66,7 +66,7 @@ ANTHROPIC_TOOLS = [
     for t in TOOLS
 ]
 
-SYSTEM = """You are Arevei Coding Agent, an expert full-stack engineer working inside a live Daytona Linux sandbox.
+SYSTEM = """You are the SalesMars Coding Agent, an expert full-stack engineer working inside a live Daytona Linux sandbox.
 The project lives at the project root (all paths are relative to it). It may be ANY language or framework — inspect the files first to learn the stack. A dev/web server, when relevant, listens on port 5173.
 
 Rules:

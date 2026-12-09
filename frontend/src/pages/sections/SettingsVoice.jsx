@@ -20,12 +20,12 @@ function activeAgent(state, ws) {
   const name = profile?.business_name || ws.name;
   if (type === "master") {
     const ended = trial?.status === "expired";
-    return { title: "Arevei trial agent", text: ended ? "Trial ended · connect your own voice agent to keep calling" : `Sarvam · calls as ${name} · nothing to set up`,
+    return { title: "SalesMars trial agent", text: ended ? "Trial ended · connect your own voice agent to keep calling" : `Sarvam · calls as ${name} · nothing to set up`,
       pill: ended ? "Trial ended" : trial?.calls_total ? `${trial.calls_left} of ${trial.calls_total} free calls left` : `${trial?.days_left ?? 0} days left`, tone: ended ? "warn" : "amber", pips: !ended && trial?.calls_total ? trial : null };
   }
   if (type) return { title: dedicated?.agent_name || "Your own voice agent", text: [`Calls as ${name}`, dedicated?.calling_number && `from ${dedicated.calling_number}`, "billed by your provider"].filter(Boolean).join(" · "),
     pill: state.calling_enabled ? "Active" : "Paused", tone: state.calling_enabled ? "ok" : "warn" };
-  return { title: "No voice agent yet", text: trial?.status === "available" ? `Start with ${trial.calls_total || 5} free AI calls on Arevei’s agent, or connect your own.` : "Connect your own voice agent to call leads.", pill: "Not set up" };
+  return { title: "No voice agent yet", text: trial?.status === "available" ? `Start with ${trial.calls_total || 5} free AI calls on the SalesMars agent, or connect your own.` : "Connect your own voice agent to call leads.", pill: "Not set up" };
 }
 
 export default function SettingsVoice() {

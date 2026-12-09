@@ -33,7 +33,7 @@ export default function FormPreview({ form }) {
       </Field>
       <Field name="requirement"><div style={{ ...input, minHeight: 72 }}>{f.requirement?.placeholder || " "}</div></Field>
       <div style={{ background: accent, color: "#fff", textAlign: "center", fontWeight: 700, fontSize: 14, borderRadius: radius, padding: "12px 16px", marginTop: 4 }}>{a.button_label || "Submit"}</div>
-      <div style={{ textAlign: "center", fontSize: 10, color: palette.mute, marginTop: 10 }}>Secured by Arevei</div>
+      <div style={{ textAlign: "center", fontSize: 10, color: palette.mute, marginTop: 10 }}>Secured by SalesMars</div>
     </div>
   );
 }

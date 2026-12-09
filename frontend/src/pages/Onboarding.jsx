@@ -107,7 +107,7 @@ function AssistForm({ wsId, onClose }) {
     catch (err) { setError(errorText(err)); }
     finally { setBusy(false); }
   };
-  if (sent) return <div className="qs-strip" role="status"><span><b>Request sent.</b> The Arevei team will contact you shortly. You can keep going with the setup meanwhile.</span></div>;
+  if (sent) return <div className="qs-strip" role="status"><span><b>Request sent.</b> The SalesMars team will contact you shortly. You can keep going with the setup meanwhile.</span></div>;
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value });
   return <div className="qs-panel">
     <div className="qs-two">
@@ -141,7 +141,7 @@ function CompanyStep({ state, wsId, onDone }) {
         {option.icon}<span className="qs-opt-title">{option.label}</span><span className="qs-opt-sub">{option.sub}</span>
       </button>)}
     </div>
-    {assist ? <AssistForm wsId={wsId} onClose={() => setAssist(false)} /> : <div className="qs-strip"><span><b>Rather have it done for you?</b> Arevei, our official partner, can set everything up.</span><button type="button" className="sm-link" onClick={() => setAssist(true)}>Let our team set it up</button></div>}
+    {assist ? <AssistForm wsId={wsId} onClose={() => setAssist(false)} /> : <div className="qs-strip"><span><b>Rather have it done for you?</b> Our team can set everything up for you.</span><button type="button" className="sm-link" onClick={() => setAssist(true)}>Let our team set it up</button></div>}
     {error && <p role="alert" className="sm-alert">{error}</p>}
     <Footer busy={busy} disabled={!role} />
   </form>;
@@ -444,7 +444,7 @@ function CallStep({ wsId, user, zone, onBack, onDone }) {
         {valid && <p className="qs-ok">{call.verified ? "✓ Number verified" : "✓ Number looks right"}</p>}
         <button type="button" className="sm-pri" onClick={start} disabled={!valid || live || !agent || !agentName.trim() || !business.trim()}>{call.status === "starting" ? <><Loader2 size={16} className="sm-spin" />Starting…</> : call.status === "done" || call.status === "failed" ? "Call me again" : "Call me now"}</button>
         {error && <p role="alert" className="sm-alert">{error}</p>}
-        <p className="qs-help">You’ll hear exactly what your leads hear: Your agent introduces itself by name, calls as {business.trim() || "your business"} and asks your questions. It runs on Arevei’s free-trial agent — nothing to set up.{agent?.trial?.calls_total ? ` This call uses 1 of your ${agent.trial.calls_total} free AI calls.` : ""}</p>
+        <p className="qs-help">You’ll hear exactly what your leads hear: Your agent introduces itself by name, calls as {business.trim() || "your business"} and asks your questions. It runs on the SalesMars free-trial agent — nothing to set up.{agent?.trial?.calls_total ? ` This call uses 1 of your ${agent.trial.calls_total} free AI calls.` : ""}</p>
       </div>
       <div className="qs-callcard" data-live={call.status === "calling"} role="img" aria-label={title}>
         <svg width="110" height="110" viewBox="0 0 200 200" aria-hidden="true"><circle className="qs-ring" cx="100" cy="100" r="92" fill="none" stroke="#FF5A1F" strokeOpacity="0.35" strokeWidth="2" /><circle cx="100" cy="100" r="76" fill="none" stroke="#FF5A1F" strokeOpacity="0.6" strokeWidth="2" /><circle cx="100" cy="110" r="52" fill="#FF5A1F" /><rect x="68" y="92" width="64" height="34" rx="17" fill="#100806" /><circle cx="88" cy="108" r="5" fill="#F5F0E8" /><circle cx="112" cy="108" r="5" fill="#F5F0E8" /><rect x="40" y="98" width="12" height="26" rx="6" fill="#F5F0E8" /></svg>

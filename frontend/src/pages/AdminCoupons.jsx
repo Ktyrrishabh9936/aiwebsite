@@ -27,7 +27,7 @@ const toForm = (coupon) => ({ code: coupon.code, discount: coupon.kind === "perc
 
 function exportCsv(coupons) {
   const rows = [["Code", "Discount", "Plans", "Duration", "Source", "Used", "Max uses", "Expires", "Regions", "Status"],
-    ...coupons.map((c) => [c.code, discountText(c), plansText(c), durationText(c.months || 1), c.partner || "Arevei offer", c.used || 0, c.max_uses || "", c.expires_at ? c.expires_at.slice(0, 10) : "", (c.countries || []).join(" ") || "All", c.status])];
+    ...coupons.map((c) => [c.code, discountText(c), plansText(c), durationText(c.months || 1), c.partner || "SalesMars offer", c.used || 0, c.max_uses || "", c.expires_at ? c.expires_at.slice(0, 10) : "", (c.countries || []).join(" ") || "All", c.status])];
   const csv = rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -76,7 +76,7 @@ export default function AdminCoupons() {
 
   const stats = data?.stats;
   const given = Object.entries(stats?.discount_given || {});
-  return <AdminLayout current="Coupons & offers" title="Coupons & offers" subtitle="Partner codes and Arevei offers. Changes apply at checkout immediately."
+  return <AdminLayout current="Coupons & offers" title="Coupons & offers" subtitle="Partner codes and SalesMars offers. Changes apply at checkout immediately."
     actions={<button type="button" className="al-btn" disabled={!data?.coupons.length} onClick={() => exportCsv(data.coupons)}>Export</button>}>
     <div className="ac-stats">
       <div><p>ACTIVE CODES</p><p>{stats ? stats.active : "…"}</p></div>
@@ -91,7 +91,7 @@ export default function AdminCoupons() {
           {data?.coupons.map((coupon) => <tr key={coupon.code} data-on={editing === coupon.code || undefined}>
             <td><button type="button" className="ac-code" onClick={() => edit(coupon)} aria-label={`Edit ${coupon.code}`}>{coupon.code}</button></td>
             <td>{discountText(coupon)}</td><td data-muted>{plansText(coupon)}</td><td data-muted>{durationText(coupon.months || 1)}</td>
-            <td>{coupon.partner ? `${coupon.partner} (partner)` : "Arevei offer"}{coupon.countries?.length > 0 && <span className="ac-regions"> · {coupon.countries.join(", ")}</span>}</td>
+            <td>{coupon.partner ? `${coupon.partner} (partner)` : "SalesMars offer"}{coupon.countries?.length > 0 && <span className="ac-regions"> · {coupon.countries.join(", ")}</span>}</td>
             <td data-num>{coupon.used || 0}{coupon.max_uses ? ` / ${coupon.max_uses}` : ""}</td><td data-muted>{coupon.expires_at ? shortDate(coupon.expires_at) : "—"}</td>
             <td><span className="ac-pill" data-status={coupon.status}>{coupon.status === "active" ? "Active" : coupon.status === "off" ? "Off" : "Ended"}</span></td>
           </tr>)}
@@ -108,7 +108,7 @@ export default function AdminCoupons() {
           <label className="sm-field">For how long<select className="sm-input" value={form.months} onChange={set("months")}>{DURATIONS.map((months) => <option key={months} value={months}>{durationText(months)}</option>)}</select></label>
         </div>
         <label className="sm-field">Plans<select className="sm-input" value={form.plans} onChange={set("plans")}><option value="all">Growth, Growth Pro</option><option value="growth">Growth</option><option value="growth_pro">Growth Pro</option></select></label>
-        <label className="sm-field">Partner (tracks their users)<input className="sm-input" value={form.partner} onChange={set("partner")} placeholder="None — Arevei offer" maxLength={120} /></label>
+        <label className="sm-field">Partner (tracks their users)<input className="sm-input" value={form.partner} onChange={set("partner")} placeholder="None — SalesMars offer" maxLength={120} /></label>
         <div className="ac-two">
           <label className="sm-field">Max uses<input className="sm-input" type="number" min="1" value={form.max_uses} onChange={set("max_uses")} placeholder="No limit" /></label>
           <label className="sm-field">Expires<input className="sm-input" type="date" value={form.expires} onChange={set("expires")} /></label>

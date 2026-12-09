@@ -1,5 +1,5 @@
 # Search engines and AI assistants (ChatGPT, Claude, Perplexity, Gemini, Copilot) may crawl the public site.
-# Site address: REACT_APP_SITE_URL in the build (default https://ainativemanager.vercel.app). Change it here too when the domain changes.
+# Site address: REACT_APP_SITE_URL in the build (default https://salesmars.si). Change it here too when the domain changes.
 User-agent: *
 Allow: /
 Disallow: /api/
@@ -24,4 +24,4 @@ Disallow: /api/
 Disallow: /demo/
 Disallow: /app/
 
-Sitemap: https://ainativemanager.vercel.app/sitemap.xml
+Sitemap: https://salesmars.si/sitemap.xml

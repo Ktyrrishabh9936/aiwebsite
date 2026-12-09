@@ -241,7 +241,7 @@ class TestCodingAgentEditsFile:
         r = auth_client.get(f"{API}/code/projects/{pid}/file", params={"path": "src/App.jsx"}, timeout=60)
         assert r.status_code == 200, r.text
         original = r.json()["content"]
-        assert "Welcome to your Arevei app" in original, f"unexpected original App.jsx: {original[:200]}"
+        assert "Welcome to your SalesMars app" in original, f"unexpected original App.jsx: {original[:200]}"
 
         # ask agent to change heading text to a specific unique string
         unique = "TESTHEADING_ABC123"

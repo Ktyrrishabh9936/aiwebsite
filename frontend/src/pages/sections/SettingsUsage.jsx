@@ -68,7 +68,7 @@ export default function SettingsUsage() {
           <Meter label="Team members" used={usage.team} limit={limits.team} />
           <Meter label="Workspaces" used={usage.workspaces} limit={limits.workspaces} note={limits.workspaces ? null : "Several workspaces are included in this plan."} />
           {credits && <Meter label="AI credits" used={credits.used} limit={credits.limit} note={creditNote} />}
-        </div><p className="st-muted" style={{ marginTop: 16 }}>{paid ? "AI calls run on your own connected voice agent and are billed by that provider." : "AI calls during the trial run on Arevei’s voice agent."}</p></section>
+        </div><p className="st-muted" style={{ marginTop: 16 }}>{paid ? "AI calls run on your own connected voice agent and are billed by that provider." : "AI calls during the trial run on the SalesMars voice agent."}</p></section>
       </div>
       <div className="st-col">
         <section className="st-card" aria-label="More leads or team members"><h2>More leads or team members</h2>

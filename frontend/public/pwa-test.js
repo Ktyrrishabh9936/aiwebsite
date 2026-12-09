@@ -9,9 +9,9 @@ function updateStatus() {
   if (installed) {
     installButton.textContent = "App installed";
     installButton.disabled = true;
-    document.getElementById("hint").textContent = "Arevei is on your home screen. Tap Open workspace above to sign in and get started.";
+    document.getElementById("hint").textContent = "SalesMars is on your home screen. Tap Open workspace above to sign in and get started.";
   } else {
-    installButton.textContent = "Install Arevei";
+    installButton.textContent = "Install SalesMars";
     installButton.disabled = !installPrompt;
   }
 }

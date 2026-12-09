@@ -6,7 +6,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const SITE = (process.env.REACT_APP_SITE_URL || "https://ainativemanager.vercel.app").replace(/\/+$/, "");
+const SITE = (process.env.REACT_APP_SITE_URL || "https://salesmars.si").replace(/\/+$/, "");
 const BUILD = path.join(__dirname, "..", "build");
 const PAGES = [
   ["calculator", "Lead loss calculator · SalesMars", "See how much revenue you lose each month when leads wait more than 5 minutes for a reply."],

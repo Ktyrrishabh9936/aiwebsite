@@ -54,7 +54,7 @@ export default function CheckDemo() {
         ) : (
           <section className="rounded-xl border bg-card p-7 sm:p-9">
             <div className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.2em] font-bold text-primary"><PhoneCall className="w-4 h-4" /> AI demo call</div>
-            <h1 className="mt-4 font-display text-3xl sm:text-4xl font-black tracking-tight">Check if Arevei fits your business</h1>
+            <h1 className="mt-4 font-display text-3xl sm:text-4xl font-black tracking-tight">Check if SalesMars fits your business</h1>
             <p className="mt-3 text-muted-foreground leading-relaxed">Share your details and our AI agent will call to learn what you need.</p>
             <form onSubmit={submit} className="mt-8 space-y-4">
               {[['name', 'Name', 'Your name', 'text'], ['email', 'Email', 'you@company.com', 'email'], ['phone', 'Phone Number', '+91 98765 43210', 'tel']].map(([key, label, placeholder, type]) => (
@@ -97,7 +97,7 @@ function DemoResult({ result }) {
           </div>
         </div>
       )}
-      <Link to="/" className="mt-7 inline-flex items-center gap-2 text-sm font-semibold text-primary"><ArrowLeft className="w-4 h-4" /> Back to Arevei</Link>
+      <Link to="/" className="mt-7 inline-flex items-center gap-2 text-sm font-semibold text-primary"><ArrowLeft className="w-4 h-4" /> Back to SalesMars</Link>
     </section>
   );
 }

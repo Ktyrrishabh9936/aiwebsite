@@ -5,7 +5,7 @@ import InstallAppButton from "../../components/InstallAppButton";
 import PushNotificationSettings from "../../components/PushNotificationSettings";
 import TimezoneSettings from "../../components/TimezoneSettings";
 
-const ROLES = { admin: "Arevei admin", sales_agent: "Sales agent", channel_partner: "Channel partner" };
+const ROLES = { admin: "Admin", sales_agent: "Sales agent", channel_partner: "Channel partner" };
 
 export default function SettingsApp() {
   const { ws } = useOutletContext();

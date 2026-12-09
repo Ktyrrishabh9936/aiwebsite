@@ -433,7 +433,7 @@ async def dodo(method, path, **kwargs):
         raise HTTPException(502, "The payment provider could not be reached. Try again in a minute.")
     if response.status_code >= 400:
         logger.error("Dodo refused: %s %s %s %s", method, path, response.status_code, response.text[:300])
-        raise HTTPException(502, "The payment provider could not complete this. Try again, or contact Arevei.")
+        raise HTTPException(502, "The payment provider could not complete this. Try again, or contact the SalesMars team.")
     return response
 
 
@@ -636,13 +636,13 @@ async def checkout(request: Request, body: CheckoutBody):
     if body.plan and subscription and body.plan == current:
         raise HTTPException(409, "You are already on this plan. It renews automatically every month.")
     if not payments_ready():
-        raise HTTPException(409, {"code": "payments_unavailable", "message": "Online payment is not switched on yet. Send a request and the Arevei team will set up your plan."})
+        raise HTTPException(409, {"code": "payments_unavailable", "message": "Online payment is not switched on yet. Send a request and the SalesMars team will set up your plan."})
 
     if subscription:
         # The card is already on file: change the running subscription and charge the difference now.
         addons = [] if body.plan else [*(doc.get("addons") or []), body.addon]
         if any(item not in dodo_addons() for item in addons):
-            raise HTTPException(409, "That add-on cannot be bought online yet. Send a request and the Arevei team will add it.")
+            raise HTTPException(409, "That add-on cannot be bought online yet. Send a request and the SalesMars team will add it.")
         plan = body.plan or current
         change = (await dodo("POST", f"/subscriptions/{subscription}/change-plan", json={
             "product_id": dodo_products()[plan], "quantity": 1, "proration_billing_mode": "prorated_immediately",
@@ -785,7 +785,7 @@ async def admin_user(request):
     db = _db(request)
     user = await get_current_user(request, db)
     if user.get("role") != "admin":
-        raise HTTPException(403, "Arevei admin only")
+        raise HTTPException(403, "Admin only")
     return db, user
 
 

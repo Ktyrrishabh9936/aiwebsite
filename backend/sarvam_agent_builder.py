@@ -44,7 +44,7 @@ logger = logging.getLogger("voice.sarvam_builder")
 MCP_URL = "https://mcp.sarvam.ai/voice-agents"
 OAUTH_METADATA_URL = MCP_URL + "/.well-known/oauth-authorization-server"
 MCP_PROTOCOL_VERSION = "2025-06-18"
-CLIENT_NAME = "AREVEI AI Manager"
+CLIENT_NAME = "SalesMars AI Manager"
 TOKEN_ENVELOPE = "sarvam_account"  # encrypt()/decrypt() binding for account tokens
 STATE_TTL = timedelta(minutes=10)
 PASTE_REDIRECT_URI = "http://127.0.0.1:53682/arevei/sarvam/callback"  # loopback: Sarvam always accepts it
@@ -128,7 +128,7 @@ async def oauth_client_id(db, client, metadata, uri):
         await db.sarvam_oauth_clients.update_one({"redirect_uri": uri}, {"$set": {"rejected_at": now_iso(), "updated_at": now_iso()}}, upsert=True)
         raise SarvamBuilderError(503, "redirect_not_allowed", "Sarvam has not allow-listed this site's sign-in callback")
     if not data.get("client_id"):
-        raise SarvamBuilderError(503, "provider_unavailable", "Could not register AREVEI with Sarvam sign-in")
+        raise SarvamBuilderError(503, "provider_unavailable", "Could not register SalesMars with Sarvam sign-in")
     await db.sarvam_oauth_clients.update_one({"redirect_uri": uri}, {"$set": {
         "client_id": data["client_id"], "registered_at": now_iso(), "updated_at": now_iso()}, "$unset": {"rejected_at": ""}}, upsert=True)
     return data["client_id"]
@@ -219,11 +219,11 @@ async def finish_connect(db, state, code, ws_id=None):
     doc = await db.sarvam_account_connections.find_one({"pending.state": state})
     pending = (doc or {}).get("pending") or {}
     if not doc or pending.get("state") != state or (ws_id is not None and doc.get("workspace_id") != ws_id):
-        raise SarvamBuilderError(400, "invalid_state", "This sign-in link is not valid. Start the connection again from AREVEI.")
+        raise SarvamBuilderError(400, "invalid_state", "This sign-in link is not valid. Start the connection again from SalesMars.")
     ws_id = doc["workspace_id"]
     if datetime.fromisoformat(pending["expires_at"]) < datetime.now(timezone.utc):
         await db.sarvam_account_connections.update_one({"_id": doc["_id"]}, {"$unset": {"pending": ""}})
-        raise SarvamBuilderError(400, "expired_state", "This sign-in link expired. Start the connection again from AREVEI.")
+        raise SarvamBuilderError(400, "expired_state", "This sign-in link expired. Start the connection again from SalesMars.")
     verifier = decrypt(ws_id, TOKEN_ENVELOPE, pending["encrypted_verifier"])["verifier"]
     async with httpx.AsyncClient() as client:
         metadata = await oauth_metadata(client)
@@ -615,7 +615,7 @@ async def create_agent(db, ws_id, user, body: AgentCreateRequest):
             check = await mcp.tool("agents", {"operation": "get", "id": app_id, "params": {"include": ["variables", "prompt_text"]}})
             verify_agent(check)
             await progress("verified")
-            commit = await mcp.tool("agents", {"operation": "commit", "id": app_id, "params": {"app_version_description": "Created by AREVEI AI Manager"}})
+            commit = await mcp.tool("agents", {"operation": "commit", "id": app_id, "params": {"app_version_description": "Created by SalesMars AI Manager"}})
             versions = await mcp.tool("agents", {"operation": "get", "id": app_id, "params": {"include": ["versions"]}})
             committed = [int(v["app_version"]) for v in versions.get("versions") or [] if v.get("status") == "committed" and isinstance(v.get("app_version"), int)]
             if not committed:
@@ -658,7 +658,7 @@ async def create_master_agent(db, agent_name, initial_language="English", voice_
             pass
         check = await mcp.tool("agents", {"operation": "get", "id": app_id, "params": {"include": ["variables", "prompt_text"]}})
         verify_agent(check, inputs)
-        commit = await mcp.tool("agents", {"operation": "commit", "id": app_id, "params": {"app_version_description": "AREVEI master voice agent"}})
+        commit = await mcp.tool("agents", {"operation": "commit", "id": app_id, "params": {"app_version_description": "SalesMars master voice agent"}})
         versions = await mcp.tool("agents", {"operation": "get", "id": app_id, "params": {"include": ["versions"]}})
     committed = [int(v["app_version"]) for v in versions.get("versions") or [] if v.get("status") == "committed" and isinstance(v.get("app_version"), int)]
     if not committed:
@@ -714,7 +714,7 @@ async def connect_created_agent(db, ws_id, record, supplied_key="", revision=Non
     has_key = (supplied_key or "api_key" in ((existing or {}).get("configured_secrets") or [])
                or platform_sarvam_key({"organization_id": org_id, "workspace_id": sarvam_ws}))
     if not has_key:
-        message = "The agent was created, but this Sarvam account is not AREVEI's. Enter its Voice Agents API key, then use Finish connecting"
+        message = "The agent was created, but this Sarvam account is not the SalesMars account. Enter its Voice Agents API key, then use Finish connecting"
         await db.sarvam_agent_creations.update_one(query, {"$set": {"status": "created_unsaved", "error_code": "api_key_required",
                                                                      "error": message, "updated_at": now_iso()}})
         raise SarvamBuilderError(422, "created_unsaved", message)

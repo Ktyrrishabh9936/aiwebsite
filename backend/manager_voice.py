@@ -179,7 +179,7 @@ def build_voice_router(db, manager, owned_workspace, require_user):
                 }).limit(2).to_list(2)
                 if len(matches) == 1: connection = matches[0]
         if not connection:
-            raise HTTPException(403, "Caller is not connected to an AREVEI workspace")
+            raise HTTPException(403, "Caller is not connected to a SalesMars workspace")
         body = body.model_copy(update={"caller_phone": connection["caller_phone"]})
         # A workspace change affects new calls. An existing call stays with the
         # workspace it started in, as long as the same user's phone remains connected.

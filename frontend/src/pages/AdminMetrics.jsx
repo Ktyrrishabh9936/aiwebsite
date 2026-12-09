@@ -82,7 +82,7 @@ export default function AdminMetrics() {
         <select className="ax-tab" aria-label="Country" value={country} onChange={(event) => setCountry(event.target.value)}><option value="">Country: All</option>
           {(data?.countries || []).map((row) => <option key={row.code} value={row.code}>{`Country: ${countryName(row.code)} (${row.workspaces})`}</option>)}
           {country && !(data?.countries || []).some((row) => row.code === country) && <option value={country}>{`Country: ${countryName(country)}`}</option>}</select>
-        <button type="button" className="ax-tab" aria-pressed={excludeTest} onClick={() => setExcludeTest(!excludeTest)}>Exclude Arevei test workspaces{excludeTest ? " ✓" : ""}</button>
+        <button type="button" className="ax-tab" aria-pressed={excludeTest} onClick={() => setExcludeTest(!excludeTest)}>Exclude team test workspaces{excludeTest ? " ✓" : ""}</button>
       </div>
     </div>
     {error && <p role="alert" className="sm-alert">{error}</p>}
@@ -103,7 +103,7 @@ export default function AdminMetrics() {
         <section className="ax-card"><div className="ax-card-head"><div><h2>Daily active teams</h2><p>Last {data.series.length} days</p></div>
           <div className="ax-legend"><span><i />Active teams</span><span><i data-dash />7-day average</span></div></div>
           <Chart series={data.series} />
-          <div className="ax-three"><div><span>Monthly active teams</span><b>{now.monthly_active}</b></div><div><span>Workspaces counted</span><b>{data.workspaces}</b></div><div><span>Arevei test workspaces hidden</span><b>{data.hidden_team_workspaces}</b></div>
+          <div className="ax-three"><div><span>Monthly active teams</span><b>{now.monthly_active}</b></div><div><span>Workspaces counted</span><b>{data.workspaces}</b></div><div><span>Team test workspaces hidden</span><b>{data.hidden_team_workspaces}</b></div>
             <div><span>Members active per team</span><b>{now.members_per_team ?? "—"}</b></div><div><span>Use from a phone</span><b>{pct(now.phone_share)}</b></div><div><span>Activity log started</span><b>{data.log_since ? dayLabel(data.log_since) : "Not yet"}</b></div></div>
           <p className="ax-what" style={{ margin: 0, fontSize: 12, color: "var(--sm-text-secondary)" }}>{data.log_since ? `Since ${dayLabel(data.log_since)} every signed-in visit is logged once an hour per person, so active teams, members per team and phone share are exact from that day on. Earlier days still count key actions only.` : "The activity log has no rows yet. Until it does, active teams count key actions only and the member and phone figures stay empty."}</p></section>
         <section className="ax-card"><div><h2>Activation funnel</h2><p>People who signed up {period} · quick start steps</p></div>

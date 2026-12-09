@@ -91,7 +91,7 @@ export default function VoiceAgent() {
 
   return <div className="sm cw">
     <header className="cw-head"><div><h1>Voice agent{name ? ` · ${name}` : ""}</h1>
-      <p>{own ? "Your Sarvam voice agent, created and controlled from SalesMars." : kind === "master" ? "Arevei’s trial voice agent, briefed with your business." : "The voice that calls your leads."}</p></div>
+      <p>{own ? "Your Sarvam voice agent, created and controlled from SalesMars." : kind === "master" ? "The SalesMars trial voice agent, briefed with your business." : "The voice that calls your leads."}</p></div>
       <div className="cw-actions">{status && <span className="cw-chip" data-tone={status[1] || undefined}>{status[0]}</span>}<Link className="cw-btn" data-size="lg" to={`/app/w/${ws.id}/agents`}>← AI crew</Link></div></header>
     <div className="cw-voice">
       <VoiceAgentSetup key={version} workspaceId={ws.id} onSaved={() => { load(); setSaves((value) => value + 1); }} accountTarget={slot} />

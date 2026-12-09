@@ -14,7 +14,7 @@ STOPWORDS = {
 }
 HELP_INTENT = re.compile(
     r"\b(what can you do|what do you do|capabilit|feature|how (do|can|to) i|how does|set ?up|setup|configure|connect|"
-    r"explain|help me (with|understand)|what is|where (do|can) i|benefit|get the most|arevei|onboard|landing page|"
+    r"explain|help me (with|understand)|what is|where (do|can) i|benefit|get the most|arevei|salesmars|onboard|landing page|"
     r"embed|utm|voice agent|sms|whatsapp|workflow|brain|strategy|qualification)\b",
     re.I,
 )
@@ -108,10 +108,10 @@ def is_help_question(message):
 
 
 def help_context(message, max_chars=1800):
-    """Prompt context for product questions, or '' when the message is not about Arevei itself."""
+    """Prompt context for product questions, or '' when the message is not about SalesMars itself."""
     if not is_help_question(message):
         return ""
     matches = search(message, limit=2)
     if not matches:
-        matches = [get("getting-started-with-arevei")] if get("getting-started-with-arevei") else []
+        matches = [get("getting-started-with-salesmars")] if get("getting-started-with-salesmars") else []
     return as_text(matches, max_chars)

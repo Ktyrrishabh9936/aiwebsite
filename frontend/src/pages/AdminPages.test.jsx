@@ -97,7 +97,7 @@ test("product metrics shows live figures, changes against the period before, and
 test("the admin area stays closed to people who are not Arevei admins", async () => {
   useAuth.mockReturnValue({ user: { role: "user" } });
   await show(<AdminMetrics />);
-  expect(container.querySelector('[role="alert"]').textContent).toBe("This area is for the Arevei team only.");
+  expect(container.querySelector('[role="alert"]').textContent).toBe("This area is for the SalesMars team only.");
   expect(api.get).not.toHaveBeenCalled();
 });
 
@@ -107,9 +107,9 @@ test("workspaces lists customers first and can show Arevei team workspaces and s
   expect([...container.querySelectorAll(".ac-stats > div")].map((box) => box.textContent)).toEqual(["Workspaces2", "Customer workspaces1", "Paying accounts1", "Active in the last 30 days1"]);
   expect(rows()).toEqual(["NorthlightAgencyRiyariya@northlight.studioGrowthuntil 1 Jan 2027412" + "38 this month1202" + "24 Nov 20262 Dec 2026Open"]);
   expect(container.querySelector("tbody a").getAttribute("href")).toBe("/app/w/w1");
-  await act(async () => [...container.querySelectorAll("button")].find((node) => node.textContent.startsWith("Hide Arevei team")).click());
+  await act(async () => [...container.querySelectorAll("button")].find((node) => node.textContent.startsWith("Hide our team")).click());
   expect(rows()).toHaveLength(2);
-  expect(rows()[1]).toContain("QAOther · Arevei team");
+  expect(rows()[1]).toContain("QAOther · Our team");
   expect(rows()[1]).toContain("None recorded");
   await setValue(container.querySelector('input[type="search"]'), "riya@");
   expect(rows()).toHaveLength(1);

@@ -66,8 +66,8 @@ class ManagerService:
         if audit is not None and product_help:
             audit.append({"tool": "product_help", "status": "completed"})
         help_block = (
-            "Arevei product guide (use for questions about Arevei features and setup; cite the menu path; "
-            f"for hands-on help share: arevei, admin@arevei.com):\n{product_help}\n\n"
+            "SalesMars product guide (use for questions about SalesMars features and setup; cite the menu path; "
+            f"for hands-on help share the SalesMars team: admin@arevei.com):\n{product_help}\n\n"
         ) if product_help else ""
         prompt = (
             f"{message}\n\n{help_block}CRM workspace knowledge JSON:\n{crm}\n\n"

@@ -52,7 +52,7 @@ client = AsyncIOMotorClient(
 db = client[os.environ["DB_NAME"]]
 configure_usage(db)
 
-app = FastAPI(title="Arevei AI Manager")
+app = FastAPI(title="SalesMars API")
 api = APIRouter(prefix="/api")
 PROCESS_STARTED_AT = time.perf_counter()
 _first_request = True
@@ -432,7 +432,7 @@ async def execute_task(task_doc):
             elif task_doc.get("agent") == "creative" or task_doc.get("deliverable_type") in {"social_post_pack", "image_set"}:
                 data = await agents.write_social_post_pack(model_id, brain, task_doc["title"], task_doc.get("objective", ""))
             else:
-                data = await llm_service.generate_text(model_id, f"You are the AREVEI {task_doc.get('agent')} agent.", f"Task: {task_doc['title']}\nObjective: {task_doc.get('objective','')}\nProduce a concise, actionable deliverable (bullet points).", max_tokens=1200)
+                data = await llm_service.generate_text(model_id, f"You are the SalesMars {task_doc.get('agent')} agent.", f"Task: {task_doc['title']}\nObjective: {task_doc.get('objective','')}\nProduce a concise, actionable deliverable (bullet points).", max_tokens=1200)
         if task_doc.get("agent") == "content" and task_doc.get("deliverable_type") == "blog_post":
             title = data.get("title", task_doc["title"])
             slug = await unique_slug(agents.slugify(title))

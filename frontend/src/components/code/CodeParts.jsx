@@ -249,7 +249,7 @@ function attachmentWarning(attachments, currentModel) {
 }
 
 export function AgentChat({ chatRef, messages, input, setInput, streaming, onSend, onStop, models, providers, currentModel, onModel, turns, attachments = [], setAttachments }) {
-  const suggestions = ["Integrate Arevei Blogs", "Build a landing page hero", "Add a contact form", "Make it dark mode"];
+  const suggestions = ["Integrate SalesMars Blogs", "Build a landing page hero", "Add a contact form", "Make it dark mode"];
   const groups = [...new Set(models.map((m) => m.tier || "other"))];
   const warning = attachmentWarning(attachments, currentModel);
 

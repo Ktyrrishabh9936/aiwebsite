@@ -174,7 +174,7 @@ async def send_workspace_email(db, ws, to_email, subject, html_body, *, reply_to
     if not transport:
         return {"sent": False, "via": None, "error": "Email is not configured on the server"}
     try:
-        await smtp_send(transport, to_email, subject, html_body, f"{name} via Arevei" if name else "", reply_to)
+        await smtp_send(transport, to_email, subject, html_body, f"{name} via SalesMars" if name else "", reply_to)
         return {"sent": True, "via": "platform", "error": fallback_reason}
     except Exception as exc:
         logger.warning("platform_email_failed workspace=%s error_type=%s", ws_id, type(exc).__name__)
@@ -240,7 +240,7 @@ async def google_oauth_callback(request, code, state):
     if not secrets["refresh_token"] and existing:
         secrets["refresh_token"] = unseal(ws_id, "google", existing["secrets"]).get("refresh_token")
     if not secrets["refresh_token"]:
-        return _popup_page("Google did not grant ongoing access. Remove Arevei from your Google account permissions and connect again.", False)
+        return _popup_page("Google did not grant ongoing access. Remove SalesMars from your Google account permissions and connect again.", False)
     await db[COLLECTION].update_one({"workspace_id": ws_id, "kind": "google"}, {
         "$set": {"account_email": email, "services": sorted(services), "secrets": seal(ws_id, "google", secrets),
                  "enabled": True, "status": "connected", "connected_by": claims["sub"], "updated_at": now_iso(),

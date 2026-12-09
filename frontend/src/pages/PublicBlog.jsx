@@ -22,7 +22,7 @@ export default function PublicBlog() {
       <div>
         <h1 className="font-display text-3xl font-black mb-2">Article not found</h1>
         <p className="text-muted-foreground">This blog may be unpublished or removed.</p>
-        <Link to="/" className="inline-block mt-6 text-primary font-medium">← Back to Arevei</Link>
+        <Link to="/" className="inline-block mt-6 text-primary font-medium">← Back to SalesMars</Link>
       </div>
     </div>
   );
@@ -80,7 +80,7 @@ export default function PublicBlog() {
 
         <div className="mt-16 pt-8 border-t border-border flex items-center justify-between">
           <Link to="/" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="w-4 h-4" /> Powered by Arevei
+            <ArrowLeft className="w-4 h-4" /> Powered by SalesMars
           </Link>
           {blog.workspace_url && <a href={blog.workspace_url} className="text-sm text-primary font-medium">Visit site →</a>}
         </div>

@@ -134,7 +134,7 @@ async def request_assist(request: Request, body: AssistInput):
         ("Heard about us", state.get("heard_from_other") or state.get("heard_from") or ""),
         ("Website", (workspace or {}).get("website_url") or ""), ("Preferred time", body.preferred_time), ("Note", body.note),
     ]
-    email_html = _base_email("Setup help requested", "Onboarding", '<p style="margin:0 0 14px">A customer asked the Arevei team to set up their SalesMars workspace.</p>' + detail_table(rows))
+    email_html = _base_email("Setup help requested", "Onboarding", '<p style="margin:0 0 14px">A customer asked the SalesMars team to set up their SalesMars workspace.</p>' + detail_table(rows))
     for recipient in {ASSIST_EMAIL, admin_notify_email()}:
         if recipient:
             try:
@@ -318,8 +318,8 @@ async def answer_product_question(ws, message):
         with usage_scope(str(ws["_id"]), "onboarding_interview"):
             text = await llm_service.generate_text(
                 ws.get("model_id"),
-                "You are Arevei's friendly onboarding guide. Answer the user's question in 2-4 short sentences using ONLY "
-                "the product guide. Mention where in the app to find it. If the guide doesn't cover it, say the Arevei team "
+                "You are the SalesMars onboarding guide, friendly and brief. Answer the user's question in 2-4 short sentences using ONLY "
+                "the product guide. Mention where in the app to find it. If the guide doesn't cover it, say the SalesMars team "
                 "can help at admin@arevei.com. No markdown headings.",
                 f"Product guide:\n{context or '(no matching section)'}\n\nQuestion: {message}",
                 temperature=0.3, max_tokens=300,
@@ -330,7 +330,7 @@ async def answer_product_question(ws, message):
         logger.warning("Onboarding product answer failed", exc_info=True)
     if docs:
         return docs[0]["sections"].get("What it does", "") + " " + docs[0]["sections"].get("Why it matters", "")
-    return "Good question — the Arevei team can walk you through it at admin@arevei.com."
+    return "Good question — the SalesMars team can walk you through it at admin@arevei.com."
 
 
 async def interview_access(request, ws_id):
@@ -350,7 +350,7 @@ async def get_interview(ws_id: str, request: Request):
         first = (user.get("name") or "").split(" ")[0]
         intro = (f"Hi{(' ' + first) if first else ''}! I'm your AI Manager. I'll ask {len(questions)} quick questions about your "
                  "business and sales goals so I can build your sales strategy. Skip anything you're not sure about — "
-                 "and feel free to ask me what Arevei can do at any point.")
+                 "and feel free to ask me what SalesMars can do at any point.")
         state = {"answers": {}, "skipped": [], "index": 0, "started_at": now_iso(), "updated_at": now_iso(), "transcript": [
             {"role": "assistant", "text": intro, "at": now_iso()},
             {"role": "assistant", "text": questions[0]["text"], "at": now_iso(), "key": questions[0]["key"]},

@@ -45,8 +45,8 @@ export function Pricing({ country }) {
 
         <div className="card mt-4 flex flex-wrap items-center justify-between gap-4 p-6">
           <div>
-            <p className="mb-1 text-xs font-semibold tracking-[0.08em] text-site-amber">OFFICIAL PARTNER · AREVEI</p>
-            <p className="text-base leading-6"><b>Want it done for you?</b> <span className="text-site-sub">Arevei sets up your whole campaign, end to end. Costs less on higher plans.</span></p>
+            <p className="mb-1 text-xs font-semibold tracking-[0.08em] text-site-amber">DONE-FOR-YOU SETUP</p>
+            <p className="text-base leading-6"><b>Want it done for you?</b> <span className="text-site-sub">Our team sets up your whole campaign, end to end. Costs less on higher plans.</span></p>
           </div>
           <SetupButton className="btn-sec h-11 !border-site-mars px-[18px] text-sm font-semibold">Get a quote</SetupButton>
         </div>

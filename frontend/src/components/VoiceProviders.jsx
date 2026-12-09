@@ -13,7 +13,7 @@ const secrets = { plivo: [["auth_token", "Auth token"], ["callback_token", "Call
 const input = "va-input";
 const LANGUAGES = ["English", "Hindi", "Bengali", "Gujarati", "Kannada", "Konkani", "Malayalam", "Tamil", "Telugu", "Punjabi", "Odia", "Marathi", "Assamese"];
 const newCreationKey = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `k-${Date.now()}-${Math.random().toString(36).slice(2)}`);
-const agentNameFor = (business) => `${(business || "AREVEI").replace(/[^\w\- ()]/g, " ").replace(/\s+/g, " ").trim().slice(0, 34) || "AREVEI"} Lead Qualifier`;
+const agentNameFor = (business) => `${(business || "SalesMars").replace(/[^\w\- ()]/g, " ").replace(/\s+/g, " ").trim().slice(0, 34) || "SalesMars"} Lead Qualifier`;
 const errorDetail = (error) => { const detail = error?.response?.data?.detail; return detail && typeof detail === "object" && !Array.isArray(detail) ? detail : null; };
 const errorMessage = (error, fallback) => errorDetail(error)?.message || (error?.response?.data?.detail != null ? formatError(error.response.data.detail)
   : !error?.response ? (error?.message && !error?.request ? error.message : fallback) : `The backend returned HTTP ${error.response.status}.`);
@@ -257,10 +257,10 @@ export default function VoiceProviders({ workspaceId, initialProvider }) {
             <option value="legacy">Existing agent (legacy variables)</option>
           </select>
         </label>
-        <p className="va-small">{sarvamMode === "lead_context_v1" ? "AREVEI sends lead_name, lead_phone, and a dynamic lead_context to every call." : "Keeps the original variables expected by your current working agent."}</p>
+        <p className="va-small">{sarvamMode === "lead_context_v1" ? "SalesMars sends lead_name, lead_phone, and a dynamic lead_context to every call." : "Keeps the original variables expected by your current working agent."}</p>
         <details className="va-details">
           <summary className="va-sum">Set up a new Sarvam agent</summary>
-          <p className="va-small">Add the business details once. AREVEI will create the prompt and exact variable checklist.</p>
+          <p className="va-small">Add the business details once. SalesMars will create the prompt and exact variable checklist.</p>
           <div className="va-g2">
             <label className="va-label">Business name<input className={input} value={guideForm.business_name} onChange={(e) => setGuideForm({ ...guideForm, business_name: e.target.value })} placeholder="Uses workspace name if blank" /></label>
             <label className="va-label">Product or service<input className={input} value={guideForm.offer} onChange={(e) => setGuideForm({ ...guideForm, offer: e.target.value })} placeholder="Uses qualification profile if blank" /></label>
@@ -277,7 +277,7 @@ export default function VoiceProviders({ workspaceId, initialProvider }) {
             {pasting && !sarvamAccountConnected && <SarvamPasteSignIn workspaceId={workspaceId} onCancel={() => setPasting(false)}
               onConnected={async () => { setPasting(false); setCreateMessage("Sarvam account connected."); await loadAccount(); }} />}
             {sarvamAccountConnected ? <>
-              <p className="va-small">AREVEI creates the agent with your business details above, configures the lead-context inputs and qualification outputs, commits a version and connects it here.</p>
+              <p className="va-small">SalesMars creates the agent with your business details above, configures the lead-context inputs and qualification outputs, commits a version and connects it here.</p>
               <div className="va-g2">
                 <label className="va-label">Agent name<input className={input} maxLength="50" value={createForm.agent_name} placeholder={agentNameFor(guideForm.business_name)} onChange={(e) => setCreateForm({ ...createForm, agent_name: e.target.value })} /></label>
                 <label className="va-label">Language<select aria-label="Agent language" className={input} value={createForm.initial_language} onChange={(e) => setCreateForm({ ...createForm, initial_language: e.target.value, voice_id: "" })}>{LANGUAGES.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
@@ -296,7 +296,7 @@ export default function VoiceProviders({ workspaceId, initialProvider }) {
                 {!selected?.configured_secrets?.includes("api_key") && <label className="va-label">Voice Agents API key<input type="password" autoComplete="new-password" className={input} value={createForm.api_key} placeholder="Required for placing calls" onChange={(e) => setCreateForm({ ...createForm, api_key: e.target.value })} /></label>}
               </div>
               <button type="button" className="va-btn va-primary" disabled={busy || !createForm.connection_id || !createForm.agent_phone_number} onClick={createAgent}>Create agent in Sarvam</button>
-            </> : <p className="va-small">{account.error || "Connect the Sarvam account that owns your voice agents. AREVEI then creates and connects the agent for you; the manual guide below remains available."}</p>}
+            </> : <p className="va-small">{account.error || "Connect the Sarvam account that owns your voice agents. SalesMars then creates and connects the agent for you; the manual guide below remains available."}</p>}
             {createMessage && <p role="status" className="va-status">{createMessage}</p>}
             {creation?.status === "created_unsaved" && <button type="button" className="va-btn" onClick={finishConnecting}>Finish connecting</button>}
           </div>

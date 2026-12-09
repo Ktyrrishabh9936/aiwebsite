@@ -51,7 +51,7 @@ export default function AdminSetupQuotes() {
         <thead><tr><th scope="col">Person</th><th scope="col">Request</th><th scope="col">Their note</th><th scope="col">Sent</th><th scope="col">Status</th><th scope="col">Your note</th></tr></thead>
         <tbody>{list.map((item) => <Row key={item.id} item={item} onChange={change} />)}</tbody>
       </table></div>{list.length === 0 && <p className="ax-empty">{data.requests.length ? "No open request. Switch to All to see the closed ones." : "No request has been sent yet."}</p>}</section>
-      <p className="ad-foot">Each request is also emailed to the Arevei team when it is sent. The status and your note are only visible here.</p>
+      <p className="ad-foot">Each request is also emailed to the SalesMars team when it is sent. The status and your note are only visible here.</p>
     </>}
   </AdminLayout>;
 }

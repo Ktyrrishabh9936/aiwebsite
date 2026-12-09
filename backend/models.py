@@ -79,7 +79,7 @@ class Blog(BaseDocument):
     slug: str
     excerpt: str = ""
     hero_image: str = ""
-    author: str = "Arevei AI"
+    author: str = "SalesMars AI"
     read_time: str = "5 min read"
     tags: List[str] = Field(default_factory=list)
     blocks: List[dict] = Field(default_factory=list)

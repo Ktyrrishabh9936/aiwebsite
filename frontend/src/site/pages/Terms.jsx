@@ -9,7 +9,7 @@ const metadata = {
 };
 export default function Page() {
     useMeta({ title: metadata.title, description: metadata.description, path: "/terms" });
-    return (<LegalPage title="Terms of service" intro={`These terms are an agreement between you and ${COMPANY.legalName} (“${COMPANY.tradeName}”) for using SalesMars. By signing up or using the service, you agree to them. If you use SalesMars for a company, you confirm you can agree for that company.`}>
+    return (<LegalPage title="Terms of service" intro={`These terms are an agreement between you and ${COMPANY.legalName} (“${COMPANY.brand}”) for using SalesMars. By signing up or using the service, you agree to them. If you use SalesMars for a company, you confirm you can agree for that company.`}>
       <h2>The service</h2>
       <p>SalesMars is an AI sales assistant. It calls and qualifies your leads, follows up, drafts messages and proposals, and helps you manage your pipeline. Features vary by plan and may change as we improve the product.</p>
 
