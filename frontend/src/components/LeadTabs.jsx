@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import api, { formatError } from "../lib/api";
 import { cachedGet } from "../lib/cache";
+import useLiveRefresh from "../hooks/useLiveRefresh";
 import CrmReminders from "./CrmReminders";
 import LeadAttribution from "./LeadAttribution";
 import LeadContactSetting from "./LeadContactSetting";
@@ -56,14 +57,17 @@ export function historyRows(lead, reminders = [], states = []) {
 function Insights({ wsId, leadId, url }) {
   const [insight, setInsight] = useState(null);
   const [error, setError] = useState("");
+  const path = url || `/workspaces/${wsId}/sales/leads/${leadId}/insights`;
+  const liveRef = useRef(true);
+  const load = useCallback(() => cachedGet(path, undefined, (data) => { if (liveRef.current) { setInsight(data || {}); setError(""); } })
+    .catch(() => { if (liveRef.current) setError("Lead insights are unavailable. Your CRM actions remain available."); }), [path]);
   useEffect(() => {
-    let live = true; setInsight(null); setError("");
-    const load = () => cachedGet(url || `/workspaces/${wsId}/sales/leads/${leadId}/insights`, undefined, (data) => { if (live) { setInsight(data || {}); setError(""); } })
-      .catch(() => { if (live) setError("Lead insights are unavailable. Your CRM actions remain available."); });
+    liveRef.current = true; setInsight(null); setError("");
     load();
-    const timer = setInterval(() => { if (!document.hidden) load(); }, 60000);
-    return () => { live = false; clearInterval(timer); };
-  }, [wsId, leadId, url]);
+    return () => { liveRef.current = false; };
+  }, [load]);
+  // Insights change after a call, a follow-up or an AI Manager save: refresh then, and otherwise every 5 minutes at most.
+  useLiveRefresh(load, { idleMs: 300000, staleMs: 300000, events: ["arevei:follow-up-changed", "arevei:manager-changed", "arevei:lead-metrics-changed"] });
   const customer = insight?.customer;
   return <section className="ld-box" data-tone="hot" aria-label="AI Manager lead insights"><div className="lx-card-head"><h2>AI Manager insights</h2></div>
     {error ? <p role="status" className="ld-muted">{error}</p> : !insight ? <p className="ld-muted">Reviewing recorded activity…</p> : <>

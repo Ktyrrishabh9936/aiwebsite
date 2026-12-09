@@ -227,7 +227,7 @@ function BusinessStep({ state, wsId, onWorkspace, onBack, onDone }) {
   // Load the AI's draft and keep checking while the website is being read.
   useEffect(() => {
     if (!wsId) return undefined;
-    let live = true, timer;
+    let live = true, timer, tries = 0;
     const load = async () => {
       try {
         const { data } = await api.get(`/workspaces/${wsId}/onboarding/quick-start`);
@@ -236,7 +236,7 @@ function BusinessStep({ state, wsId, onWorkspace, onBack, onDone }) {
         if (!data.website_url) setNoSite(true);
         setForm((current) => Object.fromEntries(["company", "offer", "ideal_customer"].map((key) => [key, touched.current[key] ? current[key] : data[key] || current[key]])));
         if (!touched.current.questions && data.questions?.length) setQuestions(data.questions);
-        if (data.brain_status === "building") { setStatus("building"); timer = setTimeout(load, 3000); }
+        if (data.brain_status === "building") { setStatus("building"); timer = setTimeout(load, [3000, 3000, 5000, 5000, 10000][Math.min(tries++, 4)]); }  // reading a website: 3s, then 5s, then 10s
         else setStatus(data.brain_status === "error" ? "error" : "ready");
       } catch (err) { if (live) { setStatus("error"); setError(errorText(err, "Could not load your business details.")); } }
     };
@@ -375,7 +375,12 @@ function CallStep({ wsId, user, zone, onBack, onDone }) {
   useEffect(() => {
     if (call.status !== "calling") return undefined;
     const tick = setInterval(() => setCall((current) => (current.status === "calling" ? { ...current, seconds: current.seconds + 1 } : current)), 1000);
-    const poll = setInterval(async () => {
+    // The call result: 3s, 5s, then every 10s (at most 4 minutes), never while the tab is hidden.
+    let wait = 0; let poll;
+    const steps = [3000, 5000, 10000];
+    const next = () => { poll = setTimeout(check, steps[Math.min(wait++, steps.length - 1)]); };
+    const check = async () => {
+      if (document.hidden) { next(); return; }
       try {
         const { data } = await api.get(`/workspaces/${wsId}/crm/leads/${leadId.current}`);
         const state = data.qualification_call?.status;
@@ -384,9 +389,11 @@ function CallStep({ wsId, user, zone, onBack, onDone }) {
         if (data.last_call_outcome || answered) setCall((current) => ({ ...current, status: "done", verified: current.verified || answered }));
         else if (["failed", "cancelled"].includes(state)) setCall((current) => ({ ...current, status: "failed" }));
       } catch { /* keep waiting */ }
-    }, 5000);
+      next();
+    };
+    next();
     const stop = setTimeout(() => setCall((current) => (current.status === "calling" ? { ...current, status: "done" } : current)), 240000);
-    return () => { clearInterval(tick); clearInterval(poll); clearTimeout(stop); };
+    return () => { clearInterval(tick); clearTimeout(poll); clearTimeout(stop); };
   }, [call.status, wsId]);
 
   const start = async () => {

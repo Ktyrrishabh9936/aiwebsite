@@ -14,6 +14,7 @@ import ProductUpdates from "../components/ProductUpdates";
 import { startCheckout } from "../lib/checkout";
 import useReminderNotifications from "../hooks/useReminderNotifications";
 import useDrawer from "../hooks/useDrawer";
+import useLiveRefresh from "../hooks/useLiveRefresh";
 import SalesPortal from "./SalesPortal";
 import "../styles/salesmars.css";
 import "./WorkspaceLayout.css";
@@ -242,20 +243,12 @@ export default function WorkspaceLayout() {
   }, [refresh, loadNotes, loadCounts]);
 
   useEffect(() => { loadBootstrap(); }, [loadBootstrap]);
-  useEffect(() => {
-    if (!isOwner) return undefined;
-    loadCounts(); loadPlan();
-    // The sidebar numbers are checked every minute. The whole workspace (it carries the business brain) only every
-    // three minutes: anything that changes it in this tab already reloads it straight away.
-    let ticks = 0;
-    let lastCheck = Date.now();
-    const check = () => { lastCheck = Date.now(); ticks += 1; loadCounts(); if (ticks % 3 === 0) refresh(); };
-    const timer = setInterval(() => { if (!document.hidden) check(); }, 60000);
-    // Nothing is asked while the tab is in the background; coming back to it catches up at once.
-    const seen = () => { if (!document.hidden && Date.now() - lastCheck > 60000) { refresh(); check(); } };
-    document.addEventListener("visibilitychange", seen);
-    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", seen); };
-  }, [isOwner, refresh, loadCounts, loadPlan]);
+  useEffect(() => { if (isOwner) { loadCounts(); loadPlan(); } }, [isOwner, loadCounts, loadPlan]);
+  // Sidebar numbers: at once when a lead or follow-up changes in this tab, otherwise every 5 minutes at most (new leads
+  // from a sheet or form). The whole workspace (it carries the business brain) every 15 minutes: changes made in this
+  // tab reload it straight away. Nothing is asked while the tab is hidden; coming back catches up if it is stale.
+  useLiveRefresh(loadCounts, { enabled: isOwner, idleMs: 300000, events: ["arevei:follow-up-changed", "arevei:lead-metrics-changed"] });
+  useLiveRefresh(refresh, { enabled: isOwner, idleMs: 900000, staleMs: 300000 });
   // Each page is its own file, fetched on first visit. Once the shell is up and the browser is idle, the main
   // pages are fetched in the background, so the first click on Leads or Reports does not wait for a download.
   useEffect(() => {
@@ -265,11 +258,8 @@ export default function WorkspaceLayout() {
     const id = setTimeout(fetchPages, 2500);
     return () => clearTimeout(id);
   }, [isOwner]);
-  useEffect(() => {
-    if (ws?.brain_status !== "building") return undefined;
-    const timer = setInterval(() => { if (!document.hidden) refresh(); }, 15000);
-    return () => clearInterval(timer);
-  }, [ws?.brain_status, refresh]);
+  // While the business brain is being built: 3s, 5s, 10s, 30s, then each minute, until it is ready.
+  useLiveRefresh(refresh, { busy: true, enabled: ws?.brain_status === "building" });
 
   const changeModel = async (modelId) => {
     const r = await api.patch(`/workspaces/${wsId}`, { model_id: modelId });

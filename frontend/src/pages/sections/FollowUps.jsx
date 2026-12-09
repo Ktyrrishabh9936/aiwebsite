@@ -224,7 +224,8 @@ export default function FollowUps() {
     } catch (e) { toast.error(formatError(e.response?.data?.detail || e.message)); }
     finally { setCalling(""); }
   };
-  const silent = (row) => { const days = Math.floor((Date.now() - new Date(row.at).getTime()) / 86400000); return days >= 1 ? `${days} day${days === 1 ? "" : "s"} overdue` : `due ${dayLabel(row.at).toLowerCase()}`; };
+  // Days overdue are counted in calendar days, not 24-hour blocks.
+  const silent = (row) => { const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(row.at).setHours(0, 0, 0, 0)) / 86400000);  return days >= 1 ? `${days} day${days === 1 ? "" : "s"} overdue` : `due ${dayLabel(row.at).toLowerCase()}`; };
   const leadLink = (id) => `/app/w/${ws.id}/leads/${id}`;
   const TABS = [["today", "Today", rows.today.length], ["overdue", "Overdue", mine?.overdue.total ?? rows.overdue.length], ["week", "This week", rows.week.length], ["done", "Done", null]];
   const monthBar = <div className="fu-month"><button type="button" className="ld-mini" aria-label="Previous month" onClick={() => moveMonth(-1)}>‹</button><b>{monthName(month)}</b><button type="button" className="ld-mini" aria-label="Next month" onClick={() => moveMonth(1)}>›</button></div>;

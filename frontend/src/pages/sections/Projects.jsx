@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
+import useLiveRefresh from "../../hooks/useLiveRefresh";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
@@ -60,12 +61,8 @@ export default function Projects() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectOpen]);
 
-  useEffect(() => {
-    if (!projects.some((p) => p.sandbox_status === "provisioning")) return undefined;
-    const t = setInterval(() => { if (!document.hidden) load(); }, 4000);
-    return () => clearInterval(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projects]);
+  // While a sandbox is being set up: 3s, 5s, 10s, 30s, then each minute; nothing once all are ready.
+  useLiveRefresh(() => load(), { busy: true, enabled: projects.some((p) => p.sandbox_status === "provisioning") });
 
   const createProject = async (e) => {
     e.preventDefault();

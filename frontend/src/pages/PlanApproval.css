@@ -1,0 +1,51 @@
+/* Daily plan approval, opened from the email (no sign-in). SalesMars dark design. */
+.sm.pa { min-height: 100vh; min-height: 100dvh; padding: 24px 16px 40px; }
+.pa-inner { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.pa-top { padding: 4px 0 8px; border-bottom: 1px solid var(--sm-surface-hover); }
+.pa-wait { display: flex; align-items: center; gap: 10px; color: var(--sm-text-secondary); }
+
+.pa-head h1 { margin: 8px 0 0; font-size: 30px; line-height: 38px; font-weight: 700; overflow-wrap: anywhere; }
+.pa-eyebrow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--sm-solar-amber); }
+.pa-summary { margin: 10px 0 0; font-size: 15px; line-height: 24px; color: var(--sm-text-secondary); }
+
+.pa .pa-note { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 6px 10px; margin: 0; padding: 16px 18px; border-radius: var(--sm-radius-card); background: var(--sm-surface); border: 1px solid var(--sm-border); color: var(--sm-text-secondary); font-size: 14px; line-height: 21px; }
+.pa .pa-note b { display: block; color: var(--sm-warm-ivory); font-weight: 600; }
+.pa .pa-note span { display: block; }
+.pa .pa-note > div { min-width: 0; flex: 1; }
+.pa .pa-note[data-tone="ok"] { border-color: rgba(71, 199, 138, 0.55); background: rgba(71, 199, 138, 0.07); }
+.pa .pa-note[data-tone="ok"] > svg { color: var(--sm-success); flex: none; margin-top: 1px; }
+.pa .pa-note[data-tone="bad"] { flex-direction: column; border-color: rgba(255, 91, 82, 0.6); }
+
+.pa-card { padding: 20px 22px; border-radius: var(--sm-radius-panel); background: var(--sm-surface); border: 1px solid var(--sm-border); min-width: 0; }
+.pa-card h2 { margin: 0; font-size: 18px; line-height: 26px; font-weight: 700; }
+.pa-card h2 span { font-size: 14px; font-weight: 500; color: var(--sm-text-muted); }
+.pa-card ul { list-style: none; margin: 10px 0 0; padding: 0; }
+.pa-card li + li { border-top: 1px solid var(--sm-surface-hover); }
+.pa-card label { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; }
+.pa-card label[data-selectable] { cursor: pointer; }
+.pa-card input[type="checkbox"] { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--sm-mars-orange); cursor: pointer; }
+.pa-item { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.pa-item[data-skipped] { opacity: 0.5; text-decoration: line-through; }
+.pa-item-title { font-size: 14px; line-height: 21px; font-weight: 600; color: var(--sm-warm-ivory); overflow-wrap: anywhere; }
+.pa-item-title span { font-weight: 400; color: var(--sm-text-muted); }
+.pa-item-reason { font-size: 14px; line-height: 21px; color: var(--sm-text-secondary); }
+.pa-item-subject { font-size: 12px; line-height: 18px; color: var(--sm-text-muted); overflow-wrap: anywhere; }
+
+/* The approve bar stays in view while scrolling a long plan. */
+.pa-bar { position: sticky; bottom: 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px; border-radius: var(--sm-radius-panel); background: var(--sm-surface-elevated); border: 1px solid var(--sm-border); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55); }
+.pa-bar p { margin: 0; flex: 1 1 240px; font-size: 14px; line-height: 21px; color: var(--sm-text-secondary); }
+.pa-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.sm .pa-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: var(--sm-radius-button); border: 1px solid var(--sm-border); background: var(--sm-surface); color: var(--sm-warm-ivory); font: 500 14px var(--sm-font); text-decoration: none; cursor: pointer; }
+.sm .pa-btn:hover:not(:disabled) { background: var(--sm-surface-hover); color: var(--sm-warm-ivory); }
+.sm .pa-btn[data-kind="primary"] { border: 0; background: var(--sm-mars-orange); color: var(--sm-on-primary); font-weight: 600; }
+.sm .pa-btn[data-kind="primary"]:hover:not(:disabled) { background: var(--sm-mars-orange-hover); color: var(--sm-on-primary); }
+.sm .pa-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+@media (max-width: 560px) {
+  .sm.pa { padding: 16px 12px 24px; }
+  .pa-head h1 { font-size: 24px; line-height: 31px; }
+  .pa-card { padding: 16px; }
+  .pa-bar { bottom: 8px; padding: 14px; }
+  .pa-actions { width: 100%; }
+  .pa-actions .pa-btn { flex: 1 1 auto; }
+}

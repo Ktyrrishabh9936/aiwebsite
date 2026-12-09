@@ -5,6 +5,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { cachedGet } from "../../../lib/cache";
 import { formatDateTime } from "../../../lib/timezone";
 import InstallAppButton from "../../../components/InstallAppButton";
+import useLiveRefresh from "../../../hooks/useLiveRefresh";
 
 const number = (value) => Number(String(value ?? "0").replace(/,/g, "")) || 0;
 // Written out so every browser shows "Sep", not "Sept".
@@ -25,12 +26,9 @@ export function HomeAlerts({ wsId, skip = [] }) {
   const [hidden, setHidden] = useState(() => readHidden(wsId));
   const [all, setAll] = useState(false);
   const load = useCallback(() => { cachedGet(`/workspaces/${wsId}/setup-status`, undefined, (data) => setItems(data.items || [])).catch(() => {}); }, [wsId]);
-  useEffect(() => {
-    setItems([]); setHidden(readHidden(wsId)); load();
-    const timer = setInterval(() => { if (!document.hidden) load(); }, 120000);
-    window.addEventListener("arevei:manager-changed", load);
-    return () => { clearInterval(timer); window.removeEventListener("arevei:manager-changed", load); };
-  }, [wsId, load]);
+  useEffect(() => { setItems([]); setHidden(readHidden(wsId)); load(); }, [wsId, load]);
+  // Set-up items change when something is connected (an AI Manager save or a settings change): refresh then, else every 10 minutes.
+  useLiveRefresh(load, { idleMs: 600000, staleMs: 300000, events: ["arevei:manager-changed", "arevei:calling-changed", "arevei:sheet-synced"] });
   const hide = (key) => {
     const next = [...new Set([...hidden, key])];
     setHidden(next);

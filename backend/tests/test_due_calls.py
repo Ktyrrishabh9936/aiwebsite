@@ -68,3 +68,21 @@ def test_a_failing_sheet_waits_longer_after_each_failure():
     soon = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
     assert google_sheets.sheet_retry_waits({"sheet_retry_at": soon}) is True
     assert google_sheets.sheet_retry_waits({"sheet_retry_at": None}) is False
+
+
+def test_a_claimed_call_is_not_taken_twice_and_the_batch_stops_when_nothing_is_due():
+    db = FakeDb()
+    taken = lead(db, 2)
+    asyncio.run(db.crm_leads.update_one({"_id": taken}, {"$set": {"qualification_call.claimed_until": (NOW + timedelta(minutes=3)).isoformat()}}))
+    assert asyncio.run(due_calls.run_due_call(db, now=NOW, start=None)) is None
+
+    other = FakeDb()
+    for minutes in (1, 2, 3):
+        lead(other, minutes, auto_qualification_enabled=False)
+    result = asyncio.run(due_calls.run_due_calls(other, budget_seconds=5))
+    assert result == {"tried": 3, "statuses": ["skipped", "skipped", "skipped"]}
+
+
+def test_lambda_maintenance_runs_due_calls_before_the_daily_run():
+    source = open("lambda_handler.py", encoding="utf-8").read()
+    assert source.index("run_due_calls(db") < source.index("ai_ops_tick(db")

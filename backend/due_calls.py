@@ -10,12 +10,17 @@ should not get a "retry" days after the last try. It is closed as ``skipped`` to
 """
 
 import logging
+import time
 from datetime import datetime, timedelta, timezone
+
+from pymongo import ReturnDocument
 
 logger = logging.getLogger(__name__)
 
 # A retry or callback more than this late is not placed.
 STALE_AFTER = timedelta(hours=6)
+# A claimed lead is skipped by other runs this long, so two schedulers never place the same call twice.
+CLAIM_FOR = timedelta(minutes=5)
 
 
 def _parse(value):
@@ -37,6 +42,12 @@ def due_query(now, scope=None):
     return query
 
 
+def _claimable(now, scope=None):
+    free = {"$or": [{"qualification_call.claimed_until": {"$exists": False}}, {"qualification_call.claimed_until": None},
+                    {"qualification_call.claimed_until": {"$lt": now.isoformat()}}]}
+    return {"$and": [due_query(now, scope), free]}
+
+
 async def _close(db, lead, at, reason, now):
     """Close the wait only if nothing else moved it meanwhile (same status and time)."""
     await db.crm_leads.update_one(
@@ -49,7 +60,9 @@ async def _close(db, lead, at, reason, now):
 async def run_due_call(db, now=None, scope=None, start=None):
     """Try the oldest due call. Returns what happened, or None when nothing is due."""
     now = now or datetime.now(timezone.utc)
-    lead = await db.crm_leads.find_one(due_query(now, scope), sort=[("qualification_call.scheduled_for", 1)])
+    lead = await db.crm_leads.find_one_and_update(
+        _claimable(now, scope), {"$set": {"qualification_call.claimed_until": (now + CLAIM_FOR).isoformat()}},
+        sort=[("qualification_call.scheduled_for", 1)], return_document=ReturnDocument.AFTER)
     if not lead:
         return None
     ws_id, lead_id = lead["workspace_id"], str(lead["_id"])
@@ -78,3 +91,15 @@ async def run_due_call(db, now=None, scope=None, start=None):
     # Still waiting at the same time: the try ended without a call and without a new time.
     await _close(db, lead, at, str(result.get("reason") or result.get("error") or result.get("status") or "Not placed."), now)
     return result
+
+
+async def run_due_calls(db, budget_seconds=20, limit=10, scope=None):
+    """Lambda's every-minute maintenance: place the calls that are due, within the time it has."""
+    deadline = time.monotonic() + max(0, budget_seconds)
+    done = []
+    while len(done) < limit and time.monotonic() < deadline:
+        result = await run_due_call(db, scope=scope)
+        if result is None:
+            break
+        done.append(result.get("status") or "unknown")
+    return {"tried": len(done), "statuses": done}

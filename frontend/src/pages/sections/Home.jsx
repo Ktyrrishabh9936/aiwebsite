@@ -5,6 +5,7 @@ import api, { formatError } from "../../lib/api";
 import { cachedGet } from "../../lib/cache";
 import { inputToUtc } from "../../lib/timezone";
 import { useAuth } from "../../context/AuthContext";
+import useLiveRefresh from "../../hooks/useLiveRefresh";
 import Modal from "../../components/Modal";
 import { shortMoney } from "./Customers";
 import HomeChat from "./home/HomeChat";
@@ -72,7 +73,11 @@ export default function Home() {
     cachedGet(`/workspaces/${ws.id}/home-summary`, undefined, (data) => setSummary(data)).catch(() => {});
     return cachedGet(`/workspaces/${ws.id}/ai-ops/today`, undefined, (data) => setPlan(data)).catch(() => setPlan((current) => current || { actions: [], meetings: [], lead_plans: [] }));
   }, [ws.id]);
-  useEffect(() => { load(); const timer = setInterval(() => { if (!document.hidden) load(); }, 60000); return () => clearInterval(timer); }, [load]);
+  useEffect(() => { load(); }, [load]);
+  // While the AI is writing the plan or a call is under way, look again soon (3s, 5s, 10s, 30s, then each minute).
+  // Otherwise every 5 minutes at most, and at once when a follow-up or an AI Manager save changes something.
+  const homeBusy = ["strategy", "ready"].includes(plan?.run?.status) || (plan?.actions || []).some((action) => action.status === "in_progress");
+  useLiveRefresh(load, { busy: homeBusy, idleMs: 300000, events: ["arevei:manager-changed", "arevei:follow-up-changed"] });
   useEffect(() => { cachedGet(`/workspaces/${ws.id}/crm/settings`, undefined, (data) => setSettings({ states: data.states || [], fields: data.fields || [] })).catch(() => {}); }, [ws.id]);
 
   const time = useCallback((value) => (value ? new Date(value).toLocaleTimeString("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" }) : ""), [zone]);

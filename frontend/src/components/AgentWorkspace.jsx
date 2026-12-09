@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Mic, MicOff } from "lucide-react";
 import { useAiStatus, aiErrorMessage } from "./AiStatus";
 import { ChatText } from "./ChatText";
@@ -6,6 +6,7 @@ import { conversationId, loadManagerConversation, getManagerRun, newManagerId } 
 import { ProposalCard, SavedPills, withRunEvent } from "./ManagerProposal";
 import "../styles/salesmars.css";
 import "./AgentWorkspace.css";
+import useLiveRefresh from "../hooks/useLiveRefresh";
 
 // "name" matches the section of the backend manager tools, so a planet glows while the manager works there.
 // "label" is what the galaxy shows: the name of the page in the sidebar where that work lives.
@@ -101,23 +102,21 @@ export function AgentWorkspace({ ws, active }) {
     return () => { live = false; };
   }, [ws.id, conversation]);
 
-  const monitoredRuns = [...new Set([lastRun?.run_id, ...activity.filter((event) => event.status === "delegated").map((event) => event.run_id)].filter(Boolean))].join(",");
-  useEffect(() => {
-    if (!active || !monitoredRuns || busy) return;
-    let live = true;
-    const refresh = async () => {
-      try {
-        const runs = await Promise.all(monitoredRuns.split(",").map((id) => getManagerRun(ws.id, id)));
-        if (!live) return;
-        setActivity((current) => [...current.filter((event) => !runs.some((run) => run.run_id === event.run_id)), ...runs.flatMap((run) => run.events || [])].sort((a, b) => (a.at || "").localeCompare(b.at || "")));
-        setLastRun((current) => runs.find((run) => run.run_id === current?.run_id) || current);
-        setActivityError("");
-      } catch { if (live) setActivityError("Work status could not refresh. Showing the last confirmed activity."); }
-    };
-    const timer = setInterval(() => { if (!document.hidden) refresh(); }, 5000);
-    refresh();
-    return () => { live = false; clearInterval(timer); };
-  }, [active, busy, ws.id, monitoredRuns]);
+  // Only work still going on is watched: the last run while it runs, and handed-off jobs (a qualification call) until they report.
+  const monitoredRuns = [...new Set([lastRun?.status === "running" ? lastRun.run_id : null, ...activity.filter((event) => event.status === "delegated").map((event) => event.run_id)].filter(Boolean))].join(",");
+  const refreshRuns = useCallback(async () => {
+    if (!monitoredRuns) return;
+    try {
+      const runs = await Promise.all(monitoredRuns.split(",").map((id) => getManagerRun(ws.id, id)));
+      setActivity((current) => [...current.filter((event) => !runs.some((run) => run.run_id === event.run_id)), ...runs.flatMap((run) => run.events || [])].sort((a, b) => (a.at || "").localeCompare(b.at || "")));
+      setLastRun((current) => runs.find((run) => run.run_id === current?.run_id) || current);
+      setActivityError("");
+    } catch { setActivityError("Work status could not refresh. Showing the last confirmed activity."); }
+  }, [ws.id, monitoredRuns]);
+  const watching = Boolean(active && monitoredRuns && !busy);
+  useEffect(() => { if (watching) refreshRuns(); }, [watching, refreshRuns]);
+  // 3s, 5s, 10s, 30s, then every minute, and nothing once the work has finished or the tab is hidden.
+  useLiveRefresh(refreshRuns, { busy: true, enabled: watching });
 
   function receiveActivity(event) {
     setMessages((current) => (current.at(-1)?.role === "assistant" ? [...current.slice(0, -1), withRunEvent(current.at(-1), event)] : current));

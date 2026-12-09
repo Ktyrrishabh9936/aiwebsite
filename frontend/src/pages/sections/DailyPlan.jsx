@@ -6,6 +6,7 @@ import api, { formatError } from "../../lib/api";
 import { inputToUtc, zonedInput } from "../../lib/timezone";
 import DailyAiSettings from "../../components/DailyAiSettings";
 import Modal from "../../components/Modal";
+import useLiveRefresh from "../../hooks/useLiveRefresh";
 import "../../styles/salesmars.css";
 import "./DailyPlan.css";
 
@@ -59,8 +60,11 @@ export default function DailyPlan() {
     .catch((err) => setError(formatError(err.response?.data?.detail))), [wsId]);
 
   const working = ["strategy", "ready"].includes(data?.run?.status);
-  // Check often while a plan is being written, otherwise twice a minute for action results.
-  useEffect(() => { load(); const timer = setInterval(() => { if (!document.hidden) load(); }, working ? 5000 : 30000); return () => clearInterval(timer); }, [load, working]);
+  // While the plan is being written or an action (a call, an email) is under way: 3s, 5s, 10s, 30s, then each minute.
+  // Otherwise every 5 minutes at most, and at once after a change made here or by the AI Manager.
+  const running = working || (data?.actions || []).some((action) => action.status === "in_progress");
+  useEffect(() => { load(); }, [load]);
+  useLiveRefresh(load, { busy: running, idleMs: 300000, events: ["arevei:manager-changed", "arevei:follow-up-changed"] });
   useEffect(() => {
     // Email links point at one meeting or request: bring it into view once loaded.
     const target = params.get("meeting") || params.get("request");

@@ -7,7 +7,12 @@ import { useTheme } from "../context/ThemeContext";
 import { AgentChat, CenterBlock, FilesPanel, TopBar } from "../components/code/CodeParts";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../components/ui/dialog";
 
+// Sandbox set-up: 3.5s at first, then 5s, then 10s; the loops stop when the page is left.
+const provisionWait = (i) => (i < 10 ? 3500 : i < 30 ? 5000 : 10000);
+
 export default function CodeWorkspace() {
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const { pid } = useParams();
   const nav = useNavigate();
   const { theme } = useTheme();
@@ -79,8 +84,9 @@ export default function CodeWorkspace() {
       api.get(`/code/projects/${pid}/messages`).then((r) => setMessages(r.data)).catch(() => {});
       loadWorkspaces();
       let status = p.sandbox_status;
-      while (status === "provisioning") {
-        await new Promise((res) => setTimeout(res, 3500));
+      for (let i = 0; status === "provisioning" && alive.current && i < 120; i++) {
+        await new Promise((res) => setTimeout(res, provisionWait(i)));
+        if (!alive.current) return;
         const np = await loadProject(); status = np.sandbox_status;
       }
       if (status === "ready") { const t = await loadFiles(); const f = firstFile(t) || "src/App.jsx"; openFile(f); }
@@ -108,7 +114,7 @@ export default function CodeWorkspace() {
     try {
       await api.post(`/code/projects/${pid}/run`);
       toast.info("Starting dev server…");
-      for (let i = 0; i < 25; i++) {
+      for (let i = 0; i < 25 && alive.current; i++) {
         await new Promise((r) => setTimeout(r, 4000));
         const s = await api.get(`/code/projects/${pid}/preview`);
         setPreviewUrl(s.data.url);
@@ -230,8 +236,9 @@ export default function CodeWorkspace() {
       const response = await api.post(`/code/projects/${pid}/retry`, payload);
       setProject(response.data);
       let status = response.data.sandbox_status;
-      while (status === "provisioning") {
-        await new Promise((resolve) => setTimeout(resolve, 3500));
+      for (let i = 0; status === "provisioning" && alive.current && i < 120; i++) {
+        await new Promise((resolve) => setTimeout(resolve, provisionWait(i)));
+        if (!alive.current) return;
         const updated = await loadProject();
         status = updated.sandbox_status;
       }

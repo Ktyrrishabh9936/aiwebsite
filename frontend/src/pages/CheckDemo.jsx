@@ -1,30 +1,32 @@
 import { formatDateTime } from "../lib/timezone";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, Loader2, PhoneCall } from "lucide-react";
 import { toast } from "sonner";
 import { Logo } from "../components/Logo";
 import { ThemeToggle } from "../components/ThemeToggle";
 import api, { formatError } from "../lib/api";
+import useLiveRefresh from "../hooks/useLiveRefresh";
+
+// Call states after which nothing more changes.
+const FINAL = new Set(["completed", "failed", "no_answer", "busy", "cancelled", "qualified", "not_qualified", "retry_exhausted", "blocked", "skipped"]);
 
 export default function CheckDemo() {
   const [form, setForm] = useState({ name: "", email: "", phone: "" });
   const [loading, setLoading] = useState(false);
   const [demo, setDemo] = useState(null);
 
-  useEffect(() => {
-    if (!demo?.lead_id) return undefined;
-    let active = true;
-    const loadResult = async () => {
-      try {
-        const response = await api.get(`/public/check-demo/${demo.lead_id}`);
-        if (active) setDemo((current) => ({ ...current, result: response.data }));
-      } catch { /* The initial call can take a moment to create its record. */ }
-    };
-    loadResult();
-    const interval = window.setInterval(loadResult, 5000);
-    return () => { active = false; window.clearInterval(interval); };
+  // Watch the demo call until it has an outcome and a summary, then stop asking.
+  const finished = Boolean(demo?.result && FINAL.has(demo.result.call_status) && (demo.result.summary || demo.result.call_status !== "completed"));
+  const loadResult = useCallback(async () => {
+    if (!demo?.lead_id) return;
+    try {
+      const response = await api.get(`/public/check-demo/${demo.lead_id}`);
+      setDemo((current) => (current?.lead_id === demo.lead_id ? { ...current, result: response.data } : current));
+    } catch { /* The initial call can take a moment to create its record. */ }
   }, [demo?.lead_id]);
+  useEffect(() => { loadResult(); }, [loadResult]);
+  useLiveRefresh(loadResult, { busy: true, enabled: Boolean(demo?.lead_id) && !finished });
 
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
   const submit = async (event) => {

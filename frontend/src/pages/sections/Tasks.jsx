@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import api from "../../lib/api";
+import useLiveRefresh from "../../hooks/useLiveRefresh";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 
 const agentColors = {
@@ -226,7 +227,9 @@ export default function Tasks() {
   const [detail, setDetail] = useState(null);
 
   const load = useCallback(() => api.get(`/workspaces/${ws.id}/tasks`).then((r) => setTasks(r.data)).catch(() => {}), [ws.id]);
-  useEffect(() => { load(); const t = setInterval(() => { if (!document.hidden) load(); }, 10000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { load(); }, [load]);
+  // Running tasks are watched closely (3s, 5s, 10s, 30s, then each minute); otherwise every 5 minutes and after any change.
+  useLiveRefresh(load, { busy: tasks.some((task) => task.status === "running"), idleMs: 300000, events: ["arevei:manager-changed"] });
 
   const detailTitle = useMemo(() => {
     if (!detail) return "";

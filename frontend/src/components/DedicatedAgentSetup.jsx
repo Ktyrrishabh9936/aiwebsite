@@ -82,8 +82,11 @@ export default function DedicatedAgentSetup({ workspaceId, profile, configured, 
   useEffect(() => {
     if (busy !== "create") return undefined;
     const read = () => api.get(`${base}/sarvam/agents/${creationKey}`).then(({ data }) => { if (data?.creation) setCreation(data.creation); }).catch(() => {});
-    const timer = setInterval(read, 2000);
-    return () => clearInterval(timer);
+    // Creation takes about a minute: 2s at first, then 5s, never while the tab is hidden.
+    let tries = 0, timer;
+    const next = () => { timer = setTimeout(() => { if (!document.hidden) read(); next(); }, tries++ < 10 ? 2000 : 5000); };
+    next();
+    return () => clearTimeout(timer);
   }, [busy, base, creationKey]);
 
   const connect = async () => {

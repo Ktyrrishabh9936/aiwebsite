@@ -59,7 +59,8 @@
 
 /* Public approval page (opened from the email, no sign-in) */
 .sm.ljp-page { min-height: 100vh; padding: 32px 16px 56px; }
-.ljp-page-inner { max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.ljp-page-inner { max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.ljp-page-top { padding: 4px 0 8px; border-bottom: 1px solid var(--sm-surface-hover); }
 .ljp-page h1 { margin: 6px 0 0; font-size: 28px; line-height: 36px; font-weight: 700; }
 .ljp-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--sm-solar-amber); }
 .ljp-page .ljp-note { padding: 16px 18px; border-radius: var(--sm-radius-card); background: var(--sm-surface); border: 1px solid var(--sm-border); color: var(--sm-text-secondary); }

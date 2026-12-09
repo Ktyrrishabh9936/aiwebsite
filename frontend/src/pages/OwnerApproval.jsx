@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import api, { formatError } from "../lib/api";
 import { PlanSteps } from "../components/LeadPlanCard";
+import { SalesMarsLogo } from "../components/AuthLayout";
 import "../styles/salesmars.css";
 import "../components/LeadPlan.css";
 
@@ -27,7 +28,7 @@ export default function OwnerApproval() {
   };
   const toggle = (id) => setSkip((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
 
-  if (!item) return <main className="sm ljp-page"><div className="ljp-page-inner">
+  if (!item) return <main className="sm ljp-page"><div className="ljp-page-inner"><div className="ljp-page-top"><SalesMarsLogo /></div>
     {error ? <div role="alert" className="ljp-note" data-tone="bad"><b>This link cannot be opened</b><br />{error}</div> : <p aria-busy="true"><Loader2 size={18} className="sm-spin" /> Loading…</p>}</div></main>;
 
   const meeting = item.kind === "meeting";
@@ -36,7 +37,7 @@ export default function OwnerApproval() {
   const kept = meeting ? 1 : (item.steps || []).filter((step) => !skip.has(step.id)).length;
 
   return (
-    <main className="sm ljp-page"><div className="ljp-page-inner">
+    <main className="sm ljp-page"><div className="ljp-page-inner"><div className="ljp-page-top"><SalesMarsLogo /></div>
       <header><span className="ljp-eyebrow">{item.business} · {meeting ? "Meeting request" : "Lead plan"}</span>
         <h1>{meeting ? `${item.lead_name} asked for a meeting` : `Plan for ${item.lead_name}`}</h1></header>
 
