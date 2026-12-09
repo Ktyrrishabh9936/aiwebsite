@@ -284,8 +284,8 @@ export function Features() {
 export function FaqSection() {
     return (<section id="faq" aria-labelledby="faqh">
       <div className="wrap py-16 md:py-28">
-        <div className="max-w-[820px]">
-          <h2 id="faqh" className="h2 mb-8">Questions, answered.</h2>
+        <div className="mx-auto max-w-[820px]">
+          <h2 id="faqh" className="h2 mb-8 text-center">Questions, answered.</h2>
           <Faq />
         </div>
       </div>

@@ -9,14 +9,16 @@
 }
 .au-brand > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .au-brand-top, .au-brand-copy { position: relative; }
-.au-brand-copy { max-width: 460px; }
-.au-brand-copy h2 { margin: 0 0 16px; font-size: 36px; line-height: 44px; font-weight: 800; letter-spacing: -0.02em; }
-.au-brand-copy ul {
-  list-style: none; margin: 0 0 32px; padding: 0;
-  display: flex; flex-direction: column; gap: 12px;
-  font-size: 15px; line-height: 22px; color: var(--sm-text-secondary);
+/* The rider stands softly on the right of the brand panel and fades into it. */
+.au-rider {
+  position: absolute; right: 0; bottom: 0; height: 100%; width: auto; max-width: 70%;
+  object-fit: cover; object-position: center top; opacity: 0.42; pointer-events: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 45%), linear-gradient(to top, transparent 0%, #000 30%);
+  -webkit-mask-composite: source-in; mask-image: linear-gradient(to right, transparent 0%, #000 45%), linear-gradient(to top, transparent 0%, #000 30%);
+  mask-composite: intersect;
 }
-.au-brand-copy li > span { color: var(--sm-solar-amber); }
+.au-brand-copy { max-width: 460px; }
+.au-brand-copy h2 { margin: 0 0 32px; text-shadow: 0 2px 24px rgba(16, 8, 6, 0.6); font-size: 36px; line-height: 44px; font-weight: 800; letter-spacing: -0.02em; }
 .au-live {
   display: flex; align-items: center; gap: 12px; padding: 14px 16px;
   border-radius: var(--sm-radius-card); background: rgba(36, 18, 13, 0.85); border: 1px solid rgba(255, 90, 31, 0.45);

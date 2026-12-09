@@ -43,7 +43,7 @@ export default function Login() {
 
   return <AuthLayout title="Sign in">
     <form className="au-form" onSubmit={submit} data-testid="login-form">
-      <div><h1>Welcome back</h1><p className="au-sub">Sign in to see what your AI Manager did today.</p></div>
+      <div><h1>Welcome back</h1><p className="au-sub">Sign in to see what SalesMars did today.</p></div>
       <div className="sm-field"><label htmlFor="email">Email</label><input id="email" className="sm-input" type="email" autoComplete="email" data-testid="login-email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="you@company.com" /></div>
       <div className="sm-field"><span className="sm-field-row"><label htmlFor="password">Password</label><Link to="/forgot-password" data-testid="login-forgot-password-link">Forgot password?</Link></span><PasswordField autoComplete="current-password" data-testid="login-password" value={password} onChange={(e) => setPassword(e.target.value)} required placeholder="Enter your password" /></div>
       <button type="submit" disabled={loading} data-testid="login-submit" className="sm-pri">{loading ? <><Loader2 size={16} className="sm-spin" />Signing in…</> : "Sign in"}</button>

@@ -88,14 +88,10 @@ export default function AuthLayout({ children, title }) {
   return <div className="sm au">
     <aside className="au-brand">
       <svg aria-hidden="true" viewBox="0 0 720 900" preserveAspectRatio="xMidYMid slice"><defs><radialGradient id="auP" cx="50%" cy="20%" r="80%"><stop offset="0%" stopColor="#FF9A30" /><stop offset="40%" stopColor="#FF5A1F" /><stop offset="80%" stopColor="#7A2A10" /><stop offset="100%" stopColor="#24120D" /></radialGradient><radialGradient id="auG" cx="50%" cy="100%" r="70%"><stop offset="0%" stopColor="#FF5A1F" stopOpacity="0.45" /><stop offset="100%" stopColor="#17110F" stopOpacity="0" /></radialGradient></defs><rect width="720" height="900" fill="url(#auG)" /><circle cx="360" cy="1500" r="820" fill="url(#auP)" /><circle cx="360" cy="1500" r="820" fill="none" stroke="#FF9A30" strokeOpacity="0.7" strokeWidth="2" /><ellipse cx="360" cy="520" rx="420" ry="110" fill="none" stroke="#FF9A30" strokeOpacity="0.15" /></svg>
+      <img className="au-rider" src="/site/rider.webp" alt="" aria-hidden="true" />
       <div className="au-brand-top"><SalesMarsLogo to="/" /></div>
       <div className="au-brand-copy">
         <h2>Every new lead gets an AI call. You focus on strategy.</h2>
-        <ul>
-          <li><span>✓</span> 5 free AI calls to try it on real leads</li>
-          <li><span>✓</span> An AI Manager that plans your day and asks before it acts</li>
-          <li><span>✓</span> Works on web and on your phone</li>
-        </ul>
         <div className="au-live"><span className="au-live-dot" /><span>Rova just qualified a new lead in <b>2 min 14 s</b></span></div>
       </div>
     </aside>

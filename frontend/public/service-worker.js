@@ -1,4 +1,4 @@
-const CACHE = "arevei-pwa-v4";
+const CACHE = "arevei-pwa-v5";
 const testPage = new URL("pwa-test.html", self.registration.scope).href;
 const offlinePage = new URL("offline.html", self.registration.scope).href;
 const assets = [testPage, offlinePage, "pwa-test.js", "pwa-icon-192.png", "pwa-icon-512.png", "manifest.json"]
