@@ -38,6 +38,6 @@ export default function SiteLayout() {
   return <div className="site">
     <Outlet />
     <ActivityTracker />
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\u003c") }} />
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
   </div>;
 }

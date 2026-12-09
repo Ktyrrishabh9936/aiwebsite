@@ -67,7 +67,7 @@
   },
   "scripts": {
     "start": "craco start",
-    "build": "craco build",
+    "build": "craco build && node scripts/seo-pages.js",
     "test": "craco test",
     "build:mobile": "node scripts/build-mobile.js",
     "cap:android": "cap open android"
