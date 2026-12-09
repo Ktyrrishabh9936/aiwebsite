@@ -5,7 +5,7 @@ import { DESCRIPTION, FAQS } from "./lib/content";
 import { SITE_URL } from "./lib/meta";
 
 const jsonLd = [
-  { "@context": "https://schema.org", "@type": "Organization", name: "SalesMars", url: SITE_URL, logo: `${SITE_URL}/site/icon.svg`, description: DESCRIPTION, parentOrganization: { "@type": "Organization", name: "Arevei" } },
+  { "@context": "https://schema.org", "@type": "Organization", name: "SalesMars", url: SITE_URL, logo: `${SITE_URL}/site/logo.png`, description: DESCRIPTION, parentOrganization: { "@type": "Organization", name: "Arevei" } },
   { "@context": "https://schema.org", "@type": "WebSite", name: "SalesMars", url: SITE_URL },
   { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "SalesMars", url: SITE_URL, applicationCategory: "BusinessApplication", operatingSystem: "Web, iOS, Android",
     description: DESCRIPTION, offers: { "@type": "Offer", price: "0", priceCurrency: "USD", description: "Free trial with 5 AI calls" }, publisher: { "@type": "Organization", name: "SalesMars" } },
