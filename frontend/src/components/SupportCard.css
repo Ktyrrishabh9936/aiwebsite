@@ -1,0 +1,23 @@
+.sp-support {
+  display: flex; align-items: center; gap: 16px; padding: 18px 20px; min-width: 0;
+  border-radius: var(--sm-radius-panel, 16px); background: var(--sm-surface, #1D1411); border: 1px solid var(--sm-border, #3A2A23);
+}
+.sp-support-icon {
+  flex: none; width: 40px; height: 40px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--sm-surface-hover, #2C1B15); color: var(--sm-solar-amber, #FFB547);
+}
+.sp-support-body { flex: 1; min-width: 0; }
+.sp-support-body h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600; color: var(--sm-warm-ivory, #F5F0E8); }
+.sp-support-body p { margin: 0 0 4px; font-size: 13px; line-height: 19px; color: var(--sm-text-secondary, #B9A99C); }
+.sm a.sp-support-mail, a.sp-support-mail { font-size: 13px; color: var(--sm-warm-ivory, #F5F0E8); text-decoration: none; }
+.sm a.sp-support-mail:hover, a.sp-support-mail:hover { text-decoration: underline; }
+.sm a.sp-support-btn, a.sp-support-btn {
+  flex: none; display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; white-space: nowrap;
+  border-radius: var(--sm-radius-button, 10px); border: 1px solid var(--sm-text-muted, #817268); background: var(--sm-surface, #1D1411);
+  color: var(--sm-warm-ivory, #F5F0E8); font-size: 13px; font-weight: 500; text-decoration: none;
+}
+.sm a.sp-support-btn:hover, a.sp-support-btn:hover { background: var(--sm-surface-hover, #2C1B15); }
+@media (max-width: 640px) {
+  .sp-support { flex-wrap: wrap; }
+  .sm a.sp-support-btn, a.sp-support-btn { width: 100%; justify-content: center; }
+}

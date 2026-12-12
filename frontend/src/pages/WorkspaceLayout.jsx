@@ -18,6 +18,7 @@ import useLiveRefresh from "../hooks/useLiveRefresh";
 import SalesPortal from "./SalesPortal";
 import "../styles/salesmars.css";
 import "./WorkspaceLayout.css";
+import { supportLink } from "../components/SupportCard";
 
 const icon = (children) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>;
 const ICONS = {
@@ -28,7 +29,8 @@ const ICONS = {
   crew: icon(<><rect x="5" y="8" width="14" height="12" rx="4" /><path d="M12 4v4M9 13h.01M15 13h.01" /></>),
   catalog: icon(<path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8" />),
   reports: icon(<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />),
-  settings: icon(<><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2" /></>),
+  // The standard gear (Lucide "settings"), not a sun-like burst.
+  settings: icon(<><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></>),
   menu: icon(<path d="M4 6h16M4 12h16M4 18h16" />),
   close: icon(<path d="M6 6l12 12M18 6L6 18" />),
   bell: icon(<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4" />),
@@ -325,7 +327,8 @@ export default function WorkspaceLayout() {
       {panel === "account" && <div className="sh-panel sh-account" role="dialog" aria-label="Account">
         <div className="sh-who"><b>{user?.name || "Account"}</b><span>{user?.email}</span></div>
         <div className="sh-links"><Link to={`${base}/settings/usage`}>Plan and usage</Link><Link to={`/app/plans?ws=${wsId}`}>Plans and billing</Link>
-          <Link to={`${base}/settings/workspace`}>Workspaces</Link><Link to={`${base}/settings`}>Settings</Link></div>
+          <Link to={`${base}/settings/workspace`}>Workspaces</Link><Link to={`${base}/settings`}>Settings</Link>
+          <a href={supportLink()} target="_blank" rel="noreferrer">Help and support</a></div>
         <div className="sh-model"><span>What’s new</span><ProductUpdates userId={user?.id} wsId={wsId} onExplore={(path) => { setPanel(""); navigate(path); }} /></div>
         {user?.role === "admin" && <p className="sh-panel-label">ADMIN TOOLS</p>}
         {user?.role === "admin" && <div className="sh-links">{TOOLS.map(([to, label]) => <Link key={to} to={`${base}/${to}`}>{label}</Link>)}</div>}
@@ -358,6 +361,7 @@ export default function WorkspaceLayout() {
           <div className="sh-drawer-only sh-drawer-account">
             <div className="sh-who"><span className="sh-avatar" aria-hidden="true">{initial}</span><span><b>{user?.name || "Account"}</b><span>{user?.email}</span></span></div>
             <div className="sh-links"><Link to={`/app/plans?ws=${wsId}`}>Plans and billing</Link><Link to={`${base}/settings/workspace`}>Workspaces</Link>
+              <a href={supportLink()}>Help and support</a>
               {user?.role === "admin" && TOOLS.map(([to, label]) => <Link key={to} to={`${base}/${to}`}>{label}</Link>)}
               {user?.role === "admin" && <Link to="/app/admin/metrics">Admin</Link>}
               <button type="button" data-testid="drawer-logout" onClick={signOut}>Log out</button></div>

@@ -67,7 +67,7 @@ class ManagerService:
             audit.append({"tool": "product_help", "status": "completed"})
         help_block = (
             "SalesMars product guide (use for questions about SalesMars features and setup; cite the menu path; "
-            f"for hands-on help share the SalesMars team: admin@arevei.com):\n{product_help}\n\n"
+            f"for hands-on help share the SalesMars team: support@arevei.com):\n{product_help}\n\n"
         ) if product_help else ""
         prompt = (
             f"{message}\n\n{help_block}CRM workspace knowledge JSON:\n{crm}\n\n"
@@ -78,7 +78,14 @@ class ManagerService:
         )
         roadmap = {"strategy_summary": ws.get("strategy_summary", "") if ws.get("sales_strategy") else "Sales setup is needed; ask about revenue target, offers, team and budget.", "months": ws.get("roadmap", []) if ws.get("sales_strategy") else []}
         async for delta in agents.manager_chat_stream(
-            model_id or ws.get("model_id"), ws.get("brain", {}), roadmap, history, prompt,
+            model_id or ws.get("model_id"), with_owner_context(ws), roadmap, history, prompt,
             reply_instructions=VOICE_STYLE if voice else "",
         ):
             yield delta
+
+
+def with_owner_context(ws):
+    """The brain plus the notes and documents the owner added (Business brain > Extra context)."""
+    from brain_context import owner_context
+    extra = owner_context(ws)
+    return {**(ws.get("brain") or {}), "owner_context": extra} if extra else ws.get("brain", {})

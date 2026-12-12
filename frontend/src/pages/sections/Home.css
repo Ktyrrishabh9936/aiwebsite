@@ -26,7 +26,8 @@
 .hm-eyebrow { margin: 0 0 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.16em; color: var(--sm-mars-orange); }
 .hm-hero h1 { margin: 0; font-size: 34px; line-height: 42px; font-weight: 800; letter-spacing: -0.01em; color: var(--sm-warm-ivory); }
 .hm-hero p:last-child { margin: 12px 0 0; font-size: 15px; line-height: 26px; color: var(--sm-text-secondary); }
-.sm .hm-hero-btn { height: 52px; padding: 0 22px; gap: 8px; font-size: 15px; }
+.hm-hero-actions { flex: none; display: flex; align-items: center; }
+.sm .hm-hero-btn { height: 52px; padding: 0 22px; gap: 8px; font-size: 15px; white-space: nowrap; }
 
 /* Business overview (old Overview) */
 .hm-business-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-top: 8px; }
@@ -75,7 +76,28 @@
 
 /* Set-up list */
 .hm-progress { height: 6px; border-radius: var(--sm-radius-pill); background: var(--sm-surface-hover); overflow: hidden; }
-.hm-progress span { display: block; height: 6px; border-radius: var(--sm-radius-pill); background: var(--sm-mars-orange); }
+.hm-progress span { display: block; height: 6px; border-radius: var(--sm-radius-pill); background: var(--sm-success); transition: width 0.3s ease; }
+.hm-progress-note { margin: 6px 0 0; font-size: 12px; color: var(--sm-success); }
+
+/* First-time view: the set-up card is the only live part; the rest of Home is dimmed until required steps are done. */
+.hm-rest { min-width: 0; display: flex; flex-direction: column; gap: 20px; transition: opacity 0.25s ease, filter 0.25s ease; }
+.hm-rest[data-dim] { opacity: 0.32; filter: grayscale(0.7); pointer-events: none; user-select: none; }
+.hm-setup[data-focus] { border-color: rgba(71, 199, 138, 0.45); box-shadow: 0 0 0 1px rgba(71, 199, 138, 0.18), 0 18px 48px rgba(0, 0, 0, 0.35); padding: 24px; }
+.hm-setup[data-focus] h2 { font-size: 22px; line-height: 28px; }
+.hm-required { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.hm-required > li { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--sm-radius-card); border: 1px solid var(--sm-border); background: var(--sm-bg-secondary); }
+.hm-required > li[data-next] { border-color: var(--sm-mars-orange); background: rgba(255, 90, 31, 0.06); }
+.hm-required > li > div { flex: 1; min-width: 0; }
+.hm-required p { margin: 0; font-size: 14px; line-height: 20px; }
+.hm-required p + p { margin-top: 2px; font-size: 13px; line-height: 18px; color: var(--sm-text-secondary); }
+.hm-required > li[data-done] b { font-weight: 500; color: var(--sm-text-secondary); text-decoration: line-through; }
+.hm-required-num { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 700; background: var(--sm-surface-hover); color: var(--sm-warm-ivory); }
+.hm-required > li[data-next] .hm-required-num { background: var(--sm-mars-orange); color: var(--sm-on-primary); }
+.hm-required > li[data-done] .hm-required-num { background: rgba(71, 199, 138, 0.14); color: var(--sm-success); }
+.hm-required-done { flex: none; font-size: 13px; font-weight: 600; color: var(--sm-success); }
+.sm .hm-required .hm-btn { flex: none; }
+.hm-setup-label { margin-top: 18px; }
+.sm .hm-setup-more { margin-top: 14px; }
 .hm-steps { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .sm .hm-steps a { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border-radius: var(--sm-radius-card); border: 1px solid var(--sm-border); color: var(--sm-warm-ivory); text-decoration: none; font-size: 13px; line-height: 18px; }
 .sm .hm-steps a:hover { background: var(--sm-surface-hover); }
@@ -236,7 +258,10 @@
   .hm-stat-value { font-size: 28px; line-height: 34px; }
   .hm-hero { padding: 24px 20px; }
   .hm-hero h1 { font-size: 26px; line-height: 32px; }
+  .hm-hero-actions { width: 100%; }
   .sm .hm-hero-btn { width: 100%; }
+  .hm-required > li { flex-wrap: wrap; }
+  .sm .hm-required .hm-btn { width: 100%; height: 44px; }
   .hm-business-title { font-size: 28px; line-height: 34px; }
   .hm-business-head .hm-head-actions > * { flex: 1; }
   .hm-alert-actions { width: 100%; }

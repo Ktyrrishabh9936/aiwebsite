@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { FileSpreadsheet, FileUp, Globe, UserPlus, Webhook } from "lucide-react";
 import api, { formatError } from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
+import SupportCard from "../../components/SupportCard";
 import SettingsNav, { OLD_HASHES, canManage } from "../../components/SettingsNav";
 import SalesTeam from "../../components/SalesTeam";
 import Modal from "../../components/Modal";
@@ -188,6 +189,7 @@ export default function SettingsSources() {
             <button type="button" className="st-btn" onClick={() => show("team")}>Manage team</button>
             <span>Links expire after 7 days. Copy and send it yourself.</span></div></>}
       </section>
+      <SupportCard />
     </div>
 
     {open === "sheet" && <Modal title="Google Sheet (Meta lead ads or any sheet)" subtitle="Connect Google, choose the sheet, map its columns, then turn it on. One sheet per workspace." size="full" data-wide="" onClose={close}>

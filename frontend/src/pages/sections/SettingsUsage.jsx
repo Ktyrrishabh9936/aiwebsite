@@ -8,12 +8,10 @@ import SettingsNav, { canManage } from "../../components/SettingsNav";
 import AIUsageDashboard from "../../components/AIUsageDashboard";
 import BillingDashboard from "../../components/BillingDashboard";
 
+import SupportCard, { SUPPORT_EMAIL, supportLink } from "../../components/SupportCard";
+
 // Add-ons are arranged by the team for now: desktop opens Gmail compose, phones open the mail app.
-const CONTACT = {
-  email: "vinay@arevei.com",
-  mobile: () => typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent),
-  link: () => (CONTACT.mobile() ? "mailto:vinay@arevei.com" : "https://mail.google.com/mail/u/0/?to=vinay%40arevei.com&su=SalesMars+Contact&fs=1&tf=cm"),
-};
+const onPhone = () => typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 
 const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const longDay = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
@@ -74,7 +72,7 @@ export default function SettingsUsage() {
         <section className="st-card" aria-label="More leads or team members"><h2>More leads or team members</h2>
           <p className="st-muted">Need extra leads or seats on your plan? Write to us and we will add them for you.</p>
           {addons.length > 0 && <ul className="st-rows">{addons.map((addon) => <li key={addon.id}><span>{addon.label}<span>{money(region, addon.price)}/month{tax}</span></span></li>)}</ul>}
-          <div className="st-actions"><a className="st-btn" data-kind="primary" href={CONTACT.link()} target={CONTACT.mobile() ? undefined : "_blank"} rel="noreferrer">Contact us</a><span className="st-muted">{CONTACT.email}</span></div></section>
+          <div className="st-actions"><a className="st-btn" data-kind="primary" href={supportLink("More leads or team members")} target={onPhone() ? undefined : "_blank"} rel="noreferrer">Contact us</a><span className="st-muted">{SUPPORT_EMAIL}</span></div></section>
         <section className="st-card"><h2>Invoices</h2>
           {plan.invoices.length === 0 ? <p className="st-muted">Invoices appear here after your first payment.</p> : <table className="st-table"><tbody>{plan.invoices.map((invoice) => <tr key={invoice.number}>
             <td>{day(invoice.date)}</td><td>{invoice.description}</td><td>{money({ symbol: { INR: "₹", USD: "$", GBP: "£", EUR: "€" }[invoice.currency] || `${invoice.currency} `, code: invoice.currency === "INR" ? "IN" : "" }, invoice.amount)}</td>
@@ -84,5 +82,6 @@ export default function SettingsUsage() {
     <section className="st-card" id="ai-usage"><div className="st-head"><h2>AI usage detail</h2></div>
       <p className="st-muted">Tokens, calls and cost by AI process and model{canManage(ws, user) ? ", and this workspace’s AI billing" : ""}.</p>
       <div className="st-usage-detail">{canManage(ws, user) && <BillingDashboard wsId={ws.id} />}<AIUsageDashboard wsId={ws.id} /></div></section>
+    <SupportCard subject="SalesMars plan and billing" text="Questions about your plan, a payment or an invoice? Write to the SalesMars team and we reply within one working day." />
   </div>;
 }

@@ -22,7 +22,7 @@ logger = logging.getLogger("onboarding")
 router = APIRouter(tags=["Onboarding"])
 
 ASSIST_EMAIL = os.environ.get("ONBOARDING_ASSIST_EMAIL", "admin@arevei.com")
-CONTACT = {"name": "arevei", "email": "admin@arevei.com"}
+CONTACT = {"name": "SalesMars support", "email": "support@arevei.com"}
 ROLES = {"founder", "marketer", "real_estate_broker", "sales_leader", "agency", "other"}
 HEARD_FROM = {"social_media", "chatgpt_ai", "whatsapp", "google_search", "referral", "event", "other"}
 # Quick start steps, plus the names saved by the earlier onboarding flow.
@@ -320,7 +320,7 @@ async def answer_product_question(ws, message):
                 ws.get("model_id"),
                 "You are the SalesMars onboarding guide, friendly and brief. Answer the user's question in 2-4 short sentences using ONLY "
                 "the product guide. Mention where in the app to find it. If the guide doesn't cover it, say the SalesMars team "
-                "can help at admin@arevei.com. No markdown headings.",
+                "can help at support@arevei.com. No markdown headings.",
                 f"Product guide:\n{context or '(no matching section)'}\n\nQuestion: {message}",
                 temperature=0.3, max_tokens=300,
             )
@@ -330,7 +330,7 @@ async def answer_product_question(ws, message):
         logger.warning("Onboarding product answer failed", exc_info=True)
     if docs:
         return docs[0]["sections"].get("What it does", "") + " " + docs[0]["sections"].get("Why it matters", "")
-    return "Good question — the SalesMars team can walk you through it at admin@arevei.com."
+    return "Good question — the SalesMars team can walk you through it at support@arevei.com."
 
 
 async def interview_access(request, ws_id):
@@ -629,36 +629,65 @@ async def save_quick_start(ws_id: str, request: Request, body: QuickStartInput):
 
 
 # ---------------------------------------------------------------- setup checklist
+def voice_can_call(voice):
+    """True when the workspace has an agent that can place a call now: its own agent, or the free trial still running."""
+    voice = voice or {}
+    trial = voice.get("trial") or {}
+    return voice.get("active_type") == "dedicated" or (voice.get("active_type") == "master" and trial.get("status") == "active")
+
+
+def checklist_items(facts, ws_id):
+    """The set-up steps, most important first. Pure, so order and the required/optional split can be tested.
+
+    ``required``: nothing really runs without it (an agent that can call, and a sales strategy). The app keeps
+    the rest of Home dimmed until these are done. ``optional``: nice to have, folded away on Home.
+    """
+    base = f"/app/w/{ws_id}"
+    items = [
+        {"key": "voice", "title": "Set up your voice agent", "description": "Start the free trial or connect your own agent, so the AI can call your leads.",
+         "done": bool(facts.get("voice_ready")), "href": f"{base}/agents/voice", "minutes": 5, "required": True},
+        {"key": "strategy", "title": "Build your sales strategy", "description": "Tell the AI how you sell, so every call and follow-up follows your plan.",
+         "done": bool(facts.get("strategy")), "href": f"{base}/brain/strategy", "minutes": 6, "required": True},
+        {"key": "brain", "title": "Train your Business Brain", "description": "So every AI answer sounds like your business.",
+         "done": facts.get("brain_status") == "ready", "href": f"{base}/brain", "minutes": 2},
+        {"key": "lead_source", "title": "Connect a lead source", "description": "A website form or a Google Sheet (Meta lead ads) straight into your leads.",
+         "done": bool(facts.get("lead_source")), "href": f"{base}/settings", "minutes": 3},
+        {"key": "daily_run", "title": "Choose your daily AI run time", "description": "Your AI reviews the CRM every day, plans the work and emails you the strategy.",
+         "done": bool(facts.get("daily_run")), "href": f"{base}/agents/autonomy", "minutes": 1},
+        {"key": "first_lead", "title": "Get your first lead", "description": "Send a test from a form or add one on the Leads page.",
+         "done": bool(facts.get("lead")), "href": f"{base}/leads", "minutes": 1},
+        {"key": "sms", "title": "Enable SMS", "description": "Reach leads who don't pick up the phone.",
+         "done": bool(facts.get("sms")), "href": f"{base}/settings/voice", "minutes": 3, "optional": True},
+    ]
+    for row in items:
+        row.setdefault("required", False)
+        row.setdefault("optional", False)
+    required = [row for row in items if row["required"]]
+    done = sum(1 for row in items if row["done"])
+    return {"items": items, "done": done, "total": len(items),
+            "next": next((row for row in items if not row["done"]), None),
+            "required_done": sum(1 for row in required if row["done"]), "required_total": len(required),
+            "contact": CONTACT}
+
+
 @router.get("/workspaces/{ws_id}/onboarding/checklist")
 async def checklist(ws_id: str, request: Request):
+    from managed_voice import voice_agent_state
+    from setup_status import sheet_source_query
+
     db, _, ws = await interview_access(request, ws_id)
-    voice, sms, form, ads, lead = await asyncio.gather(
-        db.workspace_voice_provider_configs.find_one({"workspace_id": ws_id, "enabled": True}, {"_id": 1}),
+    voice, sms, form, ads, sheet, lead = await asyncio.gather(
+        voice_agent_state(db, ws_id),
         db.workspace_sms_configs.find_one({"workspace_id": ws_id, "enabled": True}, {"_id": 1}),
         db.lead_forms.find_one({"workspace_id": ws_id, "status": "active"}, {"_id": 1}),
         db.workflows.find_one({"workspace_id": ws_id, "kind": "ads_to_crm", "status": "published"}, {"_id": 1}),
+        db.google_sheet_connections.find_one(sheet_source_query(ws_id), {"_id": 1}),
         db.crm_leads.find_one({"workspace_id": ws_id, "deleted_at": None, "is_test_lead": {"$ne": True}}, {"_id": 1}),
     )
-    base = f"/app/w/{ws_id}"
-    items = [
-        {"key": "brain", "title": "Train your Business Brain", "description": "So every AI answer sounds like your business.",
-         "done": ws.get("brain_status") == "ready", "href": f"{base}/brain", "minutes": 2},
-        {"key": "strategy", "title": "Build your sales strategy", "description": "A month-by-month plan tied to your revenue target.",
-         "done": bool(ws.get("sales_strategy")), "href": f"{base}/brain/strategy", "minutes": 6},
-        {"key": "daily_run", "title": "Choose your daily AI run time", "description": "Your AI reviews the CRM every day, plans the work and emails you the strategy.",
-         "done": bool((ws.get("ai_ops") or {}).get("enabled")), "href": f"{base}/agents/autonomy", "minutes": 1},
-        {"key": "voice", "title": "Connect the voice agent", "description": "The AI calls each new lead at the delay and hours you set.",
-         "done": bool(voice), "href": f"{base}/agents/voice", "minutes": 5},
-        {"key": "lead_source", "title": "Connect a lead source", "description": "A website form or a Google Sheet (Meta lead ads) straight into your leads.",
-         "done": bool(form or ads), "href": f"{base}/settings", "minutes": 3},
-        {"key": "sms", "title": "Enable SMS", "description": "Reach leads who don't pick up the phone.",
-         "done": bool(sms), "href": f"{base}/settings/voice", "minutes": 3},
-        {"key": "first_lead", "title": "Get your first lead", "description": "Send a test from a form or add one on the Leads page.",
-         "done": bool(lead), "href": f"{base}/leads", "minutes": 1},
-    ]
-    done = sum(1 for item in items if item["done"])
-    next_item = next((item for item in items if not item["done"]), None)
-    return {"items": items, "done": done, "total": len(items), "next": next_item, "contact": CONTACT}
+    facts = {"voice_ready": voice_can_call(voice), "strategy": bool(ws.get("sales_strategy")), "brain_status": ws.get("brain_status"),
+             "lead_source": bool(form or ads or sheet), "daily_run": bool((ws.get("ai_ops") or {}).get("enabled")),
+             "lead": bool(lead), "sms": bool(sms)}
+    return checklist_items(facts, ws_id)
 
 
 @router.get("/product-help")

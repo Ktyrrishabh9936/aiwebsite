@@ -22,7 +22,7 @@ router = APIRouter(prefix="/push", tags=["Web Push"])
 def configuration():
     return {"public_key": os.getenv("VAPID_PUBLIC_KEY", ""),
             "private_key": os.getenv("VAPID_PRIVATE_KEY", ""),
-            "subject": os.getenv("VAPID_SUBJECT", "mailto:support@arevei.ai")}
+            "subject": os.getenv("VAPID_SUBJECT", "mailto:support@arevei.com")}
 
 
 def configured():

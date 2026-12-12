@@ -66,6 +66,8 @@ export default function Home() {
   const [dialog, setDialog] = useState(null);   // { kind: "time" | "decline" | "answer" | "add", item }
   const [form, setForm] = useState({});
   const [openSteps, setOpenSteps] = useState([]);
+  // First-time view: a required set-up step is open, so only the set-up card is live and the rest is dimmed.
+  const [focus, setFocus] = useState(false);
   const zone = plan?.settings?.timezone || shell?.zone || "UTC";
   const analytics = shell?.analytics || null;
 
@@ -148,9 +150,12 @@ export default function Home() {
 
   return <div className="sm hm">
     <div className="hm-page">
-      {owner && <HomeAlerts wsId={ws.id} skip={alertSkip} />}
+      {owner && focus && <HomeSetup wsId={ws.id} name={user?.name} onOpenSteps={setOpenSteps} onFocus={setFocus} />}
+      <div className="hm-rest" data-dim={(owner && focus) || undefined} inert={(owner && focus) || undefined}>
+      {/* While set-up is unfinished the alerts would only repeat the card's steps, so they wait. */}
+      {owner && !focus && <HomeAlerts wsId={ws.id} skip={alertSkip} />}
       <HomeHero onOpenAi={shell?.openAi} />
-      {owner && <HomeSetup wsId={ws.id} onOpenSteps={setOpenSteps} />}
+      {owner && !focus && <HomeSetup wsId={ws.id} onOpenSteps={setOpenSteps} onFocus={setFocus} />}
       {owner && <HomeInsights wsId={ws.id} stageLabel={stageLabel} money={money} />}
       <HomeBusiness base={base} analytics={analytics} money={money} />
       {analytics && <HomeCharts analytics={analytics} money={money} />}
@@ -260,6 +265,7 @@ export default function Home() {
             <tbody>{summary.new_leads.sources.slice(0, 5).map((row) => <tr key={row.source}><th scope="row">{row.source === "manual" ? "Added by hand" : title(row.source)}</th><td>{row.today}</td><td>{row.week}</td></tr>)}</tbody></table>}
           {summary && summary.new_leads.week === 0 && <p className="hm-empty">No new leads in the last 7 days. <Link to={`${base}/settings`}>Check your lead sources</Link></p>}
         </section>
+      </div>
       </div>
     </div>
 

@@ -19,7 +19,7 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMocks(); });
 const button = (text) => [...container.querySelectorAll("button")].find((b) => b.textContent === text);
-const type = (field, value) => act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, value); field.dispatchEvent(new Event("input", { bubbles: true })); });
+const type = (field, value) => act(async () => { Object.getOwnPropertyDescriptor((field instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement).prototype, "value").set.call(field, value); field.dispatchEvent(new Event("input", { bubbles: true })); });
 
 test("asks one question and shows the polished answer without saving an incomplete profile", async () => {
   api.get.mockResolvedValue({ data: { ...ready, ready: false, answered: 1, draft: { organisation: "Studio" }, question: { field: "offerings", text: "What do you sell?", optional: false } } });
@@ -109,4 +109,22 @@ test("a plan with targets shows the three tiles and named months, and scheduling
   await act(async () => button("Schedule the plan").click());
   expect(api.post).toHaveBeenCalledWith("/workspaces/workspace/sales/strategy/schedule");
   expect(mockRefresh).toHaveBeenCalled();
+});
+
+test("the owner can write their own strategy with any sections, and a target said in words is shown as said", async () => {
+  api.get.mockResolvedValue({ data: { ...ready, draft: { ...profile, monthly_revenue_target: null, revenue_target_note: "Double last year's sales", business_stage: "Franchise of a parent brand" } } });
+  await act(async () => root.render(<Strategy />));
+  expect(container.textContent).toContain("Double last year's sales");
+  expect(container.textContent).toContain("Franchise of a parent brand");
+  expect(container.querySelector("[aria-label='Give the AI more context']").textContent).toContain("Upload a document");
+  await act(async () => button("Write my own strategy").click());
+  const dialog = document.querySelector("[role='dialog']");
+  await act(async () => [...dialog.querySelectorAll("button")].find((b) => b.textContent === "+ Add a section").click());
+  const [summary, details] = dialog.querySelectorAll("textarea");
+  const title = dialog.querySelector("input[type='text']");
+  await type(summary, "Grow through referrals");
+  await type(title, "Pricing rules");
+  await type(details, "Never discount more than 10%");
+  await act(async () => dialog.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  expect(api.put).toHaveBeenCalledWith("/workspaces/workspace/sales/strategy", { strategy_summary: "Grow through referrals", sections: [{ title: "Pricing rules", body: "Never discount more than 10%" }] });
 });

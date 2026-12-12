@@ -5,7 +5,7 @@ export const COMPANY = {
     tradeName: "Arevei",
     registeredAddress: "Orai, Uttar Pradesh, India",
     operationalAddress: "7th Avenue, Gaur City 1, Greater Noida West, Uttar Pradesh, India",
-    email: "admin@arevei.com",
+    email: "support@arevei.com",
     phone: "+91 120 4534 296",
     registration: "",
     jurisdiction: "India",

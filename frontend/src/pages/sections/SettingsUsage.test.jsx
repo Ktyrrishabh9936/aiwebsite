@@ -57,8 +57,9 @@ test("plan and usage shows the plan, this month's meters, add-ons for the plan a
   expect(text).not.toContain("+5 team members");
   expect(text).toContain("1 Dec 2026Growth · December₹5,000GST invoice");
   const contact = [...document.querySelectorAll("a")].find((link) => link.textContent === "Contact us");
-  expect(contact.getAttribute("href")).toBe("https://mail.google.com/mail/u/0/?to=vinay%40arevei.com&su=SalesMars+Contact&fs=1&tf=cm");
-  expect(text).toContain("vinay@arevei.com");
+  expect(contact.getAttribute("href")).toBe("https://mail.google.com/mail/?view=cm&fs=1&to=support%40arevei.com&su=More%20leads%20or%20team%20members");
+  expect(text).toContain("support@arevei.com");
+  expect(text).not.toContain("vinay@");
   expect(startCheckout).not.toHaveBeenCalled();
 });
 

@@ -27,6 +27,7 @@ from push_notifications import router as push_router, push_scheduler
 from manager_agent import router as manager_agent_router
 from sales_leadership import router as sales_router, leadership_loop, sales_strategy
 from brain_conversation import router as brain_conversation_router
+from brain_context import router as brain_context_router
 from brain_versions import router as brain_versions_router, record as record_brain_version
 from brain_learning import router as brain_learning_router, loop as brain_learning_loop, keep_owner_edits
 from coding import build_coding_router
@@ -1316,6 +1317,7 @@ api.include_router(push_router)
 api.include_router(manager_agent_router)
 api.include_router(sales_router)
 api.include_router(brain_conversation_router)
+api.include_router(brain_context_router)
 api.include_router(brain_versions_router)
 api.include_router(brain_learning_router)
 from onboarding import router as onboarding_router

@@ -116,7 +116,7 @@ test("every page keeps the top bar: trail on the left, AI model, activity and ac
   await act(async () => container.querySelector('[data-testid="account-menu-btn"]').click());
   const menu = container.querySelector('[aria-label="Account"]');
   expect(menu.querySelector('[data-testid="model-picker"]')).toBeNull();
-  expect([...menu.querySelectorAll("a")].map((link) => link.textContent)).toEqual(["Plan and usage", "Plans and billing", "Workspaces", "Settings"]);
+  expect([...menu.querySelectorAll("a")].map((link) => link.textContent)).toEqual(["Plan and usage", "Plans and billing", "Workspaces", "Settings", "Help and support"]);
 });
 
 test("on a phone the menu button opens the sidebar as a drawer holding the mode, AI model, workspace and account", async () => {

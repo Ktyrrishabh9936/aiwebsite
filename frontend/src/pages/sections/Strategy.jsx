@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
+import Modal from "../../components/Modal";
+import { ContextBar, documentMessage, useBrainContext } from "../../components/BrainContextTools";
 import "../../styles/salesmars.css";
 import "./Brain.css";
 
@@ -17,8 +19,13 @@ const topics = {
   offer_confidence: "Are customers buying consistently, are you testing, or are you unsure?",
   customer_feedback: "What do customers like, and why do some not buy?",
   constraints: "What challenges, resource limits or sales-cycle delays should we account for?",
+  notes: "Anything else I should know? Share as much as you like: plans, ideas, what you want and don’t want.",
 };
-const OPTIONAL = ["lead_sources", "customer_feedback", "constraints"];
+const OPTIONAL = ["lead_sources", "customer_feedback", "constraints", "notes"];
+// Short answers the plan understands; anything else is shown in the owner's own words.
+const WORDS = { starting: "Starting from scratch", existing: "Already selling", validated: "Customers buy consistently", testing: "Testing the offer", unknown: "Not sure yet" };
+const NOTE_OF = { monthly_revenue_target: "revenue_target_note", monthly_sales_budget: "sales_budget_note" };
+const clip = (text, size = 280) => (text.length > size ? `${text.slice(0, size).trimEnd()}…` : text);
 const label = (key) => key.replaceAll("_", " ");
 // The brief as the design shows it; the other answers sit under "More details".
 const BRIEF = [["monthly_revenue_target", "Revenue goal"], ["team_capacity", "Team capacity"], ["average_deal", "Average project"], ["ideal_customer", "Focus segment"], ["lead_sources", "Channels"], ["constraints", "Constraints"]];
@@ -41,6 +48,9 @@ export default function Strategy() {
   const [error, setError] = useState(""), [retry, setRetry] = useState(0);
   const input = useRef(null), bottom = useRef(null), chat = useRef(null);
   const generation = useRef(0);
+  const [docs, setDocs] = useState([]);       // what the AI said about documents uploaded in this visit
+  const [edit, setEdit] = useState(null);     // { summary, sections } while "Edit strategy" is open
+  const tools = useBrainContext(ws.id, refresh);
   const base = `/workspaces/${ws.id}/sales`;
   useEffect(() => {
     let live = true;
@@ -50,7 +60,7 @@ export default function Strategy() {
       .catch((err) => { if (live) setError(err.response?.status === 404 ? "Deploy the updated backend to enable the sales conversation, then reload." : formatError(err.response?.data?.detail || "Could not load the conversation.")); });
     return () => { live = false; generation.current += 1; };
   }, [base, retry]);
-  useEffect(() => { bottom.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" }); }, [conversation?.revision, editing]);
+  useEffect(() => { bottom.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" }); }, [conversation?.revision, editing, docs.length]);
 
   const question = editing ? { field: editing, text: topics[editing], optional: OPTIONAL.includes(editing) } : conversation?.question;
   const send = async (event, value = answer, skip = false) => {
@@ -82,6 +92,17 @@ export default function Strategy() {
     } catch (err) { setError(formatError(err.response?.data?.detail || "The plan could not be scheduled. Try again.")); }
     finally { setBusy(""); }
   };
+  const saveEdit = async (event) => {
+    event.preventDefault();
+    setBusy("edit");
+    try {
+      await api.put(`${base}/strategy`, { strategy_summary: edit.summary, sections: edit.sections.filter((item) => item.title.trim() || item.body.trim()) });
+      await refresh(); setEdit(null); toast.success("Strategy saved");
+    } catch (err) { toast.error(formatError(err.response?.data?.detail || "The strategy could not be saved. Try again.")); }
+    finally { setBusy(""); }
+  };
+  const openEdit = () => setEdit({ summary: ws.sales_strategy?.strategy_summary ?? ws.strategy_summary ?? "", sections: (ws.sales_strategy?.sections || []).map((item) => ({ ...item })) });
+  const setSection = (index, key, value) => setEdit((current) => ({ ...current, sections: current.sections.map((item, i) => (i === index ? { ...item, [key]: value } : item)) }));
   const revise = (key) => { setEditing(key); setAnswer(""); setError(""); chat.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }); setTimeout(() => input.current?.focus(), 0); };
 
   const draft = conversation?.draft || {};
@@ -100,7 +121,9 @@ export default function Strategy() {
       ["Plan length", months.length ? `${months.length} month${months.length === 1 ? "" : "s"}` : ""]])].filter(([, value]) => value);
   const facts = conversation?.facts || {};
   const shown = (key) => (key === "average_deal" ? (facts.average_deal ? `${compact(facts.average_deal, currency)} (from your won deals)` : "")
-    : key === "monthly_revenue_target" && has(draft[key]) ? `${compact(draft[key], currency)}/month` : has(draft[key]) ? String(draft[key]) : "");
+    : NOTE_OF[key] && !has(draft[key]) && draft[NOTE_OF[key]] ? clip(String(draft[NOTE_OF[key]]))
+    : key === "monthly_revenue_target" && has(draft[key]) ? `${compact(draft[key], currency)}/month`
+    : has(draft[key]) ? clip(WORDS[draft[key]] || String(draft[key])) : "");
   const briefDone = BRIEF.filter(([key]) => shown(key)).length;
   const row = (key, name) => { const value = shown(key), fixed = key === "average_deal"; return <li key={key} data-done={value ? true : undefined}>
     <p><span>{value ? "✓ " : ""}{name}</span>{!fixed && draft[key] != null && <button type="button" className="bn-text" data-tone="quiet" disabled={Boolean(busy)} aria-label={`Revise ${label(key)}`} onClick={() => revise(key)}>Revise</button>}</p>
@@ -114,21 +137,24 @@ export default function Strategy() {
       <div className="bn-actions"><Link className="bn-btn" to={`/app/w/${ws.id}/brain`}>← Business brain</Link></div></header>
     <div className="bn-split">
       <section ref={chat} aria-label="Sales strategy conversation" className="bn-chat">
-        <div className="bn-chat-head"><div><p>Meet your sales strategist</p><p>One question at a time. Short answers are welcome.</p></div></div>
+        <div className="bn-chat-head"><div><p>Meet your sales strategist</p><p>One question at a time. Answer any way you like; say as much as you want.</p></div></div>
+        <ContextBar tools={tools} onUploaded={(data) => setDocs((current) => [...current, documentMessage(data)])} />
         <div className="bn-log" role="log" aria-label="Sales conversation messages" aria-live="polite">
           <div className="bn-msg"><span>{spark}</span><div>I’ll help you plan around your customers, capacity and goals. I’ll polish your answers as we go. You can revise the brief at any time.</div></div>
           {conversation?.messages?.map((message, index) => <div key={index} className="bn-msg" data-role={message.role === "user" ? "user" : undefined}>{message.role !== "user" && <span>{spark}</span>}<div>{message.content}</div></div>)}
           {!conversation && !error && <p role="status" className="bn-muted">Opening your saved conversation…</p>}
+          {docs.map((text, index) => <div key={`doc-${index}`} className="bn-msg"><span>{spark}</span><div>{text}</div></div>)}
           {question && <div className="bn-msg"><span>{spark}</span><div><b>{question.text}</b>
-            {question.field.includes("monthly") && <small>Currency: {ws.currency || "INR"}. You can say “2 lakh” or “50,000”.</small>}
-            {draft[question.field] != null && <small>Current answer: {String(draft[question.field])}</small>}</div></div>}
+            {question.field.includes("monthly") && <small>Currency: {ws.currency || "INR"}. Say “2 lakh”, “50,000”, or describe it in words.</small>}
+            {shown(question.field) && <small>Current answer: {shown(question.field)}</small>}</div></div>}
           {conversation?.ready && !editing && <div className="bn-msg"><span>{spark}</span><div>Your context is ready. Review the brief, then complete your sales strategy.</div></div>}
           <div ref={bottom} /></div>
         {error && <p role="alert" className="sm-alert" style={{ padding: "0 20px 12px" }}>{error} <button type="button" className="bn-text" onClick={() => setRetry((value) => value + 1)}>Reload conversation</button></p>}
         {question && <form onSubmit={send} className="bn-compose">
           {!editing && (question.suggestions || []).length > 0 && <div className="bn-actions" aria-label="Quick replies">{question.suggestions.map((reply) => <button key={reply} type="button" className="bn-btn" data-kind="reply" disabled={Boolean(busy)} onClick={() => send(null, reply)}>{reply}</button>)}</div>}
           <div className="bn-compose-row"><label style={{ flex: 1, display: "flex" }}><span className="sr-only">Your answer</span>
-            <input ref={input} id="sales-answer" type="text" value={answer} onChange={(event) => setAnswer(event.target.value)} disabled={Boolean(busy)} maxLength={5000} placeholder="Tell me in your own words…" /></label>
+            <textarea ref={input} id="sales-answer" rows={2} value={answer} onChange={(event) => setAnswer(event.target.value)} disabled={Boolean(busy)} maxLength={20000} placeholder="Tell me in your own words. Paste as much as you like…"
+              onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); send(); } }} /></label>
             <button type="submit" className="bn-btn" data-kind="primary" disabled={Boolean(busy) || !answer.trim()}>{busy === "answer" ? "Polishing…" : "Send"}</button></div>
           {<div className="bn-actions">{!editing && <button type="button" className="bn-text" data-tone="quiet" disabled={Boolean(busy)} onClick={() => send(null, "", true)}>I’m not sure yet — skip</button>}
             {editing && <button type="button" className="bn-text" data-tone="quiet" disabled={Boolean(busy)} onClick={() => { setEditing(null); setAnswer(""); }}>Cancel revision</button>}</div>}</form>}
@@ -149,15 +175,30 @@ export default function Strategy() {
       {strategy ? <>
         <div className="bn-plan-head"><div><p>{eyebrow}</p><h2 id="bn-strat">{headline}</h2></div>
           <div className="bn-actions"><button type="button" className="bn-btn" onClick={() => revise(conversation?.question?.field || "monthly_revenue_target")} disabled={!conversation}>Revise with strategist</button>
+            <button type="button" className="bn-btn" onClick={openEdit} disabled={Boolean(busy)}>Edit strategy</button>
             {months.length > 0 && <button type="button" className="bn-btn" data-kind="primary" disabled={Boolean(busy)} onClick={schedule}>{busy === "schedule" ? "Scheduling…" : "Schedule the plan"}</button>}</div></div>
         {rest && <p className="bn-muted" style={{ fontSize: 14, lineHeight: "22px", color: "var(--sm-warm-ivory)" }}>{rest}</p>}
         {tiles.length > 0 && <div className="bn-g3">{tiles.map(([name, value]) => <div key={name} className="bn-tile"><p>{name}</p><p>{value}</p></div>)}</div>}
         {months.length > 0 && <div><p className="bn-muted" style={{ marginBottom: 10, fontWeight: 600 }}>MONTH-BY-MONTH PLAN</p>
           <ol className="bn-months bn-g3">{months.map((month, index) => <li key={index}><p className="bn-month-top"><span>{month.name ? month.name.toUpperCase() : `MONTH ${month.month_number || index + 1}`}</span>{month.target_revenue != null && <span>Target {compact(month.target_revenue, currency)}</span>}</p><h3>{month.theme}</h3><p>{month.goal}</p>
             {(month.initiatives || []).length > 0 && <p>{month.initiatives.join("; ")}</p>}{(month.kpis || []).length > 0 && <p>{month.kpis.join(" · ")}</p>}</li>)}</ol></div>}
+        {(strategy.sections || []).length > 0 && <div className="bc-sections">{strategy.sections.map((item, index) => <article key={index}>{item.title && <h3>{item.title}</h3>}<p>{item.body}</p></article>)}</div>}
         <p className="bn-muted">“Schedule the plan” turns each month into tasks and follow-ups in Today’s plan. Nothing reaches leads until you approve it.{strategy.scheduled_at ? ` Scheduled on ${new Date(strategy.scheduled_at).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}.` : ""}</p>
       </> : <><div className="bn-plan-head"><div><p>Your sales strategy</p><h2 id="bn-strat">No strategy yet</h2></div></div>
-        <p className="bn-muted">Answer the strategist’s questions to build your first sales plan.</p></>}
+        <p className="bn-muted">Answer the strategist’s questions to build your first sales plan, or write your own.</p>
+        <div className="bn-actions"><button type="button" className="bn-btn" onClick={openEdit}>Write my own strategy</button></div></>}
     </section>
+
+    {edit && <Modal as="form" size="lg" title="Edit your sales strategy" subtitle="Change the summary and add any sections you want: offers, pricing rules, scripts, territories, anything. The AI follows them." locked={busy === "edit"}
+      onClose={() => setEdit(null)} onSubmit={saveEdit}
+      footer={<><button type="button" className="bn-btn" onClick={() => setEdit(null)} disabled={busy === "edit"}>Cancel</button>
+        <button type="submit" className="bn-btn" data-kind="primary" disabled={busy === "edit"}>{busy === "edit" ? "Saving…" : "Save strategy"}</button></>}>
+      <label className="bn-field">Summary<textarea rows={5} maxLength={20000} value={edit.summary} onChange={(event) => setEdit({ ...edit, summary: event.target.value })} placeholder="The strategy in your words" /></label>
+      {edit.sections.map((item, index) => <div key={index} className="bc-section-edit">
+        <label className="bn-field">Section title<input type="text" maxLength={200} value={item.title} onChange={(event) => setSection(index, "title", event.target.value)} placeholder="e.g. Pricing rules" /></label>
+        <label className="bn-field">Details<textarea rows={4} maxLength={20000} value={item.body} onChange={(event) => setSection(index, "body", event.target.value)} /></label>
+        <div><button type="button" className="bn-text" data-tone="quiet" onClick={() => setEdit({ ...edit, sections: edit.sections.filter((_, i) => i !== index) })}>Remove this section</button></div></div>)}
+      {edit.sections.length < 40 && <p style={{ marginTop: 12 }}><button type="button" className="bn-btn" data-kind="dashed" onClick={() => setEdit({ ...edit, sections: [...edit.sections, { title: "", body: "" }] })}>+ Add a section</button></p>}
+    </Modal>}
   </div>;
 }

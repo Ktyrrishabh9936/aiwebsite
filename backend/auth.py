@@ -15,8 +15,8 @@ from mailer import (
     frontend_url,
     reset_password_email,
     send_email_background,
-    welcome_email,
 )
+from welcome_series import start as start_welcome_series
 
 JWT_ALGORITHM = "HS256"
 
@@ -177,7 +177,7 @@ def build_auth_router(db):
                "onboarding": new_onboarding_state()}
         res = await db.users.insert_one(doc)
         doc["_id"] = res.inserted_id
-        send_email_best_effort(email, "Welcome to SalesMars", welcome_email(body.name))
+        send_email_best_effort(email, *await start_welcome_series(db, doc))  # email 1 now, four more over the first week
         send_email_best_effort(admin_notify_email(), "New SalesMars account created", admin_new_user_email(doc))
         return await _issue(doc, response)
 
@@ -205,7 +205,7 @@ def build_auth_router(db):
                     "created_at": datetime.now(timezone.utc).isoformat(), "onboarding": new_onboarding_state()}
             res = await db.users.insert_one(user)
             user["_id"] = res.inserted_id
-            send_email_best_effort(identity["email"], "Welcome to SalesMars", welcome_email(identity["name"]))
+            send_email_best_effort(identity["email"], *await start_welcome_series(db, user))  # email 1 now, four more over the first week
             send_email_best_effort(admin_notify_email(), "New SalesMars account created", admin_new_user_email(user))
         elif not user.get("google_sub"):
             await db.users.update_one({"_id": user["_id"]}, {"$set": {"google_sub": identity["sub"]}})

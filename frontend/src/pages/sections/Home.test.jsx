@@ -246,3 +246,41 @@ test("helpers: pipeline stages, plan steps and chart rows", () => {
   expect(chartRows([{ date: "2026-09-09", leads: 2, payments_collected: "1,500" }, { date: "2026-12-07", leads: 1 }], "day").map((row) => [row.label, row.leads, row.collected])).toEqual([["9 Sep", 2, 1500], ["7 Dec", 1, 0]]);
   expect(chartRows([{ month: "2026-09", leads: 13 }, { month: "2026-12", leads: 1 }], "month").map((row) => row.label)).toEqual(["Sep 2026", "Dec 2026"]);
 });
+
+test("first time: only the set-up card is live, voice agent first, optional steps folded, the rest dimmed until required steps are done", async () => {
+  const firstTime = { done: 1, total: 5, next: { key: "voice", title: "Set up your voice agent" }, required_done: 0, required_total: 2, items: [
+    { key: "voice", title: "Set up your voice agent", description: "Start the free trial.", done: false, required: true, minutes: 5 },
+    { key: "strategy", title: "Build your sales strategy", done: false, required: true, minutes: 6 },
+    { key: "brain", title: "Train your Business Brain", done: true },
+    { key: "lead_source", title: "Connect a lead source", done: false },
+    { key: "sms", title: "Enable SMS", done: false, optional: true },
+  ] };
+  let list = firstTime;
+  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/onboarding/checklist") ? list : url.endsWith("/setup-status") ? setupStatus()
+    : url.endsWith("/ai-ops/today") ? todayPlan() : url.endsWith("/home-summary") ? summary() : url.endsWith("/sales/briefing") ? briefing() : { states: [], fields: [] } }));
+  await act(async () => root.render(<Home />));
+  await flush();
+  const setup = container.querySelector(".hm-setup");
+  expect(setup.getAttribute("data-focus")).toBe("true");
+  // The card is first on the page, outside the dimmed part; alerts would repeat it, so they wait.
+  expect(container.querySelector(".hm-page").firstElementChild).toBe(setup);
+  expect(container.querySelector(".hm-rest").hasAttribute("data-dim")).toBe(true);
+  expect(container.querySelector(".hm-alerts")).toBeNull();
+  expect(setup.querySelector('[aria-label="Hide the set-up list"]')).toBeNull();
+  const required = [...setup.querySelectorAll(".hm-required > li")];
+  expect(required.map((row) => row.querySelector("b").textContent)).toEqual(["Set up your voice agent", "Build your sales strategy"]);
+  expect(required[0].querySelector("a").getAttribute("href")).toBe("/app/w/w1/agents/voice");
+  expect(required[0].querySelector("a").getAttribute("data-kind")).toBe("primary");
+  expect(required[1].querySelector("a").getAttribute("href")).toBe("/app/w/w1/brain/strategy");
+  expect(setup.textContent).not.toContain("Enable SMS");
+  await act(async () => button("Show optional steps (1)", setup).click());
+  expect(setup.textContent).toContain("Enable SMS");
+
+  // Required steps done: the dashboard is live again and the alerts come back.
+  list = { ...firstTime, required_done: 2, items: firstTime.items.map((item) => (item.required ? { ...item, done: true } : item)) };
+  await act(async () => { window.dispatchEvent(new Event("arevei:manager-changed")); });
+  await flush();
+  expect(container.querySelector(".hm-rest").hasAttribute("data-dim")).toBe(false);
+  expect(container.querySelector(".hm-setup").hasAttribute("data-focus")).toBe(false);
+  expect(container.querySelector(".hm-alerts")).not.toBeNull();
+});

@@ -28,28 +28,54 @@ def test_conversation_resumes_and_preserves_existing_sales_context():
     assert not state["ready"]
 
 
-def test_polishing_validates_numbers_and_asks_for_clarification(monkeypatch):
+def test_polishing_keeps_numbers_and_never_refuses_an_answer(monkeypatch):
     import llm_service
     generated = AsyncMock(return_value={"value": 200000})
     monkeypatch.setattr(llm_service, "generate_json", generated)
     ws = {"_id": WS, "currency": "INR"}
-    assert asyncio.run(sales.polish_sales_answer(ws, "monthly_revenue_target", "2 lakh", {})) == 200000
-    generated.return_value = {"value": -100}
-    with pytest.raises(HTTPException) as invalid:
-        asyncio.run(sales.polish_sales_answer(ws, "monthly_revenue_target", "negative", {}))
-    assert invalid.value.status_code == 422
-    generated.return_value = {"value": None, "clarification": "What amount should I plan for?"}
-    with pytest.raises(HTTPException) as unclear:
-        asyncio.run(sales.polish_sales_answer(ws, "monthly_revenue_target", "lots", {}))
-    assert unclear.value.detail == "What amount should I plan for?"
+    assert asyncio.run(sales.polish_sales_answer(ws, "monthly_revenue_target", "2 lakh", {})) == {"monthly_revenue_target": 200000}
+    # A target that is not one number is kept in the owner's words, not refused.
+    generated.return_value = {"value": None}
+    loose = asyncio.run(sales.polish_sales_answer(ws, "monthly_revenue_target", "grow steadily every month", {}))
+    assert loose == {"monthly_revenue_target": None, "revenue_target_note": "grow steadily every month"}
+    # The model failing still saves the answer as typed.
+    generated.side_effect = TimeoutError()
+    assert asyncio.run(sales.polish_sales_answer(ws, "offerings", "Websites and SEO", {})) == {"offerings": "Websites and SEO"}
+    assert asyncio.run(sales.polish_sales_answer(ws, "monthly_sales_budget", "about 50k", {})) == {"monthly_sales_budget": 50000}
+    generated.side_effect = None
+    # Extra details are added to the notes.
+    generated.return_value = {"value": "Small agencies", "extra_context": "They also run a podcast"}
+    more = asyncio.run(sales.polish_sales_answer(ws, "ideal_customer", "agencies, btw we run a podcast", {"notes": "Earlier note"}))
+    assert more == {"ideal_customer": "Small agencies", "notes": "Earlier note\n\nThey also run a podcast"}
 
 
-def test_optional_unknowns_are_not_invented(monkeypatch):
-    import llm_service
-    generated = AsyncMock()
-    monkeypatch.setattr(llm_service, "generate_json", generated)
-    assert asyncio.run(sales.polish_sales_answer({"_id": WS}, "customer_feedback", "skip", {})) == ""
-    generated.assert_not_called()
+def test_free_words_for_stage_and_offer_are_kept():
+    assert sales.SalesProfile(business_stage="We already have sales activity").business_stage == "existing"
+    assert sales.SalesProfile(business_stage="Starting from scratch").business_stage == "starting"
+    assert sales.SalesProfile(business_stage="Franchise of a parent brand").business_stage == "Franchise of a parent brand"
+    assert sales.SalesProfile(offer_confidence="We are still testing whether people buy").offer_confidence == "testing"
+    assert sales.SalesProfile(offer_confidence="Customers buy consistently").offer_confidence == "validated"
+    assert sales.SalesProfile().monthly_revenue_target is None
+
+
+def test_number_answered_in_words_is_not_asked_again():
+    ws = {"_id": WS, "name": "Studio", "sales_profile": PROFILE,
+          "sales_conversation": {"draft": {"monthly_revenue_target": None, "revenue_target_note": "Double last year"}, "answered": ["monthly_revenue_target"], "revision": 1}}
+    assert sales.conversation_state(ws)["question"]["field"] != "monthly_revenue_target"
+
+
+def test_owner_can_edit_strategy_sections(monkeypatch):
+    async def run():
+        ws = {"_id": WS, "sales_strategy": {"strategy_summary": "Old", "months": [{"month_number": 1}]}}
+        db = SimpleNamespace(workspaces=AsyncMock())
+        monkeypatch.setattr(sales, "access", AsyncMock(return_value=(db, ws)))
+        body = sales.StrategyEdit(strategy_summary="Focus on referrals", sections=[{"title": "Pricing rules", "body": "Never discount over 10%"}, {"title": "", "body": ""}])
+        result = await sales.edit_strategy(str(WS), None, body)
+        assert result["months"] == [{"month_number": 1}]
+        assert result["sections"] == [{"title": "Pricing rules", "body": "Never discount over 10%"}]
+        update = db.workspaces.update_one.call_args.args[1]["$set"]
+        assert update["strategy_summary"] == "Focus on referrals"
+    asyncio.run(run())
 
 
 def test_chat_persists_draft_without_changing_profile_and_rejects_stale_answers(monkeypatch):
@@ -58,7 +84,7 @@ def test_chat_persists_draft_without_changing_profile_and_rejects_stale_answers(
         db = SimpleNamespace(workspaces=AsyncMock())
         db.workspaces.update_one.return_value = SimpleNamespace(matched_count=1)
         monkeypatch.setattr(sales, "access", AsyncMock(return_value=(db, ws)))
-        monkeypatch.setattr(sales, "polish_sales_answer", AsyncMock(return_value="Website design for local businesses"))
+        monkeypatch.setattr(sales, "polish_sales_answer", AsyncMock(return_value={"offerings": "Website design for local businesses"}))
         body = sales.SalesAnswer(answer="we build websites", field="offerings", revision=0)
         result = await sales.answer_sales_conversation(str(WS), None, body)
         assert result["draft"]["offerings"] == "Website design for local businesses"

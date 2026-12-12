@@ -204,3 +204,18 @@
   .bn-dialog { padding: 18px; }
   .sm .bn-json { min-height: 240px; }
 }
+
+/* Extra context: documents, notes and suggested updates (components/BrainContextTools.jsx) */
+.bc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 20px; border-bottom: 1px solid var(--sm-surface-hover); }
+.sm .bc-bar .bn-btn { height: 34px; font-size: 13px; }
+.bc-hint { font-size: 12px; color: var(--sm-text-muted); margin-left: auto; }
+.bn-list li p.bc-body { display: block; margin-top: 4px; font-size: 13px; line-height: 19px; color: var(--sm-warm-ivory); white-space: pre-wrap; }
+.bc-suggestion { padding-top: 8px; border-top: 1px solid var(--sm-surface-hover); display: flex; flex-direction: column; gap: 6px; }
+.bc-suggestion:first-of-type { border-top: 0; padding-top: 0; }
+.bc-sections { display: flex; flex-direction: column; gap: 12px; }
+.bc-sections article { padding: 14px 16px; border-radius: var(--sm-radius-card); border: 1px solid var(--sm-border); background: var(--sm-surface); }
+.bc-sections h3 { margin: 0 0 6px; font-size: 15px; }
+.bc-sections p { margin: 0; font-size: 14px; line-height: 21px; color: var(--sm-text-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
+.bc-section-edit { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--sm-surface-hover); }
+@media (max-width: 640px) { .bc-bar { padding: 10px 14px; } .bc-hint { margin-left: 0; width: 100%; } }
+.bc-card-bar .bc-bar { padding: 0; border: 0; }

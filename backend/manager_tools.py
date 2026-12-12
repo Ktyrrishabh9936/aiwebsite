@@ -274,7 +274,7 @@ class ManagerTools(PageTools):
         if name == "get_product_help":
             import product_knowledge
             matches = product_knowledge.search(args["question"], limit=2) or [product_knowledge.get("getting-started-with-salesmars")]
-            return {"docs": [m for m in matches if m], "contact": {"name": "arevei", "email": "admin@arevei.com"}}
+            return {"docs": [m for m in matches if m], "contact": {"name": "SalesMars support", "email": "support@arevei.com"}}
         if name == "get_qualification_status":
             lead = await self.lead(args["lead_id"])
             session = await self.db.plivo_call_sessions.find_one({"workspace_id": self.ws_id, "lead_id": args["lead_id"]}, sort=[("created_at", -1)])

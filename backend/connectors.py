@@ -28,6 +28,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from auth import get_current_user_and_workspace, get_jwt_secret
+from mailer import sender_name
 from models import now_iso
 
 logger = logging.getLogger("connectors")
@@ -81,7 +82,7 @@ def platform_smtp():
         return None
     return {"host": os.environ["SMTP_HOST"], "port": int(os.environ["SMTP_PORT"]), "username": os.environ["SMTP_USER"],
             "password": os.environ["SMTP_PASS"], "from_email": os.environ["SMTP_FROM"],
-            "from_name": os.environ.get("SMTP_FROM_NAME", "AI Manager")}
+            "from_name": sender_name()}
 
 
 def assert_public_host(host):
@@ -152,7 +153,7 @@ async def send_workspace_email(db, ws, to_email, subject, html_body, *, reply_to
     to_email = valid_email(to_email)
     if not to_email:
         return {"sent": False, "via": None, "error": "No valid email address"}
-    ws_id, name = str(ws["_id"]), ws.get("name") or "AI Manager"
+    ws_id, name = str(ws["_id"]), ws.get("name") or ""
     fallback_reason = ""
     try:
         own = await get_connector(db, ws_id, "email_smtp")

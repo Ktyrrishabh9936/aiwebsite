@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import "../styles/salesmars.css";
 import "./SettingsNav.css";
+import { SUPPORT_EMAIL } from "./SupportCard";
 
 // The six settings sections of the design, each on its own route under /settings.
 export const SETTINGS_SECTIONS = [
@@ -10,8 +11,8 @@ export const SETTINGS_SECTIONS = [
 // Older links such as settings#voice or settings#sms open the tab that now holds that section.
 export const OLD_HASHES = { voice: "settings/voice", "daily-ai": "settings/voice", connectors: "settings/voice", sms: "settings/voice", app: "settings/app", developer: "settings/usage", billing: "settings/usage" };
 
-// Help on every Settings tab writes to the same support address the setup screens show.
-export const SUPPORT_EMAIL = "admin@arevei.com";
+// Help on every Settings tab writes to the same support address as the Contact us cards.
+export { SUPPORT_EMAIL };
 
 /** True for the workspace owner (and Arevei admins), who may change connections and setup. */
 export const canManage = (ws, user) => !ws.access_role || ws.access_role === "owner" || user?.role === "admin";

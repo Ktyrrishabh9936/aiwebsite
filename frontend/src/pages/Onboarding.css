@@ -147,15 +147,23 @@
 /* Test call (step 5) */
 .qs-phone { display: flex; gap: 8px; }
 .sm .qs-phone .qs-select { width: 104px; flex: none; }
+.qs-callgrid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.qs-callbtn { align-self: flex-start; }
+.qs-verify { margin: 8px 0 0; font-size: 13px; line-height: 18px; color: var(--sm-text-secondary); }
+.qs-verify[data-tone="ok"] { color: var(--sm-success); }
+.qs-verify[data-tone="warn"] { color: var(--sm-solar-amber); }
 .qs-callcard {
-  padding: 24px; border-radius: var(--sm-radius-panel); border: 1px solid rgba(255, 90, 31, 0.5);
-  background: linear-gradient(135deg, var(--sm-surface-elevated), var(--sm-surface));
-  display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center;
+  width: 100%; padding: 24px 20px; border-radius: var(--sm-radius-panel); border: 1px solid rgba(255, 90, 31, 0.5);
+  background: linear-gradient(135deg, var(--sm-surface-elevated), var(--sm-surface)); color: var(--sm-warm-ivory);
+  font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center;
 }
-.qs-callcard p { margin: 0; }
+.qs-callcard:hover:not(:disabled) { border-color: var(--sm-mars-orange); }
+.qs-callcard:focus-visible { outline: 2px solid var(--sm-mars-orange); outline-offset: 2px; }
+.qs-callcard:disabled { cursor: default; }
+.qs-callcard > span { display: block; }
 .qs-call-title { font-size: 18px; font-weight: 700; }
 .qs-call-meta { font-size: 14px; color: var(--sm-text-secondary); }
-.qs-pill { padding: 6px 12px; border-radius: var(--sm-radius-pill); border: 1px solid var(--sm-mars-orange); color: var(--sm-mars-orange); font-size: 12px; font-weight: 600; }
+.qs-pill { display: inline-block; padding: 6px 12px; border-radius: var(--sm-radius-pill); border: 1px solid var(--sm-mars-orange); color: var(--sm-mars-orange); font-size: 12px; font-weight: 600; }
 .qs-pill[data-tone="idle"] { border-color: var(--sm-text-secondary); color: var(--sm-text-secondary); }
 .qs-pill[data-tone="done"] { border-color: var(--sm-success); color: var(--sm-success); }
 .qs-pill[data-tone="failed"] { border-color: var(--sm-error); color: var(--sm-error); }
@@ -195,7 +203,8 @@
 
 /* Phone audit: grids that cannot widen, the time zone strip and phone row fit a 360px screen. */
 @media (max-width: 760px) {
-  .qs-opts, .qs-two, .qs-tiles { grid-template-columns: minmax(0, 1fr); }
+  .qs-opts, .qs-two, .qs-tiles, .qs-callgrid { grid-template-columns: minmax(0, 1fr); }
+  .qs-callbtn { align-self: stretch; }
   .qs-card h1, .qs-done h1 { font-size: 26px; line-height: 32px; }
   .qs-tz { min-width: 0; flex-basis: 100%; }
   .qs-tz > div { min-width: 0; }

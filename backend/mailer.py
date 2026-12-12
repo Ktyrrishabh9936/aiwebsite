@@ -23,8 +23,17 @@ def admin_notify_email():
     return os.environ.get("ADMIN_NOTIFY_EMAIL", "rishabh@arevei.com")
 
 
+BRAND_SENDER = "SalesMars by Arevei"
+
+
+def sender_name():
+    """The name on SalesMars's own emails. The old "AI Manager" setting is ignored."""
+    name = (os.environ.get("SMTP_FROM_NAME") or "").strip()
+    return BRAND_SENDER if not name or name.lower() in ("ai manager", "salesmars") else name
+
+
 def from_header():
-    name = os.environ.get("SMTP_FROM_NAME", "SalesMars")
+    name = sender_name()
     email_address = os.environ.get("SMTP_FROM", "")
     return formataddr((name, email_address)) if name else email_address
 
@@ -192,16 +201,6 @@ def reset_password_email(name, reset_url):
       <p style="margin:0">If this was not you, no action is needed and your current password will keep working.</p>
     """
     return _base_email("Reset your password", "Account security", body, "Reset password", reset_url)
-
-
-def welcome_email(name):
-    safe_name = html.escape(name or "there")
-    body = f"""
-      <p {P}>Hi {safe_name},</p>
-      <p {P}>Welcome to SalesMars. Your AI crew is ready to call new leads, follow up and keep your pipeline moving.</p>
-      <p style="margin:0">Open your workspace to finish setting up.</p>
-    """
-    return _base_email("Welcome to SalesMars", "You're in", body, "Open SalesMars", f"{frontend_url()}/app")
 
 
 def admin_new_user_email(user):

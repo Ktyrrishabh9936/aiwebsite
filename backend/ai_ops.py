@@ -592,7 +592,8 @@ def strategy_prompt(ws, settings, stats, candidates, now, agents=None, channels=
     business = {"name": ws.get("name"), "about": clean(json.dumps(brain.get("business_profile") or {}, ensure_ascii=False, default=str), 1500),
                 "offer": clean(profile.get("offerings"), 600), "ideal_customer": clean(profile.get("ideal_customer"), 400),
                 "team": clean(profile.get("team_capacity"), 300), "monthly_revenue_target": profile.get("monthly_revenue_target"),
-                "constraints": clean(profile.get("constraints"), 300), "current_sales_strategy": clean(ws.get("strategy_summary"), 600)}
+                "constraints": clean(profile.get("constraints"), 300), "current_sales_strategy": clean(ws.get("strategy_summary"), 600),
+                "owner_notes": clean(" ".join(filter(None, [profile.get("notes"), ws.get("brain_context_digest")])), 1500)}
     return json.dumps({
         "today": local.strftime("%A %d %B %Y, %H:%M"), "timezone": settings["timezone"],
         "business": {key: value for key, value in business.items() if value},
@@ -1343,6 +1344,11 @@ async def tick(db, now=None, budget_seconds=20):
         summary["renewal_reminders"] = await renewal_reminders(db, now)
     except Exception:
         logger.exception("renewal reminders failed")
+    try:  # the five-email welcome series for new accounts
+        from welcome_series import send_due as welcome_series_due
+        summary["welcome_emails"] = await welcome_series_due(db, now)
+    except Exception:
+        logger.exception("welcome series failed")
     due = {"ai_ops.enabled": True, "ai_ops.next_run_at": {"$lte": now.isoformat()}}
     if scope:
         due["_id"] = {"$in": [ObjectId(value) for value in scope if ObjectId.is_valid(value)]}

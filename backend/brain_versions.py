@@ -10,7 +10,7 @@ from sales_leadership import access
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/workspaces/{ws_id}/brain/versions", tags=["Brain versions"])
 SOURCES = {"start": "Starting point", "edit": "Your edit", "website": "Re-trained from website", "conversation": "Brain conversation",
-           "manager": "AI Manager update", "restore": "Restored", "pipeline": "Pipeline update"}
+           "manager": "AI Manager update", "restore": "Restored", "pipeline": "Pipeline update", "suggestion": "Accepted suggestion"}
 KEEP = 50        # versions returned to the screen
 MIN_CALLS = 30   # calls a version needs before its results are compared
 JUDGES = {"won": "won_rate", "qualified": "qualified_rate"}

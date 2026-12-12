@@ -55,7 +55,7 @@ export function HomeHero({ onOpenAi }) {
   return <section className="hm-hero" aria-label="Sales workspace overview">
     <div><p className="hm-eyebrow">YOUR AI NATIVE SALES WORKSPACE</p><h1>Your pipeline. A clearer next move.</h1>
       <p>Keep your leads, conversations, and sales activity connected. Focus on the relationships that move your business forward.</p></div>
-    {onOpenAi && <button type="button" className="hm-btn hm-hero-btn" data-kind="primary" onClick={onOpenAi}>Open AI Manager <ArrowRight size={15} aria-hidden="true" /></button>}
+    {onOpenAi && <div className="hm-hero-actions"><button type="button" className="hm-btn hm-hero-btn" data-kind="primary" onClick={onOpenAi}>Open AI Manager <ArrowRight size={15} aria-hidden="true" /></button></div>}
   </section>;
 }
 
@@ -63,36 +63,76 @@ export function HomeHero({ onOpenAi }) {
 // Where each step is done in the new design, whatever address the server sends.
 const STEP_PAGE = { brain: "brain", strategy: "brain/strategy", daily_run: "agents/autonomy", voice: "agents/voice", lead_source: "settings", sms: "settings/voice", first_lead: "leads" };
 
-/** "5 of 7 done · Next: …": the workspace's set-up steps, each read from what is stored. Hidden when all are done. */
-export function HomeSetup({ wsId, onOpenSteps }) {
+/**
+ * True while a step the server marks `required` is still open: the first-time view, where Home shows
+ * only the set-up card and dims the rest, because nothing on the dashboard runs yet.
+ */
+export function setupFocus(data) {
+  return Boolean(data?.items?.some((item) => item.required && !item.done));
+}
+
+function StepLink({ item, to, next }) {
+  return <Link to={to(item)} data-done={item.done || undefined} data-next={next || undefined}>
+    {item.done ? <CheckCircle2 size={20} aria-hidden="true" /> : <Circle size={20} aria-hidden="true" />}
+    <span><b>{item.title}</b>{!item.done && item.description && <span>{item.description}</span>}</span>
+    {!item.done && item.minutes > 0 && <span className="hm-step-time"><Clock size={12} aria-hidden="true" />{item.minutes}m</span>}
+    {item.done && <span className="hm-hidden">Done</span>}
+  </Link>;
+}
+
+/**
+ * "5 of 7 done · Next: …": the workspace's set-up steps, each read from what is stored. Hidden when all are done.
+ * Required steps (voice agent, sales strategy) come first as numbered rows; optional ones fold away.
+ * While a required step is open the card cannot be hidden: it is the only live part of Home.
+ */
+export function HomeSetup({ wsId, onOpenSteps, onFocus, name = "" }) {
   const storageKey = `salesmars_checklist_hidden_${wsId}`;
   const [data, setData] = useState(null);
   const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(storageKey) === "1"; } catch { return false; } });
-  useEffect(() => {
-    let live = true;
-    setData(null);
-    cachedGet(`/workspaces/${wsId}/onboarding/checklist`, undefined, (value) => { if (live) setData(value); }).catch(() => {});
-    return () => { live = false; };
-  }, [wsId]);
-  const visible = Boolean(data?.items?.length) && !hidden && data.done !== data.total;
+  const [showOptional, setShowOptional] = useState(false);
+  const load = useCallback(() => cachedGet(`/workspaces/${wsId}/onboarding/checklist`, undefined, (value) => setData(value)).catch(() => {}), [wsId]);
+  useEffect(() => { setData(null); load(); }, [load]);
+  // A step finished on another page (voice agent, strategy) is picked up when the owner comes back.
+  useLiveRefresh(load, { idleMs: 600000, staleMs: 60000, events: ["arevei:manager-changed", "arevei:calling-changed", "arevei:sheet-synced"] });
+  const focus = setupFocus(data);
+  const visible = Boolean(data?.items?.length) && (focus || (!hidden && data.done !== data.total));
   const openKeys = visible ? data.items.filter((item) => !item.done).map((item) => item.key).join(",") : "";
   useEffect(() => { onOpenSteps?.(openKeys ? openKeys.split(",") : []); }, [openKeys, onOpenSteps]);
+  // Reported only once the list has loaded, so a card that is still loading never flips the page back.
+  useEffect(() => { if (data) onFocus?.(focus); }, [data, focus, onFocus]);
   if (!visible) return null;
   const hide = () => { try { localStorage.setItem(storageKey, "1"); } catch { /* Hidden for this visit only. */ } setHidden(true); };
   const to = (item) => (STEP_PAGE[item.key] !== undefined ? `/app/w/${wsId}/${STEP_PAGE[item.key]}` : item.href);
-  return <section className="hm-card hm-setup" aria-labelledby="hm-setup-title">
+  const required = data.items.filter((item) => item.required);
+  const main = data.items.filter((item) => !item.required && !item.optional);
+  const optional = data.items.filter((item) => item.optional && !item.done);
+  const firstOpen = required.find((item) => !item.done);
+  const requiredLeft = required.filter((item) => !item.done).length;
+  const share = Math.round((data.done / data.total) * 100);
+  const firstName = String(name || "").trim().split(" ")[0];
+  return <section className="hm-card hm-setup" data-focus={focus || undefined} aria-labelledby="hm-setup-title">
     <div className="hm-card-head"><div className="hm-setup-title"><span className="hm-setup-icon" aria-hidden="true"><Rocket size={20} /></span>
       <div><h2 id="hm-setup-title">Get the most out of SalesMars</h2>
-        <p className="hm-sub">{data.done} of {data.total} done{data.next ? ` · Next: ${data.next.title.toLowerCase()}` : ""}</p></div></div>
-      <button type="button" className="hm-icon-btn" aria-label="Hide the set-up list" onClick={hide}><X size={16} /></button></div>
-    <div className="hm-progress" role="progressbar" aria-valuemin={0} aria-valuemax={data.total} aria-valuenow={data.done} aria-label="Set-up progress"><span style={{ width: `${Math.round((data.done / data.total) * 100)}%` }} /></div>
-    <ul className="hm-steps">{data.items.map((item) => <li key={item.key}>
-      <Link to={to(item)} data-done={item.done || undefined} data-next={data.next?.key === item.key || undefined}>
-        {item.done ? <CheckCircle2 size={20} aria-hidden="true" /> : <Circle size={20} aria-hidden="true" />}
-        <span><b>{item.title}</b>{!item.done && item.description && <span>{item.description}</span>}</span>
-        {!item.done && item.minutes > 0 && <span className="hm-step-time"><Clock size={12} aria-hidden="true" />{item.minutes}m</span>}
-        {item.done && <span className="hm-hidden">Done</span>}
-      </Link></li>)}</ul>
+        <p className="hm-sub">{focus
+          ? `${firstName ? `Welcome, ${firstName}. ` : "Welcome. "}${requiredLeft === 1 ? "One step" : `${requiredLeft} steps`} left before your AI starts working. Your dashboard switches on when ${requiredLeft === 1 ? "it is" : "they are"} done.`
+          : `${data.done} of ${data.total} done${data.next ? ` · Next: ${data.next.title.toLowerCase()}` : ""}`}</p></div></div>
+      {!focus && <button type="button" className="hm-icon-btn" aria-label="Hide the set-up list" onClick={hide}><X size={16} /></button>}</div>
+    <div className="hm-progress" role="progressbar" aria-valuemin={0} aria-valuemax={data.total} aria-valuenow={data.done} aria-label="Set-up progress"><span style={{ width: `${share}%` }} /></div>
+    {focus && <p className="hm-progress-note">{data.done} of {data.total} steps done</p>}
+    {required.length > 0 && <ol className="hm-required">{required.map((item, index) => <li key={item.key} data-done={item.done || undefined} data-next={firstOpen?.key === item.key || undefined}>
+      <span className="hm-required-num" aria-hidden="true">{item.done ? <CheckCircle2 size={18} /> : index + 1}</span>
+      <div><p><b>{item.title}</b>{item.done && <span className="hm-hidden"> Done</span>}</p>{!item.done && item.description && <p>{item.description}</p>}</div>
+      {item.done ? <span className="hm-required-done">Done</span>
+        : <Link className="hm-btn" data-kind={firstOpen?.key === item.key ? "primary" : undefined} to={to(item)}>{item.minutes > 0 ? `Start · ${item.minutes} min` : "Start"}</Link>}
+    </li>)}</ol>}
+    {main.length > 0 && <>
+      {required.length > 0 && <p className="hm-label hm-setup-label">{focus ? "AFTER THAT" : "MORE TO SET UP"}</p>}
+      <ul className="hm-steps">{main.map((item) => <li key={item.key}><StepLink item={item} to={to} next={!focus && data.next?.key === item.key} /></li>)}</ul>
+    </>}
+    {optional.length > 0 && <>
+      <button type="button" className="hm-linkbtn hm-setup-more" aria-expanded={showOptional} onClick={() => setShowOptional(!showOptional)}>{showOptional ? "Hide optional steps" : `Show optional steps (${optional.length})`}</button>
+      {showOptional && <ul className="hm-steps">{optional.map((item) => <li key={item.key}><StepLink item={item} to={to} /></li>)}</ul>}
+    </>}
   </section>;
 }
 

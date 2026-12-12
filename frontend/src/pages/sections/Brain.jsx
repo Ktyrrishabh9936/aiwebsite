@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useOutletContext, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
 import BrainConversation from "../../components/BrainConversation";
+import { ContextBar, SuggestionList, useBrainContext } from "../../components/BrainContextTools";
 import "../../styles/salesmars.css";
 import "./Brain.css";
 
@@ -101,6 +102,11 @@ export default function Brain() {
   const [versions, setVersions] = useState(null);
   const [learning, setLearning] = useState(null);
   const [days, setDays] = useState("10");
+  const tools = useBrainContext(ws.id, refresh);
+  const reloadContext = tools.reload;
+  const wasCoaching = useRef(false);
+  // Back from the Brain chat: show what was added or suggested there.
+  useEffect(() => { if (wasCoaching.current && !coach) reloadContext(); wasCoaching.current = coach; }, [coach, reloadContext]);
   useEffect(() => { setDraft(mergeTemplate(BRAIN_TEMPLATE, brain)); setDirty(false); }, [brain]);
   const loadVersions = () => api.get(`/workspaces/${ws.id}/brain/versions`).then(({ data }) => setVersions(data)).catch(() => setVersions(null));
   const showLearning = (data) => { if (data?.settings) { setLearning(data); setDays(String(data.settings.custom_days || 10)); } };
@@ -224,6 +230,10 @@ export default function Brain() {
         </div>
 
         <div className="bn-col">
+          <section className="bn-card" aria-labelledby="bn-extra-title" data-testid="brain-extra-context"><div><h2 id="bn-extra-title">Extra context</h2>
+            <p className="bn-muted" style={{ marginTop: 4 }}>No fixed form: give the AI anything about your business. Upload brochures, price lists or plans, or write notes in your own words. The AI reads them with your Brain and suggests updates you can accept.</p></div>
+            <div className="bc-card-bar"><ContextBar tools={tools} /></div>
+            <SuggestionList tools={tools} /></section>
           <section className="bn-card" data-kind="feature" aria-label="Learn from your pipeline"><div><h2>Learn from your pipeline</h2>
             <p className="bn-muted" style={{ marginTop: 4 }}>On the schedule you set, the brain reads call summaries and results, won and lost deals with their reasons, and what you approved or rejected, then suggests updates.</p></div>
             {learning?.pending && <div className="bn-suggest" data-testid="brain-proposal"><p className="bn-suggest-tag">CHANGES TO APPROVE</p>
