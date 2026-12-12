@@ -220,6 +220,7 @@ function BusinessStep({ state, wsId, onWorkspace, onBack, onDone }) {
   const [questions, setQuestions] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [siteError, setSiteError] = useState("");
   const touched = useRef({});
   const savedSite = useRef("");
   const [pollKey, setPollKey] = useState(0);
@@ -236,8 +237,9 @@ function BusinessStep({ state, wsId, onWorkspace, onBack, onDone }) {
         if (!data.website_url) setNoSite(true);
         setForm((current) => Object.fromEntries(["company", "offer", "ideal_customer"].map((key) => [key, touched.current[key] ? current[key] : data[key] || current[key]])));
         if (!touched.current.questions && data.questions?.length) setQuestions(data.questions);
-        if (data.brain_status === "building") { setStatus("building"); timer = setTimeout(load, [3000, 3000, 5000, 5000, 10000][Math.min(tries++, 4)]); }  // reading a website: 3s, then 5s, then 10s
-        else setStatus(data.brain_status === "error" ? "error" : "ready");
+        // Reading a website: look every 2 s for the first half minute, then every 4 s. The server ends a stuck read with an error.
+        if (data.brain_status === "building") { setStatus("building"); timer = setTimeout(load, tries++ < 15 ? 2000 : 4000); }
+        else { setStatus(data.brain_status === "error" ? "error" : "ready"); setSiteError(data.brain_status === "error" ? data.brain_error || "" : ""); }
       } catch (err) { if (live) { setStatus("error"); setError(errorText(err, "Could not load your business details.")); } }
     };
     timer = setTimeout(load, pollKey ? 1500 : 0);
@@ -248,7 +250,7 @@ function BusinessStep({ state, wsId, onWorkspace, onBack, onDone }) {
   const read = async () => {
     const url = cleanUrl();
     if (!url) return;
-    setBusy(true); setError("");
+    setBusy(true); setError(""); setSiteError("");
     try {
       if (!wsId) {
         const { data } = await api.post("/workspaces", { website_url: url, modules: modulesFor(role) });
@@ -263,7 +265,7 @@ function BusinessStep({ state, wsId, onWorkspace, onBack, onDone }) {
         setForm((current) => ({ ...current, offer: "", ideal_customer: "" })); setQuestions([]);
         setStatus("building"); setPollKey((key) => key + 1);
       }
-    } catch (err) { setError(errorText(err, "Could not read that website.")); }
+    } catch (err) { setError(errorText(err, "Could not read that website.")); if (!wsId && err.response?.status === 422) setNoSite(false); }
     finally { setBusy(false); }
   };
   const set = (key) => (event) => { touched.current[key] = true; setForm({ ...form, [key]: event.target.value }); };
@@ -301,7 +303,7 @@ function BusinessStep({ state, wsId, onWorkspace, onBack, onDone }) {
     {showDraft && <section className="qs-draft" aria-label="Drafted by your AI Manager">
       <p className="qs-draft-tag"><Spark />{noSite ? "YOUR BUSINESS · FILL THIS IN" : "DRAFTED BY YOUR AI MANAGER · CHECK AND EDIT"}</p>
       {reading && <p className="qs-reading" role="status"><Loader2 size={16} className="sm-spin" />Reading your website… this takes about a minute. You can fill these in meanwhile.</p>}
-      {status === "error" && !noSite && <p className="sm-alert" role="status">We couldn’t read that website. Fill these in yourself, or try reading it again.</p>}
+      {status === "error" && !noSite && <p className="sm-alert" role="status">{siteError || "We couldn’t read that website."} Fill these in yourself, or try reading it again.</p>}
       <div className="qs-two">
         <Field label="Company"><input className="sm-input" type="text" required maxLength={120} value={form.company} onChange={set("company")} /></Field>
         <Field label="What you sell"><input className="sm-input" type="text" maxLength={600} value={form.offer} onChange={set("offer")} /></Field>

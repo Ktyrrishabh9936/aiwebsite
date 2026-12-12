@@ -72,6 +72,27 @@ def _run_scheduled_maintenance(context=None):
     return loop.run_until_complete(run())
 
 
+def _run_background_job(event):
+    """A job handed off by background_jobs.dispatch: run it to the end in this invocation."""
+    from background_jobs import run_job
+    try:
+        loop = asyncio.get_event_loop()
+    except RuntimeError:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+    if loop.is_closed():
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+    job = event.get("job")
+    try:
+        loop.run_until_complete(run_job(job, event.get("kwargs") or {}))
+        return {"job": job, "ok": True}
+    except Exception as exc:  # logged, never retried: a retry could send an email twice
+        import logging
+        logging.getLogger("background_jobs").exception("background job %s failed", job)
+        return {"job": job, "ok": False, "error": type(exc).__name__}
+
+
 def handler(event, context):
     """Serve HTTP through the Function URL and scheduled push delivery via IAM.
 
@@ -82,4 +103,6 @@ def handler(event, context):
     """
     if isinstance(event, dict) and event.get("action") == "dispatch_due_followups":
         return _run_scheduled_maintenance(context)
+    if isinstance(event, dict) and event.get("action") == "background_job":
+        return _run_background_job(event)
     return asgi_handler(event, context)

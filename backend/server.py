@@ -253,12 +253,16 @@ async def list_models():
 
 # ---------------- WORKSPACES ----------------
 async def _build_brain_bg(ws_id, url, model_id):
-    from crawler import crawl_site
+    from crawler import SiteUnreadable, crawl_site
     try:
-        await db.workspaces.update_one({"_id": oid(ws_id)}, {"$set": {"brain_status": "building"}})
-        crawl = await crawl_site(url)
-        if crawl.get("page_count", 0) == 0:
-            raise ValueError(f"No readable pages found while crawling {url}. The site may block crawlers or return no HTML content.")
+        await db.workspaces.update_one({"_id": oid(ws_id)}, {"$set": {"brain_status": "building", "brain_started_at": now_iso()}, "$unset": {"brain_error": ""}})
+        try:
+            crawl = await crawl_site(url)
+        except SiteUnreadable as reason:
+            await db.workspaces.update_one({"_id": oid(ws_id)}, {"$set": {"brain_status": "error", "brain_error": str(reason)}})
+            await db.workspaces.update_one({"_id": oid(ws_id), "strategy_pending": True},
+                                           {"$set": {"strategy_status": "error", "strategy_error": "Website training failed"}})
+            return
         with usage_scope(ws_id, "brain_training"):
             brain = await agents.build_brain(model_id, crawl)
         brain = await keep_owner_edits(db, ws_id, brain)   # the owner's own edits survive a re-train
@@ -267,15 +271,35 @@ async def _build_brain_bg(ws_id, url, model_id):
                                        {"$set": {"brain": brain, "brain_status": "ready", "name": name}})
         await record_brain_version(db, ws_id, brain, "website", note=f"{crawl['page_count']} pages read")
         await notify(ws_id, "success", "Brain trained", f"Analysed {crawl['page_count']} pages from {url}.")
-        from onboarding import run_pending_strategy
-        await run_pending_strategy(db, ws_id)
+        # A strategy queued during onboarding runs in its own job, so the Brain is shown as ready at once.
+        queued = await db.workspaces.find_one({"_id": oid(ws_id)}, {"strategy_pending": 1})
+        if queued and queued.get("strategy_pending"):
+            from background_jobs import dispatch
+            dispatch("strategy", ws_id=ws_id)
     except Exception as e:
         logger.exception("brain build failed")
-        await db.workspaces.update_one({"_id": oid(ws_id)}, {"$set": {"brain_status": "error"}})
+        await db.workspaces.update_one({"_id": oid(ws_id)}, {"$set": {"brain_status": "error",
+                                        "brain_error": "The AI could not finish reading your website. Try again, or fill in your details yourself."}})
         # A strategy queued during onboarding can't be built without a Brain; surface that instead of waiting forever.
         await db.workspaces.update_one({"_id": oid(ws_id), "strategy_pending": True},
                                        {"$set": {"strategy_status": "error", "strategy_error": "Website training failed"}})
         await notify(ws_id, "error", "Brain training failed", str(e)[:200])
+
+
+async def checked_site(url):
+    """Open the home page once (10 s at most); a site that cannot be read answers 422 with the reason."""
+    from crawler import SiteUnreadable, check_site
+    try:
+        return await check_site(url)
+    except SiteUnreadable as reason:
+        raise HTTPException(422, str(reason)) from None
+
+
+async def start_brain_build(ws_id, url, model_id):
+    """Mark the Brain as being built and hand the reading to its own job, which runs to the end."""
+    from background_jobs import dispatch
+    await db.workspaces.update_one({"_id": oid(ws_id)}, {"$set": {"brain_status": "building", "brain_started_at": now_iso()}, "$unset": {"brain_error": ""}})
+    dispatch("build_brain", ws_id=ws_id, url=url, model_id=model_id)
 
 
 @api.post("/workspaces")
@@ -285,6 +309,8 @@ async def create_workspace(request: Request, body: dict = Body(...)):
     name = (body.get("name") or "").strip()[:120]
     if not url and not name:
         raise HTTPException(400, "Add your website, or a business name if you don't have one yet")
+    if url:  # a site that cannot be read is reported now, not after a minute of "reading"
+        url = await checked_site(url)
     model_id = body.get("model_id") or llm_service.DEFAULT_MODEL
     # Without a website the Brain starts as "pending" and is built from onboarding answers.
     ws = Workspace(user_id=str(user["_id"]), name=name or url,
@@ -298,7 +324,7 @@ async def create_workspace(request: Request, body: dict = Body(...)):
         from workspace_modules import clean_modules
         await db.workspaces.update_one({"_id": res.inserted_id}, {"$set": {"modules": clean_modules(body["modules"])}})
     if url:
-        asyncio.create_task(_build_brain_bg(ws_id, url, model_id))
+        await start_brain_build(ws_id, url, model_id)
     doc = await db.workspaces.find_one({"_id": res.inserted_id})
     return workspace_out(doc)
 
@@ -314,6 +340,8 @@ async def list_workspaces(request: Request):
 async def get_workspace(ws_id: str, request: Request):
     from workspace_access import member_context, workspace_shell
     _, ws, membership = await member_context(request, db, ws_id)
+    from background_jobs import settle_stale_brain
+    ws = await settle_stale_brain(db, ws)
     return {**workspace_out(ws), "access_role": "owner"} if membership["role"] == "owner" else await workspace_shell(db, ws, membership)
 
 
@@ -324,6 +352,8 @@ async def workspace_bootstrap(ws_id: str, request: Request):
         from workspace_access import member_context, workspace_shell, accessible_workspaces
         from notifications_store import latest_notifications
         user, ws, membership = await member_context(request, db, ws_id)
+        from background_jobs import settle_stale_brain
+        ws = await settle_stale_brain(db, ws)
     if membership["role"] != "owner":
         return {"workspace": await workspace_shell(db, ws, membership), "workspaces": await accessible_workspaces(db, user), "notifications": []}
     async with timed(request, "db_bootstrap"):
@@ -377,7 +407,8 @@ async def rebrain(ws_id: str, request: Request):
     ws = await owned_workspace(ws_id, user)
     if not ws.get("website_url"):
         raise HTTPException(400, "Add a website to train the Brain from it")
-    asyncio.create_task(_build_brain_bg(ws_id, ws["website_url"], ws.get("model_id")))
+    url = await checked_site(ws["website_url"])
+    await start_brain_build(ws_id, url, ws.get("model_id"))
     return {"ok": True}
 
 

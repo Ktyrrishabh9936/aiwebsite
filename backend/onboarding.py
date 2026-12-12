@@ -513,7 +513,8 @@ async def finish(ws_id: str, request: Request, body: FinishInput):
     await db.workspaces.update_one({"_id": ws["_id"]}, {"$set": updates, "$unset": {"sales_review_day": ""}})
     if ws.get("brain_status") == "ready":
         await db.workspaces.update_one({"_id": ws["_id"]}, {"$set": {"strategy_status": "building"}})
-        asyncio.create_task(run_strategy_background(db, ws_id))
+        from background_jobs import dispatch
+        dispatch("strategy", ws_id=ws_id)  # its own job: a plain task freezes on Lambda once the reply is sent
         status = "building"
     else:
         await db.workspaces.update_one({"_id": ws["_id"]}, {"$set": {"strategy_pending": True, "strategy_status": "waiting_for_brain"}})
@@ -579,7 +580,7 @@ async def _draft_questions(ws, ws_id):
 
 
 def quick_start_out(ws, saved):
-    return {"brain_status": ws.get("brain_status"), "website_url": ws.get("website_url") or "",
+    return {"brain_status": ws.get("brain_status"), "brain_error": ws.get("brain_error") or "", "website_url": ws.get("website_url") or "",
             "company": saved.get("company") or _company_name(ws),
             "offer": saved.get("offer") or prefill(ws, "offerings")[:600],
             "ideal_customer": saved.get("ideal_customer") or prefill(ws, "ideal_customer")[:600],
@@ -591,6 +592,8 @@ def quick_start_out(ws, saved):
 async def get_quick_start(ws_id: str, request: Request):
     """The AI's draft of the business basics, or what the owner already confirmed."""
     db, _, ws = await interview_access(request, ws_id)
+    from background_jobs import settle_stale_brain
+    ws = await settle_stale_brain(db, ws)
     saved = ws.get("quick_start") or {}
     # Questions are drafted once: as soon as the Brain is ready, or straight away without a website.
     if not saved.get("questions") and ws.get("brain_status") != "building":

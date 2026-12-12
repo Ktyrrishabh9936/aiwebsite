@@ -135,7 +135,7 @@ export default function Brain() {
   };
   const retrain = async () => {
     setBusy("train");
-    try { await api.post(`/workspaces/${ws.id}/rebrain`); await refresh(); toast.success("Reading the website. The business brain updates in a few minutes."); }
+    try { await api.post(`/workspaces/${ws.id}/rebrain`); await refresh(); toast.success("Reading the website. The business brain updates in about a minute."); }
     catch (e) { toast.error(formatError(e.response?.data?.detail || "Re-training could not start.")); }
     finally { setBusy(""); }
   };
@@ -260,7 +260,7 @@ export default function Brain() {
           <section className="bn-card">
             <p className="bn-eyebrow" data-state={building ? "building" : ws.brain_status === "error" ? "error" : undefined}>{building ? "● TRAINING" : ws.brain_status === "error" ? "TRAINING FAILED" : pages ? "● TRAINED" : "NOT TRAINED FROM A WEBSITE"}</p>
             <p className="bn-strong">{source ? `From ${source}` : "No website yet"}</p>
-            <p className="bn-muted" style={{ marginBottom: 12 }}>{building ? "Reading the website now. This takes a few minutes." : ws.brain_status === "error" ? "The website could not be read. Edit the brain here, or try again."
+            <p className="bn-muted" style={{ marginBottom: 12 }}>{building ? "Reading the website now. This takes about a minute." : ws.brain_status === "error" ? (ws.brain_error || "The website could not be read. Edit the brain here, or try again.")
               : `${brain._trained_at ? `Last trained ${shortDay(brain._trained_at)} · ` : ""}${pages} page${pages === 1 ? "" : "s"} read. Your edits here are kept when you re-train.`}</p>
             <button type="button" className="bn-btn" data-testid="rebrain-btn" disabled={building || busy === "train" || !ws.website_url} onClick={retrain}>Re-train from website</button></section>
           <section id="bn-mem" className="bn-card" data-testid="brain-domain-decision_memory"><div className="bn-card-head"><h2>Decision memory</h2></div>

@@ -230,6 +230,11 @@ async def send_email(to_email, subject, html_body):
 
 
 def send_email_background(to_email, subject, html_body):
+    """Send without making the request wait. On Lambda the email gets its own run, which finishes."""
+    from background_jobs import on_lambda, dispatch
+    if on_lambda() and dispatch("send_email", to_email=to_email, subject=subject, html_body=html_body) == "invoked":
+        return
+
     async def runner():
         try:
             await send_email(to_email, subject, html_body)
