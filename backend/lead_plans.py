@@ -704,6 +704,8 @@ async def owner_calls_tick(db, now, deadline, scope=None):
         still = await still_waiting(db, record) if ws else False
         if not still:
             await db.owner_calls.update_one({"_id": record["_id"]}, {"$set": {"status": "not_placed", "reason": "Already decided another way.", "updated_at": now.isoformat()}})
+            if ws:  # the meeting shows that no more calls are coming
+                await note_owner_call(db, record, "not_needed", "")
             continue
         lead = await db.crm_leads.find_one({"_id": ObjectId(record["lead_id"]), "workspace_id": record["workspace_id"]}) if ObjectId.is_valid(record.get("lead_id") or "") else None
         placed, reason = await dial_owner(db, ws, record["_id"], record["kind"], record["ref_id"], lead, record.get("say") or "", now,

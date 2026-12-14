@@ -326,6 +326,7 @@ async def request_meeting(db, ws, lead, found, now):
         updates = await book(db, ws, meeting, calendar, "confirmed")
         meeting.update(updates)
         await db.ai_ops_meetings.update_one({"_id": meeting["_id"]}, {"$set": {**updates, "confirmed_at": now.isoformat()}})
+        await meeting_progress(db, ws_id, lead, booked=True)
     else:
         await add_lead_note(db, ws_id, lead_id, "The lead asked for a meeting. " + ("The owner is being phoned to confirm the time." if mode == "owner_call"
                                                                                     else "Waiting for the owner to confirm a time."), "Meeting requested")
@@ -546,7 +547,24 @@ async def confirm(db, ws, meeting, start, note, by, now, call_lead=True):
                  "link_jti": None, "will_call": bool(call_fields), "awaiting_lead_reply": bool(call_fields), "lead_confirmed": not differs,
                  "call_note": call_note if differs else ""},
         "$push": {"history": event}})
+    if (meeting.get("owner_call") or {}).get("status") in {"queued", "calling", "retrying", "scheduled", "unreached"}:
+        # Decided: the owner is not phoned again about this meeting.
+        await db.ai_ops_meetings.update_one({"_id": meeting["_id"]}, {"$set": {"owner_call.status": "not_needed", "owner_call.at": now.isoformat()}})
+    if lead:
+        await meeting_progress(db, ws_id, lead, booked=True)
     return {"conflict": conflict, "lead_call": "queued" if call_fields else "none"}
+
+
+def now_text():
+    return utcnow().isoformat()
+
+
+async def meeting_progress(db, ws_id, lead, booked):
+    """A booked meeting tags the lead and moves it to the Meeting stage; a cancelled one takes the tag off."""
+    from lead_progress import MEETING_TAGS, progress_updates
+    lead = await db.crm_leads.find_one({"_id": lead["_id"], "workspace_id": ws_id}) or lead  # the latest tags, written just before by the call result
+    updates = await progress_updates(db, ws_id, lead, MEETING_TAGS, ["Meeting Booked"] if booked else [], "meeting" if booked else None)
+    await db.crm_leads.update_one({"_id": lead["_id"], "workspace_id": ws_id}, {"$set": {**updates, "updated_at": now_text()}})
 
 
 @router.post("/{meeting_id}/cancel")
@@ -583,4 +601,7 @@ async def cancel_meeting(ws_id: str, meeting_id: str, request: Request, body: Ca
         "$push": {"history": {"at": now.isoformat(), "by": user.get("email") or "owner", "event": "cancelled", "lead_told": told}}})
     await add_lead_note(db, ws_id, meeting["lead_id"], "Meeting cancelled by the owner." + (" The lead was emailed." if told else ""), "Meeting cancelled",
                         extra={"ai_ops.meeting_at": None})
+    lead = await db.crm_leads.find_one({"_id": ObjectId(meeting["lead_id"]), "workspace_id": ws_id}) if ObjectId.is_valid(str(meeting["lead_id"])) else None
+    if lead:
+        await meeting_progress(db, ws_id, lead, booked=False)
     return out(await load(db, ws_id, meeting_id))

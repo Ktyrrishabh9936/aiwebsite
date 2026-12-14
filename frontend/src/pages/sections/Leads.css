@@ -273,3 +273,10 @@
 .sm .ld-stage-pick select:disabled { opacity: 0.6; cursor: wait; }
 .sm .ld-stage-pick select option { background: var(--sm-surface); color: var(--sm-warm-ivory); }
 .ld-stage-pick svg { position: absolute; right: 9px; pointer-events: none; }
+
+/* Last call, next AI call and the meeting: when the AI acts again, at a glance. */
+.ld-times { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 14px 0 0; padding: 14px 0 0; border-top: 1px solid var(--sm-border); }
+.ld-times > div { min-width: 0; }
+.ld-times dt { margin: 0 0 4px; }
+.ld-times dd { margin: 0; font-size: 14px; line-height: 20px; color: var(--sm-warm-ivory); }
+.ld-times dd > span { display: block; margin-top: 2px; font-size: 12px; line-height: 17px; color: var(--sm-text-secondary); }

@@ -2,7 +2,7 @@
 import asyncio
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -118,7 +118,7 @@ def _last_response(lead, tasks):
     return max(candidates, default=("", "No response recorded yet", "none"), key=lambda row: row[0])
 
 
-def _follow_up_snapshot(lead, tasks):
+def _follow_up_snapshot(lead, tasks, meeting=None):
     pending = sorted((task for task in tasks if task.get("status") == "pending"), key=lambda task: task.get("scheduled_time") or "")
     last_at, last_response, source = _last_response(lead, tasks)
     is_closed = lead.get("status") in {"won", "lost"} or lead.get("customer_status") == "customer"
@@ -130,7 +130,26 @@ def _follow_up_snapshot(lead, tasks):
             "follow_up_pending": not is_closed and not next_task,
             "closed": is_closed}
     snapshot["suggested_action"] = _manual_suggestion(lead, snapshot)["title"] if not next_task and not is_closed else None
+    snapshot.update(_contact_times(lead, meeting))
     return snapshot
+
+
+OPEN_MEETINGS = ("proposed", "needs_time", "confirmed")
+
+
+def _contact_times(lead, meeting=None):
+    """When the lead was last called, when the AI calls next, and the open meeting: what the dashboard shows."""
+    q = lead.get("qualification_call") or {}
+    last_at = lead.get("last_call_at") or q.get("call_timestamp")
+    out = {"last_call": {"at": last_at, "outcome": lead.get("last_call_outcome") or lead.get("call_outcome") or ""} if last_at else None,
+           "next_call": {"at": q.get("scheduled_for"), "kind": q.get("trigger_mode") or "retry", "reason": q.get("retry_reason") or ""}
+                        if q.get("status") == "scheduled" and q.get("scheduled_for") else None,
+           "meeting": None}
+    if meeting:
+        owner = meeting.get("owner_call") or {}
+        out["meeting"] = {"id": str(meeting["_id"]), "start": meeting.get("start"), "status": meeting.get("status"),
+                          "owner_call": owner.get("status") or "", "owner_call_at": owner.get("at")}
+    return out
 
 
 @router.get("/follow-ups/snapshots")
@@ -145,14 +164,23 @@ async def snapshots_for(db, ws_id, scope, lead_ids, prepare=lambda lead: lead):
     if not ids or len(ids) > 100:
         raise HTTPException(422, "Select between 1 and 100 leads")
     object_ids = [oid(value) for value in ids]
-    leads, tasks = await asyncio.gather(
+    since = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+    leads, tasks, meetings = await asyncio.gather(
         db.crm_leads.find({**scope, "_id": {"$in": object_ids}},
-                          {"status": 1, "customer_status": 1, "lead_notes": 1, "communication_summary": 1}).to_list(100),
-        db.tasks.find({"workspace_id": ws_id, "source": "crm_reminder", "lead_id": {"$in": ids}}).sort("updated_at", -1).to_list(1000))
-    by_lead = {}
+                          {"status": 1, "customer_status": 1, "lead_notes": 1, "communication_summary": 1, "last_call_at": 1, "last_call_outcome": 1,
+                           "call_outcome": 1, "qualification_call.status": 1, "qualification_call.scheduled_for": 1, "qualification_call.trigger_mode": 1,
+                           "qualification_call.retry_reason": 1, "qualification_call.call_timestamp": 1}).to_list(100),
+        db.tasks.find({"workspace_id": ws_id, "source": "crm_reminder", "lead_id": {"$in": ids}}).sort("updated_at", -1).to_list(1000),
+        db.ai_ops_meetings.find({"workspace_id": ws_id, "lead_id": {"$in": ids}, "status": {"$in": list(OPEN_MEETINGS)},
+                                 "$or": [{"start": None}, {"start": {"$gte": since}}]},
+                                {"lead_id": 1, "start": 1, "status": 1, "owner_call": 1, "updated_at": 1}).sort("updated_at", -1).to_list(200))
+    by_lead, meeting_of = {}, {}
     for task in tasks:
         by_lead.setdefault(task.get("lead_id"), []).append(task)
-    return {str(lead["_id"]): _follow_up_snapshot(prepare(lead), by_lead.get(str(lead["_id"]), [])) for lead in leads}
+    for meeting in meetings:
+        meeting_of.setdefault(meeting.get("lead_id"), meeting)
+    return {str(lead["_id"]): _follow_up_snapshot(prepare(lead), by_lead.get(str(lead["_id"]), []), meeting_of.get(str(lead["_id"])))
+            for lead in leads}
 
 
 def _manual_suggestion(lead, snapshot):
@@ -165,7 +193,7 @@ def _manual_suggestion(lead, snapshot):
     if "no answer" in last or "unanswered" in last or "not reached" in last:
         return {"title": "Try contacting the lead again", "note": "Confirm a convenient time and record the response.", "reason": "The last contact attempt did not reach the lead.", "source": "manual"}
     stage = str(lead.get("status") or "new").lower()
-    if stage in {"new", "uncontacted"}:
+    if stage in {"new", "uncontacted"} and not lead.get("last_call_at"):
         return {"title": "Make first contact", "note": "Introduce the offer, confirm interest and agree on the next step.",
                 "reason": "There is no recorded contact or scheduled follow-up.", "source": "manual"}
     if stage in {"qualified", "ai_qualified", "interested"}:

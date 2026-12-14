@@ -1,6 +1,6 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import Leads, { pageList, dayLabel, filterParams, leadStatusLine, nextOwner, parseCsv, stageTone } from "./Leads";
+import Leads, { pageList, contactTimes, dayLabel, filterParams, leadStatusLine, nextOwner, parseCsv, stageTone } from "./Leads";
 import api from "../../lib/api";
 
 let mockParams = new URLSearchParams("");
@@ -283,4 +283,18 @@ test("the stage in a table row changes from its dropdown, without opening the le
   await flush();
   expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/crm/leads/l1", { status: "won" });
   expect(mockSetParams.mock.calls.length).toBe(opened);
+});
+
+test("a booked meeting and the next AI call show in the lead's status line and its contact times", () => {
+  const now = new Date("2026-12-14T12:00:00");
+  const meeting = { status: "confirmed", start: "2026-12-15T14:00:00", owner_call: "not_needed" };
+  expect(leadStatusLine({}, { meeting }, now)).toEqual(["Meeting · Tomorrow 14:00", "info"]);
+  expect(leadStatusLine({}, { meeting: { status: "proposed", start: "2026-12-15T14:00:00" } }, now)[0]).toBe("Meeting asked · waiting for your yes");
+  expect(leadStatusLine({}, { next_call: { at: "2026-12-14T15:30:00" } }, now)).toEqual(["AI call · Today 15:30", "amber"]);
+  const rows = contactTimes({ last_call: { at: "2026-12-14T11:52:00", outcome: "CONNECTED" }, next_call: null, meeting }, { qualification_call: { status: "completed" } });
+  expect(rows.map((row) => row[0])).toEqual(["LAST CALL", "NEXT AI CALL", "MEETING"]);
+  expect(rows[0][1]).toMatch(/· answered$/);
+  expect(rows[1][1]).toBe("None planned");
+  expect(rows[2][1]).toMatch(/· confirmed$/);
+  expect(rows[2][2]).toBe("Decided · no more calls to you");
 });

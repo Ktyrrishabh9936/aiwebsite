@@ -379,12 +379,15 @@ export default function WorkspaceLayout() {
 
       <div className="sh-body">
         {agentMode && <header className="sm sh-aitop">
-          <div className="sh-aitop-brand"><SalesMarsLogo to={base} /><span>{ws.name}</span></div>
-          <div role="group" aria-label="Mode" className="sh-mode sh-mode-ai">
-            <button type="button" aria-pressed={false} onClick={() => setAgentMode(false)}>Human mode</button>
-            <button type="button" aria-pressed>{ICONS.manager}AI mode</button>
+          <div className="sh-aitop-brand"><SalesMarsLogo to={base} /><span>{ws.name}</span><span className="sh-aitop-note">AI asks before changes that matter</span></div>
+          {/* The same switch and controls, in the same places, as the Human mode top bar. */}
+          <div className="sh-top-actions sh-aitop-end">
+            <div role="group" aria-label="Mode" className="sh-mode sh-mode-ai">
+              <button type="button" aria-pressed={false} onClick={() => setAgentMode(false)}>Human mode</button>
+              <button type="button" aria-pressed>AI mode</button>
+            </div>
+            {tools}
           </div>
-          <div className="sh-aitop-end"><span>AI asks before changes that matter</span>{tools}</div>
         </header>}
         <header className="sm sh-top">
           <div className="sh-top-phone"><button type="button" ref={menuButton} className="sh-icon" data-testid="drawer-open" aria-label="Open menu" aria-controls="sh-drawer" aria-expanded={drawer} onClick={() => { setPanel(""); setDrawer(true); }}>{ICONS.menu}</button><SalesMarsLogo to={base} /></div>

@@ -195,7 +195,7 @@ def test_mongodb_idempotency_history_retry_and_dnd(monkeypatch):
     from plivo_calls import start_qualification_call
     from fastapi import HTTPException
 
-    async def extraction(call, profile, model_id):
+    async def extraction(call, profile, model_id, business=None):
         return QualificationData.model_validate(call.extracted_data), 100, call.summary
     monkeypatch.setattr(service, "extract_facts", extraction)
 
@@ -244,3 +244,22 @@ def test_mongodb_idempotency_history_retry_and_dnd(monkeypatch):
             client.close()
     asyncio.run(run())
 
+
+
+def test_stated_budget_counts_when_no_minimum_price_is_set():
+    # The Gulaty call: budget 10-20 lakh, 2-3 months, sole decision maker, asked for a visit; the business set no price range.
+    data = {"requirement": "Residential property", "budget": {"min": 1000000, "max": 2000000, "currency": "INR"}, "buying_intent": "high",
+            "purchase_timeline": "soon", "decision_maker_status": "decision_maker", "attributes": {"visit_requested": True}}
+    result = connected(data)
+    assert result.score_breakdown["budget_eligibility"] == 20
+    assert result.qualification_score == 70
+    assert result.lead_status == "QUALIFIED"
+    assert result.lead_temperature == "HOT"
+    assert "product_fit" not in result.missing_information
+
+
+def test_product_fit_is_still_required_when_the_business_described_its_product():
+    profile = QualificationProfile(product_description="Residential plots in Jamshedpur")
+    result = connected({"budget": {"min": 1000000, "currency": "INR"}, "buying_intent": "high", "purchase_timeline": "soon"}, profile)
+    assert result.lead_status == "PARTIALLY_QUALIFIED"
+    assert "product_fit" in result.missing_information

@@ -194,6 +194,17 @@ class QualificationProfile(BaseModel):
         return self
 
 
+def knows_product(profile) -> bool:
+    """True when the business described what it sells, so product fit can be judged on a call."""
+    return bool(profile.product_description.strip() or profile.target_customer.strip() or profile.qualification_criteria
+                or profile.service_locations or profile.price_range.min is not None or profile.price_range.max is not None
+                or "product_fit" in profile.scoring_rules)
+
+
+def stated_budget(budget) -> bool:
+    return any(v is not None for v in (budget.value, budget.min, budget.max))
+
+
 class QualificationRuleEngine:
     @staticmethod
     def evaluate(rule: Rule, data: dict):
@@ -238,7 +249,9 @@ class QualificationRuleEngine:
         failed = [r.reason or f"Mandatory rule failed: {r.field}" for r in mandatory if self.evaluate(r, data) is False]
         disqualified = [r.reason or f"Disqualification rule matched: {r.field}" for r in profile.disqualification_criteria if self.evaluate(r, data) is True]
         missing = [r.field for r in mandatory + profile.disqualification_criteria if self.evaluate(r, data) is None]
-        missing += [path for path in profile.required_information if not has_fact(fact(data, path))]
+        # Product fit cannot be judged when the business never said what it sells; it is not asked of the lead.
+        required = [path for path in profile.required_information if path != "product_fit" or knows_product(profile)]
+        missing += [path for path in required if not has_fact(fact(data, path))]
         return failed + disqualified, sorted(set(missing))
 
 
@@ -275,6 +288,9 @@ class QualificationScoringEngine:
             amount = budget.value if budget.value is not None else budget.min
             currency_ok = not profile.price_range.currency or (budget.currency or "").upper() == profile.price_range.currency.upper()
             factors["budget_eligibility"] = 1 if currency_ok and amount is not None and amount >= profile.price_range.min else 0
+        elif data.eligibility is None and profile.price_range.min is None and stated_budget(data.budget):
+            # No minimum price is set, so a budget the lead stated is all there is to check.
+            factors["budget_eligibility"] = 1
         for key, rule in profile.scoring_rules.items():
             factors[key] = 1 if QualificationRuleEngine.evaluate(rule, normalized) is True else 0
         # Qualification criteria optionally define the product-fit dimension.

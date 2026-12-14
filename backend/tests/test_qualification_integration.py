@@ -40,7 +40,7 @@ async def seed(db):
 
 @pytest.fixture
 def facts_only(monkeypatch):
-    async def extract(call, profile, model):
+    async def extract(call, profile, model, business=None):
         return QualificationData.model_validate(call.extracted_data), 100, call.summary
     monkeypatch.setattr(service, "extract_facts", extract)
 

@@ -84,6 +84,10 @@ export function leadStatusLine(lead, snapshot, now = new Date()) {
   const call = lead.qualification_call?.status;
   if (["queued", "initiated", "ringing", "in_progress", "calling"].includes(call)) return ["AI call in progress", "hot"];
   if (call === "scheduled" && lead.qualification_call?.scheduled_for) return [`AI call · ${dayLabel(lead.qualification_call.scheduled_for, true, now)}`, "amber"];
+  const meeting = snapshot?.meeting;
+  if (meeting?.status === "confirmed" && meeting.start) return [`Meeting · ${dayLabel(meeting.start, true, now)}`, "info"];
+  if (meeting && ["proposed", "needs_time"].includes(meeting.status)) return ["Meeting asked · waiting for your yes", "warn"];
+  if (snapshot?.next_call?.at) return [`AI call · ${dayLabel(snapshot.next_call.at, true, now)}`, "amber"];
   const next = snapshot?.next_action;
   if (next) {
     const overdue = next.due_at && new Date(next.due_at) < now;
@@ -92,6 +96,25 @@ export function leadStatusLine(lead, snapshot, now = new Date()) {
   if (["failed", "no_answer", "busy"].includes(call)) return ["Called · no answer", "muted"];
   if (snapshot?.suggested_action) return [snapshot.suggested_action, "warn"];
   return ["", "muted"];
+}
+
+const OUTCOMES = { CONNECTED: "answered", CALLBACK_REQUESTED: "asked for a callback", NO_ANSWER: "no answer", BUSY: "busy", SWITCHED_OFF: "switched off",
+  UNREACHABLE: "unreachable", DROPPED_CALL: "call dropped", TECHNICAL_ISSUE: "call failed", DND_REQUESTED: "asked not to be called", WRONG_NUMBER: "wrong number", INVALID_NUMBER: "invalid number" };
+const OWNER_CALL = { queued: "Calling you to confirm", calling: "Calling you to confirm", retrying: "You did not answer · calling you again",
+  scheduled: "Will call you in calling hours", unreached: "Could not reach you · confirm it in the app", not_needed: "Decided · no more calls to you", no_phone: "No phone number to call you" };
+/** Last call, next AI call and the open meeting, in plain words, for the lead panel. */
+export function contactTimes(snapshot, lead) {
+  const rows = [];
+  const last = snapshot?.last_call;
+  rows.push(["LAST CALL", last?.at ? `${dayLabel(last.at, true)}${OUTCOMES[last.outcome] ? ` · ${OUTCOMES[last.outcome]}` : ""}` : "No call yet"]);
+  const call = lead?.qualification_call?.status;
+  rows.push(["NEXT AI CALL", ["queued", "initiated", "ringing", "in_progress", "calling"].includes(call) ? "Calling now"
+    : snapshot?.next_call?.at ? `${dayLabel(snapshot.next_call.at, true)}${snapshot.next_call.kind === "callback" ? " · callback the lead asked for" : " · another try"}` : "None planned"]);
+  const meeting = snapshot?.meeting;
+  if (meeting) rows.push(["MEETING", meeting.status === "confirmed" && meeting.start ? `${dayLabel(meeting.start, true)} · confirmed`
+    : meeting.start ? `${dayLabel(meeting.start, true)} · waiting for your yes` : "Asked · choose a time",
+    OWNER_CALL[meeting.owner_call] || ""]);
+  return rows;
 }
 
 function StagePill({ stage, states }) {
@@ -318,6 +341,7 @@ function LeadPanel({ base, wsId, leadId, settings, currency, revision, snapshot,
       <section className="ld-box" data-tone="warn"><div className="ld-two">
         <div><p className="ld-eyebrow">LAST RESPONSE{snapshot?.last_response_at ? ` · ${dayLabel(snapshot.last_response_at).toUpperCase()}` : ""}</p><p>{snapshot?.last_response || "Nothing recorded yet."}</p></div>
         <div><p className="ld-eyebrow" data-tone="warn">NEXT ACTION{next?.due_at ? ` · ${dayLabel(next.due_at).toUpperCase()}` : ""}</p><p><b>{next?.title || snapshot?.suggested_action || "No follow-up planned"}</b></p></div></div>
+        <dl className="ld-times">{contactTimes(snapshot, lead).map(([label, value, note]) => <div key={label}><dt className="ld-eyebrow">{label}</dt><dd>{value}{note && <span>{note}</span>}</dd></div>)}</dl>
         {approval?.status === "awaiting_approval" && <p className="ld-muted">Waiting for your yes: {approval.purpose_label || approval.reason || `AI ${approval.kind}`}{approval.agent_name ? ` · ${approval.agent_name}` : ""}</p>}
         {!trashed && <div className="ld-box-actions">{approval?.status === "awaiting_approval" && <button type="button" className="ld-btn" data-kind="primary" onClick={approve}>Approve and send</button>}
           <button type="button" className="ld-btn" data-kind={approval?.status === "awaiting_approval" ? undefined : "primary"} onClick={() => onFollowUp(lead)}>{next ? "Record outcome" : "Plan follow-up"}</button>
@@ -552,6 +576,7 @@ export default function Leads() {
               <td>{filters.trashed ? <StagePill stage={lead.status} states={states} /> : <StageSelect lead={lead} states={states} onChange={changeStage} />}</td>
               <td className="ld-last">{snapshot?.last_response ? <><p>{snapshot.last_response}</p><p>{[snapshot.last_response_source, dayLabel(snapshot.last_response_at)].filter(Boolean).join(" · ")}</p></> : <p className="ld-muted">—</p>}</td>
               <td>{next ? <><p><b>{next.title}</b></p><p><span data-tone={tone}>{dayLabel(next.due_at, true)}</span>{ownerText}</p></>
+                : snapshot?.meeting && action?.status !== "awaiting_approval" ? <p><span data-tone={tone}>{line}</span></p>
                 : action ? <><p><b>{action.purpose_label || action.reason || `AI ${action.kind}`}</b></p><p><span data-tone={action.status === "awaiting_approval" ? "warn" : "amber"}>{action.status === "awaiting_approval" ? "Waiting for your yes" : action.scheduled_for ? dayLabel(action.scheduled_for, true) : "Today"}</span>{ownerText}</p></>
                 : line ? <p><span data-tone={tone}>{line}</span>{ownerText}</p> : <p className="ld-muted">—</p>}</td>
               <td>{!filters.trashed && <button type="button" className="ld-mini" onClick={() => setDialog({ followUp: lead })}>Follow up</button>}</td>

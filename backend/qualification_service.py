@@ -72,7 +72,7 @@ async def _resolve_profile(db, ws_id, lead, workspace):
         retry={"max_attempts": workflow.get("max_attempts", 4), "retry_rules": [{"outcome": outcome.value, "delay_minutes": workflow.get("retry_delay_minutes", 30)} for outcome in RETRYABLE]}), "default"
 
 
-async def extract_facts(call, profile, model_id):
+async def extract_facts(call, profile, model_id, business=None):
     """LLM extracts evidence only. It cannot return a final status, score or next action."""
     known = call.extracted_data
     confidence = 100
@@ -88,9 +88,15 @@ async def extract_facts(call, profile, model_id):
         "otherwise null. Convert explicit currency amounts and ranges to numbers in original currency (no exchange rates). "
         "Return JSON: {qualification_data: <schema below>, confidence_score: 0..100, summary: string, "
         "evidence: {field_name: exact transcript quote}}. Every non-null scalar extracted field must have a quote. "
-        "Budget uses evidence key budget; custom facts use attributes.<name>."
+        "Budget uses evidence key budget; custom facts use attributes.<name>. When the product profile is empty, judge product_fit "
+        "against the business description instead (what it sells and where it serves); leave it null if that does not settle it. "
+        "Record attributes.visit_requested or attributes.meeting_requested as true when the lead asks for a site visit or a meeting."
     )
-    prompt = json.dumps({"profile": profile.model_dump(mode="json"), "schema": QualificationData().model_dump(), "transcript": call.transcript[:20000]}, ensure_ascii=False)
+    from qualification_engine import knows_product
+    context = {"profile": profile.model_dump(mode="json"), "schema": QualificationData().model_dump(), "transcript": call.transcript[:20000]}
+    if business and not knows_product(profile):
+        context["business"] = json.dumps(business, ensure_ascii=False, default=str)[:1500]
+    prompt = json.dumps(context, ensure_ascii=False)
     try:
         output = await asyncio.wait_for(generate_json(model_id, system, prompt, temperature=0.1, max_tokens=4000), timeout=100)
         extracted = output.get("qualification_data") or {}
@@ -176,6 +182,11 @@ class CRMLeadUpdateService:
             updates.pop("status", None)
         if result.call_outcome == Outcome.DND_REQUESTED:
             updates["do_not_call"] = True
+        # Tags that say what the call found, and a reached lead moves on from New.
+        from lead_progress import CALL_TAGS, call_stage, call_tags, progress_updates
+        progress = await progress_updates(self.db, ws_id, {**lead, **({"status": updates["status"]} if "status" in updates else {})},
+                                          CALL_TAGS, call_tags(model), None if "status" in updates else call_stage(model))
+        updates.update(progress)
         from meta_fields import pending_sheet_sync
         updates.update(pending_sheet_sync(lead, updates.get("status", lead.get("status", "new"))))
         # The result rewrites the call's one note in place ("AI call · no answer · 2nd try · next try …").
@@ -318,7 +329,7 @@ class QualificationWebhookController:
             else:
                 from ai_usage import usage_scope
                 with usage_scope(ws_id, "lead_qualification", {"lead_id": lead_id}):
-                    data, confidence, summary = await extract_facts(call, profile, workspace.get("model_id"))
+                    data, confidence, summary = await extract_facts(call, profile, workspace.get("model_id"), (workspace.get("brain") or {}).get("business_profile"))
             if not saved.get("decision"):
                 if lead.get("do_not_call"):
                     data.dnd_requested = True

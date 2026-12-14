@@ -116,3 +116,16 @@
 .sm .sm-spin { animation: sm-spin 0.8s linear infinite; }
 @keyframes sm-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .sm .sm-spin { animation: none; } }
+
+/* One button behaviour on every page. Resting: the page's outlined surface button.
+   Hover: the full Mars orange, the same on every page. Primary buttons stay orange and
+   lighten on hover; ghost, dashed and danger buttons keep their own quiet hover. */
+.sm :is(.sm-sec, .ld-btn, .ld-mini, .st-btn, .bn-btn, .am-btn, .va-btn, .hm-btn, .sp-btn, .dp-btn, .ct-btn, .cw-btn, .ljp-btn, .pl-btn, .al-btn, .pa-btn, .lp-btn):not([data-kind]):not(.ct-pri):not(.va-primary):not(.ct-danger):hover:not(:disabled) {
+  background: var(--sm-mars-orange); border-color: var(--sm-mars-orange); color: var(--sm-on-primary);
+}
+.sm :is(.sm-sec, .ld-btn, .ld-mini, .st-btn, .bn-btn, .am-btn, .va-btn, .hm-btn, .sp-btn, .dp-btn, .ct-btn, .cw-btn, .ljp-btn, .pl-btn, .al-btn, .pa-btn, .lp-btn) {
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.sm :is(.sm-sec, .ld-btn, .ld-mini, .st-btn, .bn-btn, .am-btn, .va-btn, .hm-btn, .sp-btn, .dp-btn, .ct-btn, .cw-btn, .ljp-btn, .pl-btn, .al-btn, .pa-btn, .lp-btn):not([data-kind]):hover:not(:disabled) svg { color: inherit; }
+/* Icon buttons in the top bar: the same orange on hover. */
+.sm :is(.sh-icon, .sh-avatar):hover { background: var(--sm-mars-orange); border-color: var(--sm-mars-orange); color: var(--sm-on-primary); }
