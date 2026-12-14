@@ -137,7 +137,7 @@
   .sh-top-actions { flex: none; gap: 8px; }
   .sh-top-phone { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
   /* No floating chat on a phone: it covered content and pushed the page sideways. AI mode is in the drawer. */
-  .sh .sp-chat, .sh .hm-ask { display: none; }
+  .sh .sp-chat { display: none; }
   /* Nothing may make the page itself scroll sideways. */
   .sh-body, .sm.sh-main, .sh-main > * { min-width: 0; max-width: 100%; }
   .sm.sh-main, .sh-main { overflow-x: hidden; }
@@ -173,5 +173,5 @@
 
 /* The floating AI Manager button sits over the bottom-right corner: every page can scroll its last row clear of it. */
 @media (min-width: 761px) {
-  .sh-main > .sm:not([data-split]):not(.hm) { padding-bottom: 96px; }
+  .sh-main > .sm:not([data-split]) { padding-bottom: 96px; }
 }

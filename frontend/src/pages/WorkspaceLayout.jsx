@@ -407,7 +407,7 @@ export default function WorkspaceLayout() {
           </Suspense>
         </main>
         {agentVisited && <div hidden={!agentMode} className={agentMode ? "sh-main" : "hidden"}><AgentWorkspace key={ws.id} ws={ws} active={agentMode} /></div>}
-        {!isBlogEditor && !agentMode && !isHome && <ManagerChatWidget ws={ws} />}
+        {!isBlogEditor && !agentMode && <ManagerChatWidget ws={ws} />}
 
       </div>
 

@@ -5,7 +5,9 @@ import { useAiStatus } from "./AiStatus";
 import { loadManagerConversation } from "../lib/managerAgent";
 
 let mockLocation = { pathname: "/app/w/ws", search: "" };
-jest.mock("react-router-dom", () => ({ useLocation: () => mockLocation }), { virtual: true });
+let mockParams = new URLSearchParams();
+const mockSetParams = jest.fn((change) => { mockParams = change(mockParams); });
+jest.mock("react-router-dom", () => ({ useLocation: () => mockLocation, useSearchParams: () => [mockParams, mockSetParams] }), { virtual: true });
 jest.mock("sonner", () => ({ toast: { error: jest.fn() } }));
 jest.mock("./AiStatus", () => ({ AiStatus: () => null, useAiStatus: jest.fn(), aiErrorMessage: () => "Please retry." }));
 jest.mock("./ChatText", () => ({ ChatText: ({ text }) => <span>{text}</span> }));
@@ -61,4 +63,20 @@ test("restored conversation hides internal page tags", async () => {
   await act(async () => container.querySelector('button[title="Open AI manager"]').click());
   expect(container.querySelector('[role="log"]').textContent).toContain("Who owes money?");
   expect(container.querySelector('[role="log"]').textContent).not.toContain("[Workspace section");
+});
+
+test("a request handed over in the address (Leads' Ask the AI Manager) opens the chat, is sent once and is removed", async () => {
+  mockLocation = { pathname: "/app/w/ws", search: "" };
+  mockParams = new URLSearchParams("ask=Look at these 2 leads together");
+  mockSetParams.mockImplementation((change) => { mockParams = change(mockParams); });
+  await act(async () => root.render(<ManagerChatWidget ws={{ id: "ws", name: "Studio" }} />));
+  await act(async () => { await Promise.resolve(); });
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(run.mock.calls[0][0]).toBe("[Workspace section: Overview] Look at these 2 leads together");
+  expect(mockSetParams).toHaveBeenCalledWith(expect.any(Function), { replace: true });
+  expect(mockParams.get("ask")).toBeNull();
+  expect(container.textContent).toContain("Look at these 2 leads together");
+  await act(async () => root.render(<ManagerChatWidget ws={{ id: "ws", name: "Studio" }} />));
+  expect(run).toHaveBeenCalledTimes(1);
+  mockParams = new URLSearchParams();
 });

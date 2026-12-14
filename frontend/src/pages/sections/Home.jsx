@@ -8,7 +8,6 @@ import { useAuth } from "../../context/AuthContext";
 import useLiveRefresh from "../../hooks/useLiveRefresh";
 import Modal from "../../components/Modal";
 import { shortMoney } from "./Customers";
-import HomeChat from "./home/HomeChat";
 import { HomeAlerts, HomeBusiness, HomeCatalog, HomeCharts, HomeHero, HomeInsights, HomeSetup, MONTHS } from "./home/HomeParts";
 import "../../styles/salesmars.css";
 import "./Home.css";
@@ -144,8 +143,6 @@ export default function Home() {
   const callCount = view.approvals.filter((item) => item.kind === "call").length;
   const emailCount = view.approvals.length - callCount;
 
-  const suggestions = ["Plan my day", "How is this month going?", ...(outstanding > 0 ? [`Who owes the ${money(outstanding)} outstanding?`] : []),
-    ...(view.plans.length > 0 ? [`Explain the ${plural(view.plans.length, "plan")} waiting for me`] : [])].slice(0, 4);
   const stoppedText = (item) => item.text || `${item.kind === "call" ? "Call" : item.kind === "email" ? "Email" : "Step"} ${item.status === "failed" ? "failed" : "was not carried out"}: ${title(item.skip_reason || "no reason recorded").toLowerCase()}.`;
 
   return <div className="sm hm">
@@ -154,7 +151,6 @@ export default function Home() {
       <div className="hm-rest" data-dim={(owner && focus) || undefined} inert={(owner && focus) || undefined}>
       {/* While set-up is unfinished the alerts would only repeat the card's steps, so they wait. */}
       {owner && !focus && <HomeAlerts wsId={ws.id} skip={alertSkip} />}
-      <HomeHero onOpenAi={shell?.openAi} />
       {owner && !focus && <HomeSetup wsId={ws.id} onOpenSteps={setOpenSteps} onFocus={setFocus} />}
       {owner && <HomeInsights wsId={ws.id} stageLabel={stageLabel} money={money} />}
       <HomeBusiness base={base} analytics={analytics} money={money} />
@@ -267,10 +263,10 @@ export default function Home() {
           {summary && summary.new_leads.week === 0 && <p className="hm-empty">No new leads in the last 7 days. <Link to={`${base}/settings`}>Check your lead sources</Link></p>}
         </section>
       </div>
+      {/* The AI Manager invitation closes the page: work first, then the way to hand more of it over. */}
+      <HomeHero onOpenAi={shell?.openAi} />
       </div>
     </div>
-
-    <HomeChat ws={ws} suggestions={suggestions} onChanged={() => { load(); shell?.reloadCounts?.(); }} onOpenAi={shell?.openAi} />
 
     {dialog?.kind === "time" && <Modal as="form" title={`Meeting time for ${dialog.item.lead_name}`} subtitle={dialog.item.requested_text ? `They asked for: ${dialog.item.requested_text}` : undefined} locked={Boolean(busy)} onClose={() => setDialog(null)}
       onSubmit={(event) => { event.preventDefault(); act(`meeting-${dialog.item.id}`, () => api.post(`/workspaces/${ws.id}/ai-ops/meetings/${dialog.item.id}/confirm`, { start: inputToUtc(form.start), note: form.note || "" }), `Meeting set. ${dialog.item.lead_name} is told the time.`); }}

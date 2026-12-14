@@ -67,7 +67,7 @@ test("the shell shows the sidebar, counts, trial card and switches workspace", a
   expect(container.querySelector("h1").textContent).toBe("Home");
   expect(container.querySelector(".sh-top-title").textContent).toMatch(/· IST$/);
   expect(container.querySelector(".sh-free").textContent).toBe("3 free calls");
-  expect(container.querySelector('[data-testid="chat-widget"]')).toBeNull();
+  expect(container.querySelector('[data-testid="chat-widget"]')).not.toBeNull();   // Home has the same floating chat as every page
   expect(container.querySelector('[aria-label="Notifications, 1 recent"]')).not.toBeNull();
 
   await act(async () => side.querySelector('[aria-label="Switch workspace"]').click());

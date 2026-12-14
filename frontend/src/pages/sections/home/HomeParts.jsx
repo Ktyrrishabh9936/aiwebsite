@@ -53,7 +53,7 @@ export function HomeAlerts({ wsId, skip = [] }) {
 /* ------------------------------------------------------------------ hero (old Overview) */
 export function HomeHero({ onOpenAi }) {
   return <section className="hm-hero" aria-label="Sales workspace overview">
-    <div><p className="hm-eyebrow">YOUR AI NATIVE SALES WORKSPACE</p><h1>Your pipeline. A clearer next move.</h1>
+    <div><p className="hm-eyebrow">YOUR AI NATIVE SALES WORKSPACE</p><h2>Your pipeline. A clearer next move.</h2>
       <p>Keep your leads, conversations, and sales activity connected. Focus on the relationships that move your business forward.</p></div>
     {onOpenAi && <div className="hm-hero-actions"><button type="button" className="hm-btn hm-hero-btn" data-kind="primary" onClick={onOpenAi}>Open AI Manager <ArrowRight size={15} aria-hidden="true" /></button></div>}
   </section>;
@@ -160,7 +160,7 @@ export function HomeInsights({ wsId, stageLabel, money }) {
     {report && <>
       {!report.profile_ready && <p className="hm-text-row">Give your manager the business context first. <Link to={`${base}/brain/strategy`}>Complete sales setup</Link></p>}
       <ul className="hm-figures" data-cols="4">{tiles.map(([label, value]) => <li key={label}><p>{label}</p><p>{value}</p></li>)}</ul>
-      <p className="hm-sub">As of {formatDateTime(report.generated_at, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+      <p className="hm-sub hm-insights-when">Updated {formatDateTime(report.generated_at, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
         {report.unpriced_opportunities > 0 && ` · ${report.unpriced_opportunities} ${report.unpriced_opportunities === 1 ? "opportunity has" : "opportunities have"} no recorded deal value.`}
         {report.capped && " Only the analysed part of a large workspace is counted."}</p>
       {report.priorities.length === 0 ? <p className="hm-empty">No lead risks detected in the recorded data.</p>

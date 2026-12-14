@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { ArrowUpRight, Loader2, MessageSquare, Send, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { AiStatus, useAiStatus, aiErrorMessage } from "./AiStatus";
@@ -53,9 +53,9 @@ export function ManagerChatWidget({ ws }) {
     }
   }, [messages, open, progress]);
 
-  const send = async (e) => {
+  const send = async (e, text) => {
     e?.preventDefault();
-    const msg = input.trim();
+    const msg = (text ?? input).trim();
     if (!msg || pendingRef.current || aiStatus.state === "checking") return;
     pendingRef.current = true;
     const context = pageContext(location.pathname, location.search);
@@ -86,6 +86,22 @@ export function ManagerChatWidget({ ws }) {
       pendingRef.current = false;
     }
   };
+
+  // A request handed over from another page (?ask=…, for example Leads' "Ask the AI Manager") opens the chat and is sent once;
+  // it is then taken out of the address so a reload does not send it again.
+  const [params, setParams] = useSearchParams();
+  const ask = params.get("ask");
+  const asked = useRef("");
+  // Runs after every render on purpose: `send` is rebuilt each render and the `asked` ref stops a second send.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!ask) { asked.current = ""; return; }
+    if (asked.current === ask || pendingRef.current || aiStatus.state === "checking") return;
+    asked.current = ask;
+    setParams((current) => { const next = new URLSearchParams(current); next.delete("ask"); return next; }, { replace: true });
+    setOpen(true);
+    send(null, ask);
+  });
 
   return (
     <div className="sp sp-chat">

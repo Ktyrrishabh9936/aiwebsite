@@ -84,8 +84,8 @@ test("every section is filled from the workspace's stored data", async () => {
   expect(container.querySelector(".hm-today-head").textContent).toMatch(/Good (morning|afternoon|evening), Sarah\./);
   expect(container.querySelector(".hm-today-head").textContent).toContain("4 things need you · the AI has placed 9 of today’s 14 calls.");
 
-  // Order: alerts, the old Overview's parts, then the Home board.
-  const order = [".hm-alerts", ".hm-hero", ".hm-setup", ".hm-insights", ".hm-business-head", ".hm-stats", ".hm-chart-card", ".hm-today-head", ".hm-needs"].map((selector) => container.querySelector(selector));
+  // Order: alerts, the overview parts, the Home board, and the AI Manager invitation last.
+  const order = [".hm-alerts", ".hm-setup", ".hm-insights", ".hm-business-head", ".hm-stats", ".hm-chart-card", ".hm-today-head", ".hm-needs", ".hm-hero"].map((selector) => container.querySelector(selector));
   expect(order.every(Boolean)).toBe(true);
   order.slice(1).forEach((node, index) => expect(order[index].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
   expect(container.querySelector(".hm-hero").textContent).toContain("Your pipeline. A clearer next move.");
@@ -170,39 +170,12 @@ test("a lead's question is answered in a dialog", async () => {
   expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
 
-test("a message goes to the AI Manager from the floating chat, and the hero opens AI mode", async () => {
-  mockRun.mockImplementation(async (message, history, onText) => { onText("3 leads went cold."); return "3 leads went cold."; });
+test("the hero opens AI mode, and Home has no chat of its own: the floating chat is the same as on every page", async () => {
   await act(async () => root.render(<Home />));
   await flush();
-  expect(container.querySelector(".hm-chat")).toBeNull();   // no docked column: the page keeps its full width
+  expect(container.querySelector(".hm-ask, .hm-chat")).toBeNull();
   await act(async () => button("Open AI Manager", container).click());
   expect(mockShell.openAi).toHaveBeenCalledTimes(1);
-  await act(async () => button("Ask AI Manager", container).click());
-  expect(button("Who owes the ₹80K outstanding?", container)).toBeTruthy();
-  await act(async () => button("How is this month going?", container).click());
-  await flush();
-  expect(mockRun).toHaveBeenCalledWith("How is this month going?", [], expect.any(Function), { agentMode: true, conversationId: "conversation", requestId: "request", onEvent: expect.any(Function) });
-  expect(container.querySelector(".hm-user").textContent).toBe("How is this month going?");
-  expect(container.textContent).toContain("3 leads went cold.");
-  expect(mockShell.reloadCounts).toHaveBeenCalled();
-  await act(async () => button("Open AI mode", container).click());
-  expect(mockShell.openAi).toHaveBeenCalledTimes(2);
-});
-
-test("a request handed over in the address is sent to the AI Manager once and then removed", async () => {
-  mockParams = new URLSearchParams("ask=Look at these 2 leads together");
-  mockSetParams.mockImplementation((change) => { mockParams = change(mockParams); });
-  mockRun.mockResolvedValue();
-  await act(async () => root.render(<Home />));
-  await flush();
-  expect(mockRun).toHaveBeenCalledTimes(1);
-  expect(mockRun.mock.calls[0][0]).toBe("Look at these 2 leads together");
-  expect(mockSetParams).toHaveBeenCalledWith(expect.any(Function), { replace: true });
-  expect(mockParams.get("ask")).toBeNull();
-  await act(async () => root.render(<Home />));
-  await flush();
-  expect(mockRun).toHaveBeenCalledTimes(1);
-  expect(container.textContent).toContain("Look at these 2 leads together");
 });
 
 test("nothing waiting, a finished set-up and an empty day read as such", async () => {
