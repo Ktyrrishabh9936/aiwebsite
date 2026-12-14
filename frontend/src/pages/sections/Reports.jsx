@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
+import { ChevronDown } from "lucide-react";
 import api, { formatError } from "../../lib/api";
 import { cachedGet } from "../../lib/cache";
 import { shortMoney } from "./Customers";
@@ -226,18 +227,23 @@ export default function Reports() {
   return <div className="sm ld rp">
     <header className="ld-head"><div><h1>Reports</h1><p>How leads move over time and where they stall. Today’s numbers are on Home.</p></div>
       <div className="ld-head-actions"><button type="button" className="ld-btn" data-size="lg" disabled={!data} onClick={download}>Export</button></div></header>
-    <div className="fu-bar rp-bar-row"><div className="rp-filters"><div role="tablist" aria-label="Period" className="ld-tabs">{[["month", "This month"], ["quarter", "Last 3 months"], ["year", "This year"], ["custom", "Custom"]].map(([key, text]) =>
-      <button key={key} role="tab" type="button" aria-selected={period === key} onClick={() => setPeriod(key)}>{text}</button>)}</div>
-      {period === "custom" && <div className="rp-dates"><label>From<input type="date" className="sm-input" value={custom.from} max={today} onChange={(event) => pick("from", event.target.value)} /></label>
-        <label>To<input type="date" className="sm-input" value={custom.to} max={today} onChange={(event) => pick("to", event.target.value)} /></label></div>}
-      <label className="rp-stage">Stage<select className="sm-input" value={stage} onChange={(event) => setStage(event.target.value)}><option value="">All stages</option>
-        {states.map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}</select></label></div>
-      {people.length > 0 && <div role="tablist" aria-label="Who" className="ld-tabs">{[{ id: "", name: "Whole team" }, ...people].map((person) =>
-        <button key={person.id || "all"} role="tab" type="button" aria-selected={agent === person.id} title={person.name} onClick={() => setAgent(person.id)}>{person.id ? person.name.trim().split(/\s+/)[0] : person.name}</button>)}</div>}</div>
+    <div className="rp-toolbar">
+      <div role="tablist" aria-label="Period" className="ld-tabs">{[["month", "This month"], ["quarter", "Last 3 months"], ["year", "This year"], ["custom", "Custom"]].map(([key, text]) =>
+        <button key={key} role="tab" type="button" aria-selected={period === key} onClick={() => setPeriod(key)}>{text}</button>)}</div>
+      <div className="rp-pickers">
+        {period === "custom" && <><label className="rp-pick"><span>From</span><input type="date" value={custom.from} max={today} onChange={(event) => pick("from", event.target.value)} /></label>
+          <label className="rp-pick"><span>To</span><input type="date" value={custom.to} max={today} onChange={(event) => pick("to", event.target.value)} /></label></>}
+        <label className="rp-pick"><span>Stage</span><select value={stage} onChange={(event) => setStage(event.target.value)}><option value="">All stages</option>
+          {states.map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}</select><ChevronDown size={14} aria-hidden="true" /></label>
+      </div>
+    </div>
+    {people.length > 0 && <div role="tablist" aria-label="Who" className="ld-tabs">{[{ id: "", name: "Whole team" }, ...people].map((person) =>
+      <button key={person.id || "all"} role="tab" type="button" aria-selected={agent === person.id} title={person.name} onClick={() => setAgent(person.id)}>{person.id ? person.name.trim().split(/\s+/)[0] : person.name}</button>)}</div>}
     {error && <p role="alert" className="sm-alert">{error}</p>}
     {stage && <p className="ld-muted rp-line">Showing leads now in {stageName}. AI work by role still covers every lead.</p>}
     <div className="cu-stats">
-      <div><p>LEADS {label.toUpperCase()}</p><p>{data ? leads : "…"}</p>{change != null && <p className="rp-delta" data-up={change > 0 || undefined}>{delta(change, `${Math.abs(change)}%`, versus)}</p>}</div>
+      <div><p>LEADS {label.toUpperCase()}</p><p>{data ? leads : "…"}</p>{change != null ? <p className="rp-delta" data-up={change > 0 || undefined}>{delta(change, `${Math.abs(change)}%`, versus)}</p>
+        : data && <p className="rp-delta">No leads in {versus} to compare</p>}</div>
       <div><p>AVG FIRST RESPONSE</p><p>{data ? duration(response) : "…"}</p><p className="rp-delta" data-up={(response != null && responseBefore != null && response < responseBefore) || undefined}>{response == null ? "No lead was called in this period"
         : responseBefore == null ? `From ${data.sales.first_response_sample} lead${data.sales.first_response_sample === 1 ? "" : "s"} called`
         : duration(response) === duration(responseBefore) ? `Same as ${versus}` : `${response < responseBefore ? "Faster" : "Slower"} than ${duration(responseBefore)} in ${versus}`}</p></div>

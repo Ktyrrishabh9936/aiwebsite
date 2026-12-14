@@ -264,3 +264,12 @@
   .cu-life { padding: 16px; }
   .cu-life-head { flex-wrap: wrap; }
 }
+
+/* Stage dropdown in the table: looks like the stage pill, with a small arrow, and opens the stage list. */
+.ld-stage-pick { position: relative; padding: 0; gap: 0; cursor: pointer; }
+.ld-stage-pick:hover { background: var(--sm-surface-hover); }
+.sm .ld-stage-pick select { appearance: none; -webkit-appearance: none; height: 26px; padding: 0 26px 0 10px; border: 0; border-radius: var(--sm-radius-pill); background: transparent; color: inherit; font: 500 12px var(--sm-font); cursor: pointer; color-scheme: dark; }
+.sm .ld-stage-pick select:focus-visible { outline: 2px solid var(--sm-mars-orange); outline-offset: 2px; }
+.sm .ld-stage-pick select:disabled { opacity: 0.6; cursor: wait; }
+.sm .ld-stage-pick select option { background: var(--sm-surface); color: var(--sm-warm-ivory); }
+.ld-stage-pick svg { position: absolute; right: 9px; pointer-events: none; }

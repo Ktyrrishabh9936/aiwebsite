@@ -127,3 +127,30 @@
 .sm .rp-table tbody th { font-weight: 500; color: var(--sm-warm-ivory); }
 .sm .rp-sources td { width: 1%; padding-left: 20px; white-space: nowrap; }
 .sm .rp-sources thead th:not(:first-child) { white-space: nowrap; padding-left: 20px; }
+
+/* Filter bar: period tabs on the left; From, To and Stage on the right, each a box the height of the tab bar with its label inside. */
+.rp-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.rp .rp-toolbar .ld-tabs { align-self: center; }
+.rp-pickers { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; margin-left: auto; }
+.sm .rp-pick { position: relative; display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px; border-radius: var(--sm-radius-card); border: 1px solid var(--sm-border); background: var(--sm-bg-secondary); cursor: pointer; }
+.sm .rp-pick:hover { border-color: var(--sm-text-muted); }
+.sm .rp-pick:focus-within { border-color: var(--sm-mars-orange); }
+.sm .rp-pick > span { font-size: 12px; font-weight: 500; color: var(--sm-text-secondary); white-space: nowrap; }
+.sm .rp-pick :is(input, select) { height: 100%; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: var(--sm-warm-ivory); font: 600 13px/18px var(--sm-font); font-variant-numeric: tabular-nums; color-scheme: dark; cursor: pointer; }
+.sm .rp-pick select { appearance: none; -webkit-appearance: none; min-width: 112px; padding-right: 22px; }
+.sm .rp-pick select option { background: var(--sm-surface); color: var(--sm-warm-ivory); font-weight: 400; }
+.sm .rp-pick input[type="date"] { width: 124px; }
+.sm .rp-pick input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0.7; cursor: pointer; filter: invert(0.8); }
+.sm .rp-pick > svg { position: absolute; right: 12px; color: var(--sm-text-secondary); pointer-events: none; }
+/* The four tiles: label, number and note always at the same spacing. */
+.rp .cu-stats > div { display: flex; flex-direction: column; gap: 6px; }
+.rp .cu-stats > div > p { margin: 0; }
+.rp .cu-stats > div > p:first-child { letter-spacing: 0.02em; }
+.rp .cu-stats > div > p:nth-child(2) { line-height: 32px; }
+.rp .cu-stats .rp-delta { margin-top: 0; }
+@media (max-width: 760px) {
+  .rp-toolbar { flex-direction: column; align-items: stretch; }
+  .rp-pickers { margin-left: 0; justify-content: stretch; }
+  .sm .rp-pick { flex: 1 1 140px; }
+  .sm .rp-pick :is(input, select) { flex: 1; width: auto; }
+}

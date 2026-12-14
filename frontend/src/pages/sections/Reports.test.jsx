@@ -120,14 +120,14 @@ test("a custom period is compared with the days just before it, and the stage fi
   await flush(); await flush();
   // Fewer than ten reviewed results: accuracy is not shown as a number.
   expect(container.querySelector('[aria-label="AI qualification quality"] .rp-quality-score').textContent).toBe("ACCURACY—Not enough reviewed yet");
-  const select = container.querySelector(".rp-stage select");
+  const select = container.querySelector(".rp-pickers select");
   await act(async () => { select.value = "ai_qualified"; select.dispatchEvent(new Event("change", { bubbles: true })); });
   await flush();
   expect(api.get).toHaveBeenCalledWith("/workspaces/w1/crm/performance", { params: expect.objectContaining({ status: "ai_qualified" }) });
   expect(container.textContent).toContain("Showing leads now in Qualified.");
   const custom = [...container.querySelectorAll('[aria-label="Period"] [role="tab"]')].find((tab) => tab.textContent === "Custom");
   await act(async () => custom.click());
-  const [from, to] = container.querySelectorAll(".rp-dates input");
+  const [from, to] = container.querySelectorAll(".rp-pickers input");
   const set = (input, value) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); };
   await act(async () => set(from, "2026-11-10"));
   await act(async () => set(to, "2026-11-19"));

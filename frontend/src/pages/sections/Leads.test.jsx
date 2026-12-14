@@ -63,7 +63,8 @@ test("helpers describe stages, days, call states and CSV rows", () => {
 test("the list shows stage tabs with counts, last response and next action, and filters by stage", async () => {
   await render();
   expect([...container.querySelectorAll(".ld-tabs button")].map((tab) => tab.textContent)).toEqual(["All 38", "New 14", "Qualified 9", "Won 6"]);
-  const rows = [...container.querySelectorAll("tbody tr")].map((row) => row.textContent);
+  // The stage cell is a dropdown; its option names are left out of the row text.
+  const rows = [...container.querySelectorAll("tbody tr")].map((row) => { const copy = row.cloneNode(true); copy.querySelectorAll("select").forEach((select) => select.replaceWith(row.querySelector(`select[aria-label="${select.getAttribute("aria-label")}"]`).selectedOptions[0].textContent)); return copy.textContent; });
   expect(rows[0]).toContain("Priya SharmaLumen Labs · Meta adQualifiedSend the proposal by Wednesday.call · TodayApprove proposal emailTomorrow");
   expect(rows[0]).toContain(" · You");
   expect(rows[1]).toContain("Meera JoshiAtlas LearningNew—AI call in progress · AI");
@@ -270,4 +271,16 @@ test("the panel starts an AI call, moves the lead to Trash, restores a trashed l
   await flush();
   expect(api.post).toHaveBeenCalledWith("/workspaces/w1/crm/leads/l1/restore", {});
   expect(button("Call with AI").disabled).toBe(false);
+});
+
+test("the stage in a table row changes from its dropdown, without opening the lead", async () => {
+  api.patch.mockResolvedValue({ data: {} });
+  await render();
+  const select = container.querySelector('tbody select[aria-label="Stage for Priya Sharma"]');
+  expect(select.value).toBe("ai_qualified");
+  const opened = mockSetParams.mock.calls.length;
+  await act(async () => { select.value = "won"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  await flush();
+  expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/crm/leads/l1", { status: "won" });
+  expect(mockSetParams.mock.calls.length).toBe(opened);
 });

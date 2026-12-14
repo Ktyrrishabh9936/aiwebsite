@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
-import { Loader2, PhoneCall } from "lucide-react";
+import { ChevronDown, Loader2, PhoneCall } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
 import { cachedGet } from "../../lib/cache";
@@ -96,6 +96,17 @@ export function leadStatusLine(lead, snapshot, now = new Date()) {
 
 function StagePill({ stage, states }) {
   return <span className="ld-pill" data-tone={stageTone(stage)}>{states.find((state) => state.key === stage)?.label || stage || "New"}</span>;
+}
+
+/** The stage pill as a dropdown: the stage changes right from the table, as on the old leads page. */
+function StageSelect({ lead, states, onChange }) {
+  const [busy, setBusy] = useState(false);
+  const value = lead.status || "new";
+  const options = states.some((state) => state.key === value) ? states : [{ key: value, label: value }, ...states];
+  const change = async (event) => { const next = event.target.value; if (next === value) return; setBusy(true); try { await onChange(lead, next); } finally { setBusy(false); } };
+  return <span className="ld-pill ld-stage-pick" data-tone={stageTone(value)}>
+    <select aria-label={`Stage for ${leadName(lead)}`} value={value} disabled={busy} onChange={change}>{options.map((state) => <option key={state.key} value={state.key}>{state.label}</option>)}</select>
+    <ChevronDown size={12} aria-hidden="true" /></span>;
 }
 
 /** Follow-up snapshots (last response, next action) for the leads on screen. */
@@ -467,6 +478,14 @@ export default function Leads() {
   const stopSelecting = () => { setSelecting(false); setPicked([]); };
   const ticks = selecting && !filters.trashed;
   const columns = ticks ? 6 : 5;
+  const changeStage = async (lead, status) => {
+    try {
+      await api.patch(`${base}/leads/${lead.id}`, { status });
+      setData((current) => current && { ...current, items: (current.items || []).map((item) => (item.id === lead.id ? { ...item, status } : item)) });
+      toast.success(`${leadName(lead)} moved to ${states.find((state) => state.key === status)?.label || status}`);
+      shell?.reloadCounts?.(); setRevision((count) => count + 1);
+    } catch (e) { fail(e); }
+  };
   const openRow = (event, id) => { if (!ownControl(event)) patch({ lead: id }); };
   const rowKey = (event, id) => { if ((event.key === "Enter" || event.key === " ") && event.target === event.currentTarget) { event.preventDefault(); patch({ lead: id }); } };
   const tabs = [["all", "All", total], ...open.map((state) => [state.key, state.label, counts[state.key] || 0])];
@@ -530,7 +549,7 @@ export default function Leads() {
               onClick={(event) => openRow(event, lead.id)} onKeyDown={(event) => rowKey(event, lead.id)}>
               {ticks && <td className="ld-tick"><input type="checkbox" aria-label={`Select ${leadName(lead)}`} checked={picked.includes(lead.id)} onChange={() => toggle(lead.id)} /></td>}
               <td><button type="button" className="ld-name" onClick={() => patch({ lead: lead.id })}>{leadName(lead)}</button><div>{[company(lead), source(lead)].filter(Boolean).join(" · ")}</div></td>
-              <td><StagePill stage={lead.status} states={states} /></td>
+              <td>{filters.trashed ? <StagePill stage={lead.status} states={states} /> : <StageSelect lead={lead} states={states} onChange={changeStage} />}</td>
               <td className="ld-last">{snapshot?.last_response ? <><p>{snapshot.last_response}</p><p>{[snapshot.last_response_source, dayLabel(snapshot.last_response_at)].filter(Boolean).join(" · ")}</p></> : <p className="ld-muted">—</p>}</td>
               <td>{next ? <><p><b>{next.title}</b></p><p><span data-tone={tone}>{dayLabel(next.due_at, true)}</span>{ownerText}</p></>
                 : action ? <><p><b>{action.purpose_label || action.reason || `AI ${action.kind}`}</b></p><p><span data-tone={action.status === "awaiting_approval" ? "warn" : "amber"}>{action.status === "awaiting_approval" ? "Waiting for your yes" : action.scheduled_for ? dayLabel(action.scheduled_for, true) : "Today"}</span>{ownerText}</p></>
