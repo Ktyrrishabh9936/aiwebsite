@@ -69,7 +69,7 @@ test("workspaces lists campaigns, switches a module on and opens another workspa
   expect(document.querySelector("h1").textContent).toBe("Workspaces");
   expect(container.textContent).toContain("trained from northlight.studio");
   expect([...document.querySelectorAll(".st-ws")].map((card) => card.querySelector(".st-ws-head").textContent)).toEqual(["Website leadsCurrent", "Partner referralsShared"]);
-  await act(async () => document.querySelector('[data-testid="business-real_estate"] [role="switch"]').click());
+  await act(async () => button("Install & activate").click());
   await flush();
   expect(api.patch).toHaveBeenCalledWith("/workspaces/w1", { modules: { agency: true, real_estate: true } });
   expect(mockSetWs).toHaveBeenCalled();

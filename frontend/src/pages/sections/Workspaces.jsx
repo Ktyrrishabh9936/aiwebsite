@@ -1,38 +1,39 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useOutletContext } from "react-router-dom";
-import { Building2, PackageOpen } from "lucide-react";
+import { useNavigate, useOutletContext } from "react-router-dom";
+import { Building2, Loader2, PackageOpen } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
 import SettingsNav from "../../components/SettingsNav";
 import Modal from "../../components/Modal";
 
-// What each business type adds to the workspace. Both can be on; turning one off hides its page and keeps its data.
+// The two modules, as on the earlier Settings page: install one, or both; deactivating hides it and keeps its data.
 export const BUSINESS_TYPES = [
-  { key: "real_estate", name: "Real Estate", icon: Building2, page: "Properties", to: "properties",
-    adds: ["Properties in the sidebar: projects, towers and units with price and availability", "A lead’s deal can be linked to a unit, and the unit is marked sold when the deal is won"] },
-  { key: "agency", name: "Agency", icon: PackageOpen, page: "Projects", to: "products-services",
-    adds: ["Projects in the sidebar: the services and products you sell, with price and stock", "A lead’s deal can be linked to a product or service, and its stock goes down when the lead becomes a customer"] },
+  { key: "real_estate", name: "Real Estate", icon: Building2, text: "Property inventory linked to CRM opportunities and completed sales." },
+  { key: "agency", name: "Agency", icon: PackageOpen, text: "Products and services linked to CRM opportunities and product stock." },
 ];
 
-/** Settings › Workspace: which business this workspace runs, Real Estate, Agency or both. */
+/** Settings › Workspace › Workspace modules: the earlier module cards, in the SalesMars look. */
 export function BusinessType({ ws, busy, onSave }) {
   // The same defaults as the server: no saved choice means Real Estate.
   const on = (key) => (key === "real_estate" ? ws.modules?.real_estate !== false : ws.modules?.agency === true);
-  const none = !BUSINESS_TYPES.some((type) => on(type.key));
   return <section className="st-card st-biz" aria-labelledby="st-biz-title">
-    <div className="st-biz-head"><div><h2 id="st-biz-title">Business type</h2><p className="st-muted">Choose what this workspace sells. The sidebar and a lead’s deal follow it. Both can be on.</p></div></div>
-    <div className="st-biz-grid">{BUSINESS_TYPES.map(({ key, name, icon: Icon, page, to, adds }) => {
+    <h2 id="st-biz-title">Workspace modules</h2>
+    <p className="st-muted">Install the sales tools this workspace needs. Deactivating a module hides it and keeps its existing data.</p>
+    <div className="st-biz-grid">{BUSINESS_TYPES.map(({ key, name, icon: Icon, text }) => {
       const active = on(key);
       return <article key={key} className="st-biz-card" data-on={active || undefined} data-testid={`business-${key}`}>
-        <div className="st-biz-top"><span className="st-biz-icon" aria-hidden="true"><Icon size={20} /></span><h3>{name}</h3>
-          <button type="button" role="switch" aria-checked={active} aria-label={`${name} ${active ? "on" : "off"}`} className="st-switch" disabled={busy === key}
-            onClick={() => onSave(key, { modules: { real_estate: on("real_estate"), agency: on("agency"), [key]: !active } }, `${name} turned ${active ? "off" : "on"}`)}><span /></button></div>
-        <ul>{adds.map((line) => <li key={line}>{line}</li>)}</ul>
-        <div className="st-biz-foot">{active ? <><span className="st-on">On</span><Link to={`/app/w/${ws.id}/${to}`}>Open {page} →</Link></> : <span className="st-muted">Off · its page is hidden, nothing is deleted</span>}</div>
+        <span className="st-biz-icon" aria-hidden="true"><Icon size={16} /></span>
+        <div className="st-biz-body">
+          <div className="st-biz-top"><h3>{name}</h3><span className="st-biz-state">{active ? "Active" : "Not installed"}</span></div>
+          <p>{text}</p>
+          <button type="button" className="st-btn" data-kind={active ? undefined : "primary"} disabled={busy === key}
+            onClick={() => onSave(key, { modules: { real_estate: on("real_estate"), agency: on("agency"), [key]: !active } }, `${name} ${active ? "deactivated" : "activated"}`)}>
+            {busy === key && <Loader2 size={14} className="sm-spin" aria-hidden="true" />}{active ? "Deactivate" : "Install & activate"}</button>
+        </div>
       </article>; })}</div>
-    {none && <p className="st-muted st-biz-note">Neither is on, so the sidebar shows Products & services. Turn on the one that fits your business.</p>}
   </section>;
 }
+
 const CURRENCIES = ["INR", "USD", "GBP", "EUR", "AED", "AUD", "CAD", "SGD"];
 const host = (url) => String(url || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "");
 

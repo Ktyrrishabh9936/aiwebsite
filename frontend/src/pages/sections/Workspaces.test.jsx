@@ -37,14 +37,12 @@ test("cards show leads, sources and who shared a workspace, and Duplicate makes 
   expect(mockNavigate).toHaveBeenCalledWith("/app/w/w9");
 });
 
-test("Business type shows Real Estate and Agency as switches and saves both values together", async () => {
+test("Workspace modules shows the Real Estate and Agency cards and installs one, saving both values together", async () => {
   api.patch.mockResolvedValue({ data: { ...WS, modules: { agency: true, real_estate: true } } });
   await act(async () => root.render(<Workspaces />));
-  const estate = container.querySelector('[data-testid="business-real_estate"] [role="switch"]');
-  const agency = container.querySelector('[data-testid="business-agency"] [role="switch"]');
-  expect(estate.getAttribute("aria-checked")).toBe("false");
-  expect(agency.getAttribute("aria-checked")).toBe("true");
-  expect(container.querySelector('[data-testid="business-agency"]').textContent).toContain("Open Projects");
-  await act(async () => estate.click());
+  const estate = container.querySelector('[data-testid="business-real_estate"]');
+  expect(estate.textContent).toBe("Real EstateNot installedProperty inventory linked to CRM opportunities and completed sales.Install & activate");
+  expect(container.querySelector('[data-testid="business-agency"]').textContent).toBe("AgencyActiveProducts and services linked to CRM opportunities and product stock.Deactivate");
+  await act(async () => estate.querySelector("button").click());
   expect(api.patch).toHaveBeenCalledWith("/workspaces/w1", { modules: { real_estate: true, agency: true } });
 });
