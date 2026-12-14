@@ -170,3 +170,8 @@
 
 /* The AI model list opens above the phone drawer. */
 .sm.va-menu { z-index: 90; }
+
+/* The floating AI Manager button sits over the bottom-right corner: every page can scroll its last row clear of it. */
+@media (min-width: 761px) {
+  .sh-main > .sm:not([data-split]):not(.hm) { padding-bottom: 96px; }
+}

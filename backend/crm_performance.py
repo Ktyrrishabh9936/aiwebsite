@@ -194,6 +194,17 @@ def canonical_calls(lead):
     return calls
 
 
+ANSWERED_OUTCOMES = {"CONNECTED", "CALLBACK_REQUESTED", "DND_REQUESTED", "DROPPED_CALL", "WRONG_NUMBER"}
+ANSWERED_STATUSES = {"answered", "in-progress", "completed"}
+
+
+def call_answered(outcome, status, answered_at=None):
+    """One rule for "the lead picked up", shared by the calls tile and the role table so the two never disagree."""
+    if outcome:
+        return outcome in ANSWERED_OUTCOMES
+    return bool(answered_at) or str(status or "").lower().replace("_", "-") in ANSWERED_STATUSES
+
+
 def rate(numerator, denominator):
     return round(100 * numerator / denominator, 1) if denominator else None
 
@@ -252,7 +263,7 @@ class PerformanceTotals:
         good = lead_status in {"QUALIFIED", "SALES_READY"} or qualification.get("lead_status") in {"QUALIFIED", "SALES_READY"} or q.get("qualification_status") == "qualified"
         bucket = self.sources.setdefault(str(lead.get("source") or "manual"), {"leads": 0, "qualified": 0, "won": 0})
         bucket["leads"] += 1
-        bucket["qualified"] += bool(good)
+        bucket["qualified"] += bool(good) and not junk   # the same rule as the Qualified row of the outcome table
         bucket["won"] += bool(converted)
         not_fit = lead_status == "UNQUALIFIED" or qualification.get("lead_status") == "UNQUALIFIED" or q.get("qualification_status") == "not_qualified"
         wants_follow_up = qualification.get("next_action") in {"FOLLOW_UP", "CALLBACK", "RETRY_CALL"} or qualification.get("lead_status") == "PARTIALLY_QUALIFIED"
@@ -286,7 +297,7 @@ class PerformanceTotals:
             self.calling["calls_attempted"] += 1
             outcome = (call.get("result") or {}).get("call_outcome", "")
             status = str(call.get("status") or "").lower().replace("_", "-")
-            connected = outcome in {"CONNECTED", "CALLBACK_REQUESTED", "DND_REQUESTED", "DROPPED_CALL", "WRONG_NUMBER"} if outcome else bool(call.get("answered_at")) or status in {"answered", "in-progress", "completed"}
+            connected = call_answered(outcome, status, call.get("answered_at"))
             self.calling["connected"] += connected
             self.calling["no_answer"] += outcome in {"NO_ANSWER", "SWITCHED_OFF", "UNREACHABLE"} if outcome else status in {"no-answer", "unanswered", "timeout"}
             self.calling["busy"] += outcome == "BUSY" if outcome else status == "busy"
@@ -362,7 +373,6 @@ async def performance(ws_id: str, request: Request, start: date | None = None, e
 
 
 ROLE_ORDER = ("first_call", "follow_up", "proposal", "customer_care", "custom")
-ROLE_ANSWERED = {"CONNECTED", "CALLBACK_REQUESTED"}
 
 
 def role_rows(actions, sessions):
@@ -374,6 +384,10 @@ def role_rows(actions, sessions):
         return rows.setdefault(role, {"role": role, "planned": 0, "done": 0, "failed": 0, "skipped": 0, "waiting": 0,
                                       "calls_placed": 0, "calls_answered": 0, "emails_sent": 0})
 
+    def picked_up(session):
+        return call_answered((session.get("engine_result") or {}).get("call_outcome"), session.get("call_status") or session.get("status"), session.get("answered_at"))
+
+    answered_sessions = {str(session.get("_id")) for session in sessions if picked_up(session)}
     linked = set()
     for action in actions:
         if not action.get("agent_id"):
@@ -389,7 +403,8 @@ def role_rows(actions, sessions):
             linked.add(str(action["call_session_id"]))
         if action.get("kind") == "call" and (status in {"done", "in_progress"} or action.get("call_session_id")):
             entry["calls_placed"] += 1
-            entry["calls_answered"] += action.get("call_outcome") in ROLE_ANSWERED
+            outcome = action.get("call_outcome")
+            entry["calls_answered"] += outcome in ANSWERED_OUTCOMES if outcome else str(action.get("call_session_id") or "") in answered_sessions
         entry["emails_sent"] += action.get("kind") == "email" and status == "done"
     for session in sessions:
         if str(session.get("_id")) in linked or not session_counts_as_call_attempt(session):
@@ -398,7 +413,7 @@ def role_rows(actions, sessions):
         entry["planned"] += 1
         entry["done"] += 1
         entry["calls_placed"] += 1
-        entry["calls_answered"] += bool(session.get("answered_at"))
+        entry["calls_answered"] += picked_up(session)
     return [rows[role] for role in ROLE_ORDER if role in rows] + [value for key, value in rows.items() if key not in ROLE_ORDER]
 
 
@@ -414,7 +429,7 @@ async def performance_roles(ws_id: str, request: Request, start: date | None = N
     actions = await db.ai_ops_actions.find({"workspace_id": ws_id, "created_at": window, "agent_id": {"$exists": True}},
                                            {"agent_id": 1, "agent_role": 1, "kind": 1, "status": 1, "call_outcome": 1, "call_session_id": 1}).to_list(20000)
     sessions = await db.plivo_call_sessions.find({"workspace_id": ws_id, "created_at": window},
-                                                 {"answered_at": 1, "status": 1, "call_status": 1, "provider_identifiers": 1, "provider_call_id": 1, "call_uuid": 1,
+                                                 {"answered_at": 1, "status": 1, "call_status": 1, "engine_result.call_outcome": 1, "provider_identifiers": 1, "provider_call_id": 1, "call_uuid": 1,
                                                   "started_at": 1, "created_at": 1}).to_list(20000)
     zone = ZoneInfo(zone_name)
     return {"roles": role_rows(actions, sessions),

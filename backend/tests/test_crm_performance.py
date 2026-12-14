@@ -253,3 +253,18 @@ def test_role_rows_count_actions_by_role_and_unlinked_calls_as_first_call():
     assert rows["follow_up"] == {"role": "follow_up", "planned": 3, "done": 2, "failed": 0, "skipped": 1, "waiting": 0, "calls_placed": 1, "calls_answered": 1, "emails_sent": 1}
     assert (rows["first_call"]["calls_placed"], rows["first_call"]["calls_answered"], rows["first_call"]["planned"]) == (1, 1, 1)
     assert (rows["customer_care"]["failed"], rows["customer_care"]["emails_sent"]) == (1, 0)
+
+
+def test_role_rows_answered_uses_the_same_rule_as_the_calls_tile():
+    plan_call, first = ObjectId(), ObjectId()
+    actions = [{"agent_id": "a", "agent_role": "first_call", "kind": "call", "status": "done", "call_session_id": str(plan_call)}]   # no outcome written on the action
+    sessions = [{"_id": plan_call, "call_uuid": "p", "call_status": "completed"},
+                {"_id": first, "call_uuid": "f", "engine_result": {"call_outcome": "DND_REQUESTED"}}]
+    row = role_rows(actions, sessions)[0]
+    assert (row["calls_placed"], row["calls_answered"]) == (2, 2)
+
+
+def test_qualified_stage_added_to_an_old_workspace_comes_before_won():
+    from crm import normalize_states
+    keys = [state["key"] for state in normalize_states([{"key": "new"}, {"key": "contacted"}, {"key": "won"}, {"key": "lost"}])]
+    assert keys == ["new", "contacted", "ai_qualified", "won", "lost"]

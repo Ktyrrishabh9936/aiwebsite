@@ -93,7 +93,7 @@ test("every section is filled from the workspace's stored data", async () => {
 
   const setup = section("hm-setup-title");
   expect(setup.textContent).toContain("Get the most out of SalesMars");
-  expect(setup.textContent).toContain("1 of 2 done · Next: build your sales strategy");
+  expect(setup.textContent).toContain("1 of 2 done · Next: Build your sales strategy");
   expect([...setup.querySelectorAll("a")].map((link) => link.getAttribute("href"))).toEqual(["/app/w/w1/brain", "/app/w/w1/brain/strategy"]);
 
   const needs = section("hm-needs-title");

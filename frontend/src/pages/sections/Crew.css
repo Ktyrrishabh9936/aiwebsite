@@ -223,3 +223,12 @@
   .sm .cw-chip { white-space: normal; }
 }
 @media (max-width: 760px) { .sm .cw-table td.cw-num { text-align: left; } .sm .cw-facts dd { text-align: left; } }
+
+/* AI crew page polish: the two agent cards share a height with their links on the bottom line; Edit and On sit on the role name's line. */
+.sm .cw-g2:has(> [data-testid="agent-manager"]) { align-items: stretch; }
+.sm [data-testid="agent-manager"], .sm [data-testid="agent-voice"] { display: flex; flex-direction: column; }
+.sm [data-testid="agent-manager"] > .cw-links, .sm [data-testid="agent-voice"] > .cw-links { margin-top: auto; padding-top: 6px; }
+.sm .cw-table td.cw-row-end { padding-top: 6px; }
+.sm .cw-table td.cw-num, .sm .cw-table td.cw-when { padding-top: 15px; }
+.sm .cw-table td.cw-row-end .cw-switch { min-height: 36px; }
+.sm .cw-table th.cw-row-end { padding-right: 9px; }

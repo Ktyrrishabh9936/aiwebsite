@@ -35,10 +35,11 @@
 .application-ui main :is(div,section,article)[class~="border"][class~="bg-card"]{border-radius:14px;box-shadow:0 6px 25px #ff5a1f04}
 .application-ui main :is(div,section,article)[class~="border"][class~="bg-card"]:has(>table){overflow:hidden}
 .application-ui input:not([type=checkbox]):not([type=radio]):not([type=range]),.application-ui textarea,.application-ui select{border-radius:9px}
-.application-ui table thead{background:hsl(var(--muted)/.7)}
-.application-ui table th{font-size:10px;letter-spacing:.04em;color:hsl(var(--muted-foreground));font-weight:700}
-.application-ui table tbody tr{transition:background-color .15s}
-.application-ui table tbody tr:hover{background:hsl(var(--accent)/.45)}
+/* New SalesMars screens (.sm) style their own tables; these old-design rules stay off them. */
+.application-ui table:not(.sm table) thead{background:hsl(var(--muted)/.7)}
+.application-ui table:not(.sm table) th{font-size:10px;letter-spacing:.04em;color:hsl(var(--muted-foreground));font-weight:700}
+.application-ui table:not(.sm table) tbody tr{transition:background-color .15s}
+.application-ui table:not(.sm table) tbody tr:hover{background:hsl(var(--accent)/.45)}
 :root[data-app-ui] [role=dialog],:root[data-app-ui] [data-radix-popper-content-wrapper]>div{border-color:hsl(var(--border));box-shadow:0 20px 70px #0c082a25}
 :root[data-app-ui] [role=dialog]{border-radius:18px}
 :root[data-app-ui] [role=dialog] :is(h1,h2,h3){font-family:Inter,system-ui,sans-serif;letter-spacing:-.01em}

@@ -1,6 +1,6 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
-import Reports, { bottleneck, customRange, duration, periodRange, rangeLabel, sourceRows, trendBars } from "./Reports";
+import Reports, { bottleneck, customRange, duration, periodRange, pipelineOrder, rangeLabel, sourceRows, trendBars } from "./Reports";
 import api from "../../lib/api";
 
 jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: { id: "w1", currency: "INR" } }),
@@ -10,7 +10,7 @@ jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => va
 
 const report = (leads, qualified) => ({ funnel: { total_leads: leads, eligible_leads: leads - 15, leads_attempted: leads - 28 }, qualification: { qualified, ai_results: 151, completed: 118, completion_rate: 78.1 }, calling: { calls_attempted: 100, connected: 62, no_answer: 30, busy: 5, failed: 3 },
   sources: [{ source: "meta", leads: 112, qualified: 43, won: 5 }, { source: "landing_form", leads: 44, qualified: 23, won: 4 }, { source: "website_form", leads: 6, qualified: 3, won: 1 }],
-  outcomes: { qualified: 76, not_fit: 41, follow_up: 23, junk: 14, no_result: 32 },
+  outcomes: { qualified, not_fit: 41, follow_up: 23, junk: 14, no_result: 32 },
   stage_days: leads === 186 ? [{ key: "proposal", days: 3.2, moves: 21 }, { key: "new", days: 0.4, moves: 90 }] : [],
   sales: { converted: 12, won_value_minor: leads === 186 ? 146000000 : 0, first_response_seconds: leads === 186 ? 161 : 190, first_response_sample: 80, stages: [{ key: "new", count: 110 }, { key: "ai_qualified", count: 38 }, { key: "meeting", count: 17 }, { key: "proposal", count: 9 }, { key: "won", count: 12 }, { key: "lost", count: 20 }] } });
 const mockRoles = [{ role: "first_call", planned: 148, done: 142, failed: 2, skipped: 4, waiting: 0, calls_placed: 142, calls_answered: 101, emails_sent: 0 },
@@ -62,16 +62,16 @@ test("the report shows the period tiles, the funnel, sources with won, AI roles,
   expect(api.get).toHaveBeenCalledWith("/workspaces/w1/crm/performance", { params: { start: range.previousStart, end: range.previousEnd } });
   expect(api.get).toHaveBeenCalledWith("/workspaces/w1/crm/performance/roles", { params: { start: range.start, end: range.end } });
   expect(tiles[0]).toBe(`LEADS THIS MONTH186▲ 24% vs ${before}`);
-  expect(tiles[1]).toBe(`AVG FIRST RESPONSE2m 41s▼ 3m 10s in ${before}`);
+  expect(tiles[1]).toBe(`AVG FIRST RESPONSE2m 41sFaster than 3m 10s in ${before}`);
   expect(tiles[2]).toBe(`QUALIFIED RATE41%▲ 6 pts vs ${before}`);
-  expect(tiles[3]).toBe("WON₹14.6L12 deals");
+  expect(tiles[3]).toBe("WON₹14.6L12 deals won");
   expect(container.textContent).toContain("Reached this stage");
   expect([...container.querySelectorAll(".rp-funnel > div")].map((row) => row.textContent)).toEqual(["New186", "Qualified76", "Meeting38", "Proposal21", "Won12"]);
   expect(container.querySelector(".rp-find").textContent).toContain("Leads wait 3.2 days in Proposal");
   expect([...container.querySelectorAll(".fu-side .rp-sources tbody tr")].map((row) => row.textContent)).toEqual(["Meta ads11238%5", "Website5052%5"]);
   expect([...container.querySelectorAll(".rp-roles tbody tr")].map((row) => row.textContent)).toEqual(["First call1481424101 of 142–", "Customer care24222–22"]);
   const block = container.querySelector('[aria-label="Qualification and calls"]');
-  expect([...block.querySelectorAll(".rp-tiles > div")].map((tile) => tile.textContent)).toEqual(["CALLS PLACED10062 answered · 62%", "AVG CALL—0 full conversations", "QUALIFICATION COMPLETION78.1%118 of 151 AI results reached a decision", "AI ACCURACY—No results reviewed yet"]);
+  expect([...block.querySelectorAll(".rp-tiles > div")].map((tile) => tile.textContent)).toEqual(["CALLS PLACED10062 answered · 62%", "AVG CALL—0 full conversations", "AI DECISIONS78.1%The AI decided qualified or not for 118 of 151 leads it assessed", "AI ACCURACY—No results reviewed yet"]);
   expect(block.querySelector(".rp-reach").textContent).toBe("Lead reach · 186 leads arrived · 171 could be called · 158 were called (the rest have no phone number, are marked do-not-call or are junk)");
   expect(block.textContent).toContain("Not answered: 30 no answer · 5 busy · 3 failed");
   expect([...block.querySelectorAll(".rp-sources tbody tr")].map((row) => row.textContent)).toEqual(["Qualified7641%", "Not a fit4122%", "Asked for a follow-up2312%", "Junk148%", "No result yet3217%"]);
@@ -94,7 +94,7 @@ test("the trend covers six months whatever the period, regroups by week and day,
   await flush(); await flush();
   expect(api.get).toHaveBeenCalledWith("/workspaces/w1/crm/performance", { params: { start: day(new Date(now.getFullYear(), now.getMonth() - 5, 1)), end: day(now) } });
   const block = container.querySelector('[aria-label="Qualification and calls"]');
-  expect([...block.querySelectorAll(".rp-tiles > div")].map((tile) => tile.textContent)).toEqual(["CALLS PLACED10062 answered · 62%", "AVG CALL1m 35s40 full conversations", "QUALIFICATION COMPLETION—No AI results in this period", "AI ACCURACY80%8 correct of 10 you reviewed"]);
+  expect([...block.querySelectorAll(".rp-tiles > div")].map((tile) => tile.textContent)).toEqual(["CALLS PLACED10062 answered · 62%", "AVG CALL1m 35s40 full conversations", "AI DECISIONS—No AI results in this period", "AI ACCURACY80%8 correct of 10 you reviewed"]);
   const quality = container.querySelector('[aria-label="AI qualification quality"]');
   expect(quality.querySelector(".rp-quality-score").textContent).toBe("ACCURACY80%correct ÷ (correct + incorrect)");
   expect([...quality.querySelectorAll(".rp-quality-rows > div")].map((row) => row.textContent)).toEqual(["Correct8", "Incorrect2", "Not reviewed86"]);
@@ -135,4 +135,9 @@ test("a custom period is compared with the days just before it, and the stage fi
   expect(api.get).toHaveBeenCalledWith("/workspaces/w1/crm/performance", { params: { start: "2026-11-10", end: "2026-11-19", status: "ai_qualified" } });
   expect(api.get).toHaveBeenCalledWith("/workspaces/w1/crm/performance", { params: { start: "2026-10-31", end: "2026-11-09", status: "ai_qualified" } });
   expect(container.querySelector(".cu-stats > div").textContent).toMatch(/^LEADS IN 10–19 NOV/);
+});
+
+test("the funnel puts Won last, even when Qualified was saved after it", () => {
+  const keys = pipelineOrder([{ key: "new" }, { key: "contacted" }, { key: "won" }, { key: "ai_qualified" }]).map((state) => state.key);
+  expect(keys).toEqual(["new", "contacted", "ai_qualified", "won"]);
 });

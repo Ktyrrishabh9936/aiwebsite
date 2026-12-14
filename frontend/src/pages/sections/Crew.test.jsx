@@ -154,7 +154,7 @@ test("with the daily run off and nothing done, the page says so and shows no num
   expect(container.querySelector('[data-testid="rova-idle"]').textContent).toBe("No calls in the last 7 days.");
   expect(container.querySelector(".cw-tiles")).toBeNull();
   expect([...container.querySelectorAll(".cw-table .cw-idle")]).toHaveLength(3);
-  expect(container.querySelector('[data-testid="agent-voice"] .cw-chip').textContent).toBe("Not connected");
+  expect(container.querySelector('[data-testid="agent-voice"] .cw-chip').textContent).toBe("Not set up");
   expect(container.querySelector('[data-testid="step-2"]').textContent).toContain("Rova cannot call yetNo voice agent is set up yet.");
   expect(container.querySelector('[data-testid="step-6"]').textContent).toContain("Rova asks the lead’s times, then phones youYour yes on the call books it");
   expect(container.querySelector('[data-testid="flow-mode"]').textContent).toContain("Lead plans run on their own.");

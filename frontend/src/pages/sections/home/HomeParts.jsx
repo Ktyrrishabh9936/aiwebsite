@@ -115,7 +115,7 @@ export function HomeSetup({ wsId, onOpenSteps, onFocus, name = "" }) {
       <div><h2 id="hm-setup-title">Get the most out of SalesMars</h2>
         <p className="hm-sub">{focus
           ? `${firstName ? `Welcome, ${firstName}. ` : "Welcome. "}${requiredLeft === 1 ? "One step" : `${requiredLeft} steps`} left before your AI starts working. Your dashboard switches on when ${requiredLeft === 1 ? "it is" : "they are"} done.`
-          : `${data.done} of ${data.total} done${data.next ? ` · Next: ${data.next.title.toLowerCase()}` : ""}`}</p></div></div>
+          : `${data.done} of ${data.total} done${data.next ? ` · Next: ${data.next.title}` : ""}`}</p></div></div>
       {!focus && <button type="button" className="hm-icon-btn" aria-label="Hide the set-up list" onClick={hide}><X size={16} /></button>}</div>
     <div className="hm-progress" role="progressbar" aria-valuemin={0} aria-valuemax={data.total} aria-valuenow={data.done} aria-label="Set-up progress"><span style={{ width: `${share}%` }} /></div>
     {focus && <p className="hm-progress-note">{data.done} of {data.total} steps done</p>}

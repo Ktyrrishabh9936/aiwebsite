@@ -24,7 +24,7 @@
 .rp .cu-stats .rp-due { background: linear-gradient(135deg, #24120D, #1D1411); border-color: rgba(255, 90, 31, 0.4); }
 .rp .cu-stats .rp-due > p:first-child { color: var(--sm-solar-amber); }
 .rp-split { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
-.rp-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.rp-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
 .rp-card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
 .rp .rp-card-head h2 { margin: 0; }
 .rp-card-head > a { font-size: 13px; }
@@ -120,3 +120,10 @@
   .rp .rp-tiles p:nth-child(2) { font-size: 22px; line-height: 28px; }
   .rp-rows li { flex-wrap: wrap; }
 }
+
+/* Table polish: row labels in body text, number columns only as wide as their numbers so labels never wrap into a sliver. */
+.sm .rp-table th, .sm .rp-table td { font-size: 13px; line-height: 19px; letter-spacing: 0; vertical-align: middle; }
+.sm .rp-table thead th { font-size: 12px; font-weight: 500; color: var(--sm-text-secondary); }
+.sm .rp-table tbody th { font-weight: 500; color: var(--sm-warm-ivory); }
+.sm .rp-sources td { width: 1%; padding-left: 20px; white-space: nowrap; }
+.sm .rp-sources thead th:not(:first-child) { white-space: nowrap; padding-left: 20px; }

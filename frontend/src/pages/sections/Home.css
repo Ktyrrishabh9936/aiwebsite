@@ -22,11 +22,11 @@
 /* Hero (old Overview) */
 .hm-hero { position: relative; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; padding: 36px 38px; border-radius: var(--sm-radius-feature); border: 1px solid var(--sm-border);
   background: radial-gradient(120% 140% at 100% 100%, rgba(255, 90, 31, 0.18), transparent 55%), linear-gradient(135deg, #24130E, var(--sm-surface)); }
-.hm-hero > div { flex: 1 1 420px; max-width: 720px; }
+.hm-hero > div:first-child { flex: 1 1 420px; min-width: 0; max-width: 760px; }
 .hm-eyebrow { margin: 0 0 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.16em; color: var(--sm-mars-orange); }
 .hm-hero h1 { margin: 0; font-size: 34px; line-height: 42px; font-weight: 800; letter-spacing: -0.01em; color: var(--sm-warm-ivory); }
-.hm-hero p:last-child { margin: 12px 0 0; font-size: 15px; line-height: 26px; color: var(--sm-text-secondary); }
-.hm-hero-actions { flex: none; display: flex; align-items: center; }
+.hm-hero > div:first-child > p:last-child { margin: 12px 0 0; font-size: 15px; line-height: 26px; color: var(--sm-text-secondary); }
+.hm-hero-actions { flex: none; display: flex; align-items: center; justify-content: flex-end; margin-left: auto; }
 .sm .hm-hero-btn { height: 52px; padding: 0 22px; gap: 8px; font-size: 15px; white-space: nowrap; }
 
 /* Business overview (old Overview) */

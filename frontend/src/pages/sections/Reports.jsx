@@ -50,6 +50,13 @@ export function bottleneck(stages, stageDays = []) {
 }
 
 const FIXED = ["new", "ai_qualified", "meeting", "proposal", "won"];
+const CLOSING = /^(won|customer|closed|converted|closed_won)$/;
+/** The workspace's stages in pipeline order, with the closing stage (Won) always last, wherever it was saved. */
+export function pipelineOrder(states) {
+  return [...states.filter((state) => !CLOSING.test(state.key)), ...states.filter((state) => CLOSING.test(state.key))];
+}
+/** "▲ 12% vs 1–14 Nov", or "Same as 1–14 Nov" when nothing changed. */
+const delta = (change, text, versus) => (change === 0 ? `Same as ${versus}` : `${change > 0 ? "▲" : "▼"} ${text} vs ${versus}`);
 /** "2m 41s", "3h 12m" or "1.5 days" for a number of seconds. */
 export function duration(seconds) {
   if (seconds == null) return "—";
@@ -166,7 +173,8 @@ export default function Reports() {
   }, [ws.id, profiles, range, filter]);
 
   const leads = data?.funnel?.total_leads || 0;
-  const qualified = data?.qualification?.qualified || 0;
+  // Qualified by hand or by the AI, junk left out: the same count as the outcome table and the source table.
+  const qualified = data?.outcomes?.qualified || 0;
   const won = data?.sales?.converted || 0;
   const calls = data?.calling || {};
   const reviews = data?.reviews || {};
@@ -175,11 +183,11 @@ export default function Reports() {
   const enough = (reviews.reviewed || 0) >= ENOUGH_REVIEWED;
   const answered = percent(calls.connected || 0, calls.calls_attempted || 0);
   const beforeLeads = before?.funnel?.total_leads || 0;
-  const beforeRate = percent(before?.qualification?.qualified || 0, beforeLeads);
+  const beforeRate = percent(before?.outcomes?.qualified || 0, beforeLeads);
   const rate = percent(qualified, leads);
   const change = before && beforeLeads > 0 ? Math.round(((leads - beforeLeads) / beforeLeads) * 100) : null;
   const counts = Object.fromEntries((data?.sales?.stages || []).map((row) => [row.key, row.count]));
-  const order = (states.length ? states : [{ key: "new", label: "New" }]).filter((state) => state.key !== "lost");
+  const order = pipelineOrder((states.length ? states : [{ key: "new", label: "New" }]).filter((state) => state.key !== "lost"));
   // A lead that moved on has also been through the stages before it, so each row counts it and everything after it.
   const every = order.map((state, index) => ({ ...state, count: order.slice(index).reduce((sum, later) => sum + (counts[later.key] || 0), 0) }));
   // The design shows five fixed steps; a workspace that still has all five gets exactly those, others see their own stages.
@@ -209,7 +217,7 @@ export default function Reports() {
     ["AI calls placed", calls.calls_attempted || 0], ["Answered", calls.connected || 0], ["No answer", calls.no_answer || 0], ["Busy", calls.busy || 0], ["Failed", calls.failed || 0], ["Full conversations", calls.completed_conversations || 0],
     ["Average call (seconds)", calls.average_duration_seconds ?? ""],
     ["Leads arrived", reach.total_leads || 0], ["Leads that could be called", reach.eligible_leads || 0], ["Leads called", reach.leads_attempted || 0],
-    ["AI results", decided.ai_results || 0], ["AI results that reached a decision", decided.completed || 0], ["Qualification completion %", decided.ai_results ? decided.completion_rate ?? "" : ""],
+    ["AI results", decided.ai_results || 0], ["AI results that reached a decision", decided.completed || 0], ["AI decisions %", decided.ai_results ? decided.completion_rate ?? "" : ""],
     ["Reviewed correct", reviews.correct || 0], ["Reviewed incorrect", reviews.incorrect || 0], ["Not reviewed", reviews.not_reviewed || 0], ["AI accuracy %", enough ? reviews.accuracy ?? "" : ""],
     ...outcomes.map((row) => [`Outcome · ${row.text}`, row.count, `${percent(row.count, leads)}%`]),
     ...(byProfile || []).map((row) => [`Profile · ${row.name}`, `${row.leads} leads`, `${row.calls} calls`, `${row.qualified} qualified`, `${row.disqualified} not a fit`]),
@@ -229,11 +237,13 @@ export default function Reports() {
     {error && <p role="alert" className="sm-alert">{error}</p>}
     {stage && <p className="ld-muted rp-line">Showing leads now in {stageName}. AI work by role still covers every lead.</p>}
     <div className="cu-stats">
-      <div><p>LEADS {label.toUpperCase()}</p><p>{data ? leads : "…"}</p>{change != null && <p className="rp-delta" data-up={change >= 0 || undefined}>{change >= 0 ? "▲" : "▼"} {Math.abs(change)}% vs {versus}</p>}</div>
-      <div><p>AVG FIRST RESPONSE</p><p>{data ? duration(response) : "…"}</p><p className="rp-delta" data-up={(response != null && responseBefore != null && response <= responseBefore) || undefined}>{response == null ? "No lead was called in this period"
-        : responseBefore != null ? `${response <= responseBefore ? "▼" : "▲"} ${duration(responseBefore)} in ${versus}` : `From ${data.sales.first_response_sample} lead${data.sales.first_response_sample === 1 ? "" : "s"} called`}</p></div>
-      <div><p>QUALIFIED RATE</p><p>{data ? `${rate}%` : "…"}</p>{before && beforeLeads > 0 && <p className="rp-delta" data-up={rate >= beforeRate || undefined}>{rate >= beforeRate ? "▲" : "▼"} {Math.abs(rate - beforeRate)} pts vs {versus}</p>}</div>
-      <div><p>WON</p><p>{data ? (wonValue ? shortMoney(wonValue, ws.currency || "INR") : won) : "…"}</p>{data && <p className="rp-delta">{wonValue ? `${won} deal${won === 1 ? "" : "s"}` : `deal${won === 1 ? "" : "s"} won · no won value recorded`}</p>}</div>
+      <div><p>LEADS {label.toUpperCase()}</p><p>{data ? leads : "…"}</p>{change != null && <p className="rp-delta" data-up={change > 0 || undefined}>{delta(change, `${Math.abs(change)}%`, versus)}</p>}</div>
+      <div><p>AVG FIRST RESPONSE</p><p>{data ? duration(response) : "…"}</p><p className="rp-delta" data-up={(response != null && responseBefore != null && response < responseBefore) || undefined}>{response == null ? "No lead was called in this period"
+        : responseBefore == null ? `From ${data.sales.first_response_sample} lead${data.sales.first_response_sample === 1 ? "" : "s"} called`
+        : duration(response) === duration(responseBefore) ? `Same as ${versus}` : `${response < responseBefore ? "Faster" : "Slower"} than ${duration(responseBefore)} in ${versus}`}</p></div>
+      <div><p>QUALIFIED RATE</p><p>{data ? `${rate}%` : "…"}</p>{before && beforeLeads > 0 ? <p className="rp-delta" data-up={rate > beforeRate || undefined}>{delta(rate - beforeRate, `${Math.abs(rate - beforeRate)} pts`, versus)}</p>
+        : data && <p className="rp-delta">{qualified} of {leads} lead{leads === 1 ? "" : "s"} qualified</p>}</div>
+      <div><p>WON</p><p>{data ? (wonValue ? shortMoney(wonValue, ws.currency || "INR") : won) : "…"}</p>{data && <p className="rp-delta">{wonValue ? `${won} deal${won === 1 ? "" : "s"} won` : `${won === 1 ? "Deal" : "Deals"} won · no value recorded`}</p>}</div>
     </div>
     <div className="fu-split">
       <section className="fu-card"><h2>Reached this stage · {period === "custom" ? rangeLabel(range.start, range.end) : { month: new Date().toLocaleDateString("en-GB", { month: "long" }), quarter: "last 3 months", year: String(new Date().getFullYear()) }[period]}</h2>
@@ -258,7 +268,7 @@ export default function Reports() {
           <div className="rp-tiles">
             <div><p>CALLS PLACED</p><p>{calls.calls_attempted || 0}</p><p>{calls.calls_attempted ? `${calls.connected || 0} answered · ${answered}%` : "No AI calls in this period"}</p></div>
             <div><p>AVG CALL</p><p>{calls.average_duration_seconds == null ? "—" : duration(calls.average_duration_seconds)}</p><p>{calls.completed_conversations || 0} full conversation{calls.completed_conversations === 1 ? "" : "s"}</p></div>
-            <div><p>QUALIFICATION COMPLETION</p><p>{decided.ai_results ? `${decided.completion_rate ?? percent(decided.completed || 0, decided.ai_results)}%` : "—"}</p><p>{decided.ai_results ? `${decided.completed || 0} of ${decided.ai_results} AI result${decided.ai_results === 1 ? "" : "s"} reached a decision` : "No AI results in this period"}</p></div>
+            <div><p>AI DECISIONS</p><p>{decided.ai_results ? `${decided.completion_rate ?? percent(decided.completed || 0, decided.ai_results)}%` : "—"}</p><p>{decided.ai_results ? `The AI decided qualified or not for ${decided.completed || 0} of ${decided.ai_results} lead${decided.ai_results === 1 ? "" : "s"} it assessed` : "No AI results in this period"}</p></div>
             <div><p>AI ACCURACY</p><p>{enough && reviews.accuracy != null ? `${reviews.accuracy}%` : "—"}</p><p>{!reviews.reviewed ? "No results reviewed yet" : enough ? `${reviews.correct || 0} correct of ${reviews.reviewed} you reviewed` : `Not enough reviewed yet (${reviews.reviewed})`}</p></div>
           </div>
           {leads > 0 && <p className="ld-muted rp-line rp-reach"><b>Lead reach</b> · {reach.total_leads || 0} lead{reach.total_leads === 1 ? "" : "s"} arrived · {reach.eligible_leads || 0} could be called · {reach.leads_attempted || 0} {reach.leads_attempted === 1 ? "was" : "were"} called

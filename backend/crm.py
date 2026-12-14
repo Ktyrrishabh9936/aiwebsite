@@ -52,6 +52,8 @@ DEFAULT_STATES = [
     {"key": "won", "label": "Won", "color": "emerald", "order": 5},
     {"key": "lost", "label": "Lost", "color": "red", "order": 6},
 ]
+# Stages that end a lead's journey; anything added later is placed before them.
+CLOSING_STAGES = {"won", "lost", "customer", "closed", "converted", "closed_won", "closed_lost"}
 TAG_COLORS = {"emerald", "amber", "blue", "violet", "rose", "slate", "cyan", "orange"}
 DEFAULT_TAG_LIBRARY = [
     {"label": "Qualified", "color": "emerald"},
@@ -194,14 +196,14 @@ def normalize_states(states):
         clean = deepcopy(DEFAULT_STATES)
     if not any(s["key"] == "new" for s in clean):
         clean.insert(0, deepcopy(DEFAULT_STATES[0]))
+    clean.sort(key=lambda s: s.get("order", 0))
     if not any(s["key"] == "ai_qualified" for s in clean):
-        clean.append({
-            "key": "ai_qualified",
-            "label": "AI Qualified",
-            "color": "emerald",
-            "order": max((s.get("order", 0) for s in clean), default=0) + 1,
-        })
-    return sorted(clean, key=lambda s: s.get("order", 0))
+        # Qualifying comes before the closing stages, never after Won or Lost.
+        at = next((i for i, s in enumerate(clean) if s["key"] in CLOSING_STAGES), len(clean))
+        clean.insert(at, {"key": "ai_qualified", "label": "AI Qualified", "color": "emerald", "order": 0})
+        for index, state in enumerate(clean):
+            state["order"] = index + 1
+    return clean
 
 
 def normalize_template(template, existing=None):

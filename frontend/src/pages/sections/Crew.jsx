@@ -192,7 +192,7 @@ export default function Crew() {
       </section>
 
       <section className="cw-card" data-testid="agent-voice">
-        <div className="cw-who"><span className="cw-mark" data-kind="voice" aria-hidden="true">R</span><div><h2>Rova · Calling agent <Chip tone={voice.connected ? "good" : "warn"}>{voice.connected ? "Voice agent connected" : voice.paused ? "Calling paused" : "Not connected"}</Chip></h2>
+        <div className="cw-who"><span className="cw-mark" data-kind="voice" aria-hidden="true">R</span><div><h2>Rova · Calling agent <Chip tone={voice.connected ? "good" : "warn"}>{voice.connected ? "Voice agent connected" : voice.paused ? "Calling paused" : voice.provider ? "Not connected" : "Not set up"}</Chip></h2>
           <p>The one voice that speaks to leads. Every role below is Rova with a different brief.</p></div></div>
         {rova.calls_placed > 0 ? <div className="cw-tiles">
           <Tile label="CALLS" value={rova.calls_placed} note={`placed in ${days} days`} />
