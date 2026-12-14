@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import api, { formatError } from "../lib/api";
 import { money, openBillingPortal, startCheckout, taxNote } from "../lib/checkout";
 import { SalesMarsLogo } from "../components/AuthLayout";
@@ -197,9 +197,9 @@ export default function Plans() {
       <div className="pl-top-left"><SalesMarsLogo to="/app" /><WorkspaceSwitch workspaces={workspaces} current={current} onPick={(id) => setParams({ ws: id })} /></div>
       <div className="pl-top-right">
         <span className="pl-region"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></svg>{[region.name, region.symbol.trim(), region.zone].filter(Boolean).join(" · ")}</span>
-        <Link className="pl-back" to={wsId ? `/app/w/${wsId}` : "/app"}>Back to AI Manager</Link>
       </div>
     </header>
+    <Link className="pl-back" to={wsId ? `/app/w/${wsId}` : "/app"}><ArrowLeft size={16} aria-hidden="true" />Back to SalesMars</Link>
 
     <TrialBanner data={data} />
     {notice && <div className="pl-notice" data-tone={notice.tone} role={notice.tone === "error" ? "alert" : "status"}>
