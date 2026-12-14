@@ -152,6 +152,8 @@ export default function Home() {
       {/* While set-up is unfinished the alerts would only repeat the card's steps, so they wait. */}
       {owner && !focus && <HomeAlerts wsId={ws.id} skip={alertSkip} />}
       {owner && !focus && <HomeSetup wsId={ws.id} onOpenSteps={setOpenSteps} onFocus={setFocus} />}
+      {/* The AI Manager invitation sits under the set-up card. */}
+      <HomeHero onOpenAi={shell?.openAi} />
       {owner && <HomeInsights wsId={ws.id} stageLabel={stageLabel} money={money} />}
       <HomeBusiness base={base} analytics={analytics} money={money} />
       <HomeCatalog wsId={ws.id} base={base} />
@@ -263,8 +265,6 @@ export default function Home() {
           {summary && summary.new_leads.week === 0 && <p className="hm-empty">No new leads in the last 7 days. <Link to={`${base}/settings`}>Check your lead sources</Link></p>}
         </section>
       </div>
-      {/* The AI Manager invitation closes the page: work first, then the way to hand more of it over. */}
-      <HomeHero onOpenAi={shell?.openAi} />
       </div>
     </div>
 

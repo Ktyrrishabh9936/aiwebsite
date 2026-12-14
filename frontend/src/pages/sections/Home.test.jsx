@@ -84,8 +84,8 @@ test("every section is filled from the workspace's stored data", async () => {
   expect(container.querySelector(".hm-today-head").textContent).toMatch(/Good (morning|afternoon|evening), Sarah\./);
   expect(container.querySelector(".hm-today-head").textContent).toContain("4 things need you · the AI has placed 9 of today’s 14 calls.");
 
-  // Order: alerts, the overview parts, the Home board, and the AI Manager invitation last.
-  const order = [".hm-alerts", ".hm-setup", ".hm-insights", ".hm-business-head", ".hm-stats", ".hm-chart-card", ".hm-today-head", ".hm-needs", ".hm-hero"].map((selector) => container.querySelector(selector));
+  // Order: alerts, the set-up card, the AI Manager invitation, the overview parts, then the Home board.
+  const order = [".hm-alerts", ".hm-setup", ".hm-hero", ".hm-insights", ".hm-business-head", ".hm-stats", ".hm-chart-card", ".hm-today-head", ".hm-needs"].map((selector) => container.querySelector(selector));
   expect(order.every(Boolean)).toBe(true);
   order.slice(1).forEach((node, index) => expect(order[index].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
   expect(container.querySelector(".hm-hero").textContent).toContain("Your pipeline. A clearer next move.");
