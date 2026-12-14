@@ -105,6 +105,13 @@ export function trendBars(days = [], mode = "month", now = new Date()) {
   });
 }
 
+/** Label, bar and number rows, scaled to the largest row (the first one in both funnels). */
+function Bars({ rows }) {
+  const most = Math.max(1, ...rows.map(([, count]) => count));
+  return <div className="rp-funnel rp-bars">{rows.map(([label, count, tone]) => <div key={label} data-tone={tone}><span>{label}</span>
+    <span className="rp-bar"><span style={{ width: `${Math.round((count / most) * 100)}%` }} /></span><span>{count}</span></div>)}</div>;
+}
+
 const ROLE_NAMES = { first_call: "First call", follow_up: "Follow-up", proposal: "Proposal", customer_care: "Customer care", custom: "Custom role" };
 const OUTCOMES = [["qualified", "Qualified"], ["not_fit", "Not a fit"], ["follow_up", "Asked for a follow-up"], ["junk", "Junk"], ["no_result", "No result yet"]];
 const TREND = { month: "Last 6 months", week: "Last 12 weeks", day: "Last 30 days" };
@@ -251,7 +258,7 @@ export default function Reports() {
         : data && <p className="rp-delta">{qualified} of {leads} lead{leads === 1 ? "" : "s"} qualified</p>}</div>
       <div><p>WON</p><p>{data ? (wonValue ? shortMoney(wonValue, ws.currency || "INR") : won) : "…"}</p>{data && <p className="rp-delta">{wonValue ? `${won} deal${won === 1 ? "" : "s"} won` : `${won === 1 ? "Deal" : "Deals"} won · no value recorded`}</p>}</div>
     </div>
-    <div className="fu-split">
+    <div className="fu-split rp-even">
       <section className="fu-card"><h2>Reached this stage · {period === "custom" ? rangeLabel(range.start, range.end) : { month: new Date().toLocaleDateString("en-GB", { month: "long" }), quarter: "last 3 months", year: String(new Date().getFullYear()) }[period]}</h2>
         {!data ? <p className="ld-muted">Loading…</p> : <div className="rp-funnel">{funnel.map((row) => <div key={row.key}><span>{row.label}</span><span className="rp-bar"><span style={{ width: `${Math.round((row.count / top) * 100)}%` }} /></span><span>{row.count}</span></div>)}</div>}
         <p className="ld-muted rp-foot">Leads created in this period. Each row counts the leads now in that stage or a later one, so a won lead is counted in every row. Lost leads are left out.</p></section>
@@ -262,7 +269,18 @@ export default function Reports() {
             <tbody>{sources.map((row) => <tr key={row.label}><th scope="row">{row.label}</th><td>{row.leads}</td><td>{percent(row.qualified, row.leads)}%</td><td>{row.won}</td></tr>)}</tbody></table>}</section>
       </div>
     </div>
-    <div className="rp-two">
+    <div className="rp-two rp-even">
+      <section className="fu-card" aria-label="Lead reach"><div className="rp-card-head"><h2>Lead reach</h2></div>
+        <p className="ld-muted rp-line">How many leads from this period could be called, and how many were.</p>
+        {!data ? <p className="ld-muted">Loading…</p> : <Bars rows={[["Leads arrived", reach.total_leads || 0], ["Could be called", reach.eligible_leads || 0], ["Were called", reach.leads_attempted || 0]]} />}
+        <p className="ld-muted rp-foot">A lead can be called when it has a phone number and is not marked do-not-call or junk. Calling hours, retry limits and the voice agent still apply.</p></section>
+      <section className="fu-card" aria-label="Calling funnel and outcomes"><div className="rp-card-head"><h2>Calling funnel &amp; outcomes</h2></div>
+        <p className="ld-muted rp-line">What happened to the AI calls placed in this period.</p>
+        {!data ? <p className="ld-muted">Loading…</p> : <Bars rows={[["Calls placed", calls.calls_attempted || 0], ["Answered", calls.connected || 0], ["Full conversations", calls.completed_conversations || 0],
+          ["No answer", calls.no_answer || 0, "muted"], ["Busy", calls.busy || 0, "muted"], ["Failed", calls.failed || 0, "warn"]]} />}
+        <p className="ld-muted rp-foot">{calls.calls_attempted ? "A retry counts as a separate call. Full conversations are answered calls that ran to the end." : "No AI calls in this period."}</p></section>
+    </div>
+    <div className="rp-two rp-even">
       {!agent && <section className="fu-card" aria-label="By agent role"><div className="rp-card-head"><h2>By agent role</h2><Link to={`${base}/agents`}>AI crew</Link></div>
         {!roles ? <p className="ld-muted">Loading…</p> : !roles.length ? <p className="ld-muted">The AI planned no work and placed no calls in this period.</p>
           : <div className="rp-chart-scroll"><table className="rp-table rp-sources rp-roles"><thead><tr><th scope="col">Role</th><th scope="col">Planned</th><th scope="col">Done</th><th scope="col">Skipped</th><th scope="col">Calls answered</th><th scope="col">Emails sent</th></tr></thead>
@@ -274,12 +292,9 @@ export default function Reports() {
           <div className="rp-tiles">
             <div><p>CALLS PLACED</p><p>{calls.calls_attempted || 0}</p><p>{calls.calls_attempted ? `${calls.connected || 0} answered · ${answered}%` : "No AI calls in this period"}</p></div>
             <div><p>AVG CALL</p><p>{calls.average_duration_seconds == null ? "—" : duration(calls.average_duration_seconds)}</p><p>{calls.completed_conversations || 0} full conversation{calls.completed_conversations === 1 ? "" : "s"}</p></div>
-            <div><p>AI DECISIONS</p><p>{decided.ai_results ? `${decided.completion_rate ?? percent(decided.completed || 0, decided.ai_results)}%` : "—"}</p><p>{decided.ai_results ? `The AI decided qualified or not for ${decided.completed || 0} of ${decided.ai_results} lead${decided.ai_results === 1 ? "" : "s"} it assessed` : "No AI results in this period"}</p></div>
+            <div><p>AI DECISIONS</p><p>{decided.ai_results ? `${decided.completion_rate ?? percent(decided.completed || 0, decided.ai_results)}%` : "—"}</p><p>{decided.ai_results ? `${decided.completed || 0} of ${decided.ai_results} assessed lead${decided.ai_results === 1 ? "" : "s"} decided` : "No AI results in this period"}</p></div>
             <div><p>AI ACCURACY</p><p>{enough && reviews.accuracy != null ? `${reviews.accuracy}%` : "—"}</p><p>{!reviews.reviewed ? "No results reviewed yet" : enough ? `${reviews.correct || 0} correct of ${reviews.reviewed} you reviewed` : `Not enough reviewed yet (${reviews.reviewed})`}</p></div>
           </div>
-          {leads > 0 && <p className="ld-muted rp-line rp-reach"><b>Lead reach</b> · {reach.total_leads || 0} lead{reach.total_leads === 1 ? "" : "s"} arrived · {reach.eligible_leads || 0} could be called · {reach.leads_attempted || 0} {reach.leads_attempted === 1 ? "was" : "were"} called
-            {(reach.eligible_leads || 0) < (reach.total_leads || 0) && <span> (the rest have no phone number, are marked do-not-call or are junk)</span>}</p>}
-          {calls.calls_attempted > 0 && <p className="ld-muted rp-line">Not answered: {calls.no_answer || 0} no answer · {calls.busy || 0} busy · {calls.failed || 0} failed</p>}
           {leads > 0 && <table className="rp-table rp-sources"><thead><tr><th scope="col">Outcome</th><th scope="col">Leads</th><th scope="col">Share</th></tr></thead>
             <tbody>{outcomes.map((row) => <tr key={row.key}><th scope="row">{row.text}</th><td>{row.count}</td><td>{percent(row.count, leads)}%</td></tr>)}</tbody></table>}
         </>}

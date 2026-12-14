@@ -154,3 +154,20 @@
   .sm .rp-pick { flex: 1 1 140px; }
   .sm .rp-pick :is(input, select) { flex: 1; width: auto; }
 }
+
+/* Cards side by side share one height; their notes sit on the bottom line, so rows read level. */
+.rp .rp-even { align-items: stretch; }
+.rp .rp-even > .fu-card, .rp .rp-even > .fu-side > .fu-card:last-child { display: flex; flex-direction: column; }
+.rp .rp-even > .fu-side > .fu-card:last-child { flex: 1; }
+.rp .rp-even .fu-card > .rp-foot { margin-top: auto; padding-top: 16px; }
+.rp .rp-even .fu-card > :is(.rp-funnel, .rp-chart-scroll, table, .rp-tiles) + .rp-foot { margin-top: auto; }
+.rp .fu-card { min-width: 0; }
+/* Lead reach and calling funnel bars: label, bar, number like Reached this stage; quieter colours for calls that did not connect. */
+.rp-bars { gap: 14px; margin-top: 4px; }
+.rp-bars > div > span:first-child { width: 132px; }
+.rp-bars > div[data-tone="muted"] .rp-bar span { background: var(--sm-text-muted); }
+.rp-bars > div[data-tone="warn"] .rp-bar span { background: var(--sm-error, #E5484D); }
+/* The four qualification tiles as a 2 × 2 grid, so none is squeezed into a thin column. */
+.rp .rp-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.rp .rp-tiles > div { min-width: 0; }
+@media (max-width: 760px) { .rp-bars > div > span:first-child { width: 108px; } }
