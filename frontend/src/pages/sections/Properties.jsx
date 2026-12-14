@@ -158,7 +158,7 @@ export default function Properties() {
     } catch (error) { toast.error(formatError(error.response?.data?.detail)); }
   };
 
-  if (!enabled) return <div className="sm ct"><div className="ct-empty"><Building2 className="hidden" /><h1>Properties is not active</h1><p className="ct-muted">Turn on the Real Estate module in workspace settings to manage property inventory.</p><Link to={`/app/w/${ws.id}/settings/workspace`} className="ct-btn ct-pri ct-lg">Open settings</Link></div></div>;
+  if (!enabled) return <div className="sm ct"><div className="ct-empty"><Building2 className="hidden" /><h1>Properties is not active</h1><p className="ct-muted">Turn on Real Estate under Settings › Workspace › Business type to manage projects, towers and units.</p><Link to={`/app/w/${ws.id}/settings/workspace`} className="ct-btn ct-pri ct-lg">Open settings</Link></div></div>;
   return <div className="sm ct">
     {!selectedProperty && <><header className="ct-head"><div><div className="hidden"><Building2 className="w-4 h-4" /> Property management</div><h1 className="ct-title">Properties</h1><p className="ct-sub">Your inventory, linked to the leads who want it.</p></div><button onClick={startNew} className="ct-btn ct-pri ct-lg"><Plus className="w-4 h-4" /> Add property</button></header>
     <p className="ct-intro">What you sell. The AI uses these to answer pricing questions and match leads to the right offer. Open a property to manage its units and plan.</p>

@@ -284,3 +284,15 @@ test("first time: only the set-up card is live, voice agent first, optional step
   expect(container.querySelector(".hm-setup").hasAttribute("data-focus")).toBe(false);
   expect(container.querySelector(".hm-alerts")).not.toBeNull();
 });
+
+test("Home shows a Properties card and a Projects card when both business types are on, from stored counts", async () => {
+  const { HomeCatalog } = require("./home/HomeParts");
+  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/crm/business-summary") ? { modules: { real_estate: true, agency: true },
+    real_estate: { projects: 2, listings: 6, available: 2, reserved: 1, sold: 3, leads_linked: 3 }, agency: { active: 3, services: 1, products: 2, out_of_stock: 1, leads_linked: 1 } } : {} }));
+  await act(async () => root.render(<HomeCatalog wsId="w9" base="/app/w/w9" />));
+  await flush();
+  const estate = container.querySelector('[data-testid="home-properties"]');
+  expect([...estate.querySelectorAll(".hm-figures li")].map((li) => li.textContent)).toEqual(["Available2", "Reserved1", "Sold or rented3"]);
+  expect(estate.textContent).toContain("3 open leads have one linked to their deal.");
+  expect([...container.querySelectorAll('[data-testid="home-projects"] .hm-figures li')].map((li) => li.textContent)).toEqual(["Active3", "Out of stock1", "Leads linked1"]);
+});

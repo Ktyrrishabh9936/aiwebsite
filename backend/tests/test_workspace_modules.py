@@ -87,3 +87,18 @@ def test_service_conversion_keeps_service_reusable():
     result = asyncio.run(finalize_opportunity(Db(item=item), "workspace", lead, {"modules": {"agency": True}}))
     assert item["status"] == "active"
     assert result["sale_status"] == "sold"
+
+
+def test_business_summary_counts_units_and_listings_and_stock():
+    from bson import ObjectId
+    from sales_modules import business_summary
+    with_units, plot = ObjectId(), ObjectId()
+    properties = [{"_id": with_units, "status": "available"}, {"_id": plot, "status": "sold"}]
+    units = [{"property_id": str(with_units), "status": s} for s in ("available", "available", "reserved", "sold", "rented", "inactive")]
+    items = [{"kind": "service", "status": "active"}, {"kind": "product", "status": "active", "stock_quantity": 0},
+             {"kind": "product", "status": "active", "stock_quantity": 4}, {"kind": "product", "status": "inactive", "stock_quantity": 0}]
+    both = business_summary({"real_estate": True, "agency": True}, properties, units, items, {"real_estate": 3, "agency": 1})
+    assert both["real_estate"] == {"projects": 2, "listings": 6, "available": 2, "reserved": 1, "sold": 3, "leads_linked": 3}
+    assert both["agency"] == {"active": 3, "services": 1, "products": 2, "out_of_stock": 1, "leads_linked": 1}
+    assert "agency" not in business_summary({"real_estate": True, "agency": False}, properties, units, items, {})
+    assert "real_estate" not in business_summary({"real_estate": False, "agency": False}, [], [], items, {})

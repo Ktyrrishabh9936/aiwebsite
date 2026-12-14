@@ -40,13 +40,18 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMocks(); });
 
 test("navigation has the seven destinations and names the catalogue for the workspace", () => {
-  expect(mainNavigation({ agency: true }).map((item) => item.label)).toEqual(["Home", "Business brain", "Leads", "Follow-ups", "AI crew", "Projects", "Reports"]);
-  expect(mainNavigation({ real_estate: true })[5]).toEqual({ key: "catalog", label: "Properties", to: "properties" });
+  expect(mainNavigation({ agency: true }).map((item) => item.label)).toEqual(["Home", "Business brain", "Leads", "Follow-ups", "AI crew", "Properties", "Projects", "Reports"]);
+  expect(mainNavigation({ real_estate: false, agency: true }).map((item) => item.label)).toEqual(["Home", "Business brain", "Leads", "Follow-ups", "AI crew", "Projects", "Reports"]);
+  expect(mainNavigation({ real_estate: true })[5]).toEqual({ key: "properties", label: "Properties", to: "properties" });
+  // Both modules on: both catalogue pages are in the sidebar, Properties first.
+  expect(mainNavigation({ real_estate: true, agency: true }).slice(5, 7).map((item) => item.to)).toEqual(["properties", "products-services"]);
+  expect(mainNavigation({ real_estate: false, agency: false }).map((item) => item.label)).toContain("Products & services");
+  expect(mainNavigation(undefined)[5].label).toBe("Properties");
   expect(activeKey("crm", "?tab=reminders")).toBe("followups");
   expect(activeKey("crm", "")).toBe("leads");
   expect(activeKey("", "")).toBe("manager");
   expect(["daily-plan", "customers", "qualification", "ai", "properties", "reports", "settings", "tasks", "overview", "manager", "setup"].map((section) => activeKey(section, "")))
-    .toEqual(["manager", "leads", "crew", "crew", "catalog", "reports", "settings", "", "", "", ""]);
+    .toEqual(["manager", "leads", "crew", "crew", "properties", "reports", "settings", "", "", "", ""]);
 });
 
 test("the shell shows the sidebar, counts, trial card and switches workspace", async () => {

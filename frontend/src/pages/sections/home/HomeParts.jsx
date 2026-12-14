@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, BadgeIndianRupee, Brain, CheckCircle2, Circle, Clock, RefreshCw, Rocket, Users, WalletCards, X } from "lucide-react";
+import { ArrowRight, BadgeIndianRupee, Brain, Building2, CheckCircle2, Circle, Clock, PackageOpen, RefreshCw, Rocket, Users, WalletCards, X } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { cachedGet } from "../../../lib/cache";
 import { formatDateTime } from "../../../lib/timezone";
@@ -195,6 +195,37 @@ export function HomeBusiness({ base, analytics, money }) {
       <Stat icon={Users} label="Customers" value={value(totals.customers || 0)} detail={ready ? `${totals.new_leads || 0} new leads · ${totals.active_leads || 0} active` : "Converted leads"} />
     </ul>
   </>;
+}
+
+/* ------------------------------------------------------------------ business type: inventory for Real Estate, catalogue for Agency */
+/**
+ * One card per business type that is on (Settings › Workspace › Business type), from stored inventory only:
+ * Properties shows units available, reserved and sold; Projects shows what is active and what is out of stock.
+ */
+export function HomeCatalog({ wsId, base }) {
+  const [data, setData] = useState(null);
+  useEffect(() => { setData(null); cachedGet(`/workspaces/${wsId}/crm/business-summary`, undefined, setData).catch(() => setData(null)); }, [wsId]);
+  if (!data) return null;
+  const estate = data.real_estate, agency = data.agency;
+  const interested = (count) => (count > 0 ? `${count} open lead${count === 1 ? " has" : "s have"} one linked to their deal.` : "No open lead has one linked to their deal yet.");
+  const cards = [
+    estate && <section key="estate" className="hm-card" aria-labelledby="hm-estate" data-testid="home-properties">
+      <div className="hm-card-head"><div><h2 id="hm-estate"><Building2 size={18} className="hm-accent" aria-hidden="true" />Properties</h2>
+        <p className="hm-sub">{estate.projects ? `${estate.projects} project${estate.projects === 1 ? "" : "s"} · ${estate.listings} unit${estate.listings === 1 ? "" : "s"} for sale or rent` : "Real Estate is on"}</p></div>
+        <Link to={`${base}/properties`}>Open Properties</Link></div>
+      {estate.projects ? <><ul className="hm-figures" data-cols="3">{[["Available", estate.available], ["Reserved", estate.reserved], ["Sold or rented", estate.sold]].map(([label, value]) => <li key={label}><p>{label}</p><p>{value}</p></li>)}</ul>
+        <p className="hm-foot hm-sub">{interested(estate.leads_linked)}</p></>
+        : <p className="hm-empty">No projects yet. <Link to={`${base}/properties`}>Add your first project</Link> to link units to leads’ deals.</p>}
+    </section>,
+    agency && <section key="agency" className="hm-card" aria-labelledby="hm-agency" data-testid="home-projects">
+      <div className="hm-card-head"><div><h2 id="hm-agency"><PackageOpen size={18} className="hm-accent" aria-hidden="true" />{data.modules?.agency ? "Projects" : "Products & services"}</h2>
+        <p className="hm-sub">{agency.active ? `${agency.active} active · ${agency.services} service${agency.services === 1 ? "" : "s"} · ${agency.products} product${agency.products === 1 ? "" : "s"}` : "Nothing listed yet"}</p></div>
+        <Link to={`${base}/products-services`}>Open {data.modules?.agency ? "Projects" : "Products & services"}</Link></div>
+      {agency.active ? <><ul className="hm-figures" data-cols="3">{[["Active", agency.active], ["Out of stock", agency.out_of_stock], ["Leads linked", agency.leads_linked]].map(([label, value]) => <li key={label}><p>{label}</p><p>{value}</p></li>)}</ul></>
+        : <p className="hm-empty">Nothing listed yet. <Link to={`${base}/products-services`}>Add what you sell</Link> to link it to leads’ deals.</p>}
+    </section>,
+  ].filter(Boolean);
+  return cards.length > 1 ? <div className="hm-two">{cards}</div> : cards[0] || null;
 }
 
 /* ------------------------------------------------------------------ activity charts (old Overview) */

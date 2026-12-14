@@ -9,7 +9,7 @@ import useLiveRefresh from "../../hooks/useLiveRefresh";
 import Modal from "../../components/Modal";
 import { shortMoney } from "./Customers";
 import HomeChat from "./home/HomeChat";
-import { HomeAlerts, HomeBusiness, HomeCharts, HomeHero, HomeInsights, HomeSetup, MONTHS } from "./home/HomeParts";
+import { HomeAlerts, HomeBusiness, HomeCatalog, HomeCharts, HomeHero, HomeInsights, HomeSetup, MONTHS } from "./home/HomeParts";
 import "../../styles/salesmars.css";
 import "./Home.css";
 
@@ -158,6 +158,7 @@ export default function Home() {
       {owner && !focus && <HomeSetup wsId={ws.id} onOpenSteps={setOpenSteps} onFocus={setFocus} />}
       {owner && <HomeInsights wsId={ws.id} stageLabel={stageLabel} money={money} />}
       <HomeBusiness base={base} analytics={analytics} money={money} />
+      <HomeCatalog wsId={ws.id} base={base} />
       {analytics && <HomeCharts analytics={analytics} money={money} />}
 
       <header className="hm-head hm-today-head">

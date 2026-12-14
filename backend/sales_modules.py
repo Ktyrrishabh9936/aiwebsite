@@ -58,6 +58,41 @@ async def list_offerings(ws_id: str, request: Request):
     return {"items": items, "currency": workspace_currency(workspace), "modules": workspace_modules(workspace)}
 
 
+def business_summary(modules, properties, units, items, linked):
+    """Home's business card: stock counts for each module that is on, from stored rows only."""
+    out = {"modules": modules}
+    if modules["real_estate"]:
+        with_units = {unit.get("property_id") for unit in units}
+        # A project sold unit by unit is counted by its units; a project without units counts as one listing.
+        statuses = [unit.get("status") for unit in units] + [row.get("status") for row in properties if str(row["_id"]) not in with_units]
+        out["real_estate"] = {"projects": len(properties), "listings": len([s for s in statuses if s != "inactive"]),
+                              "available": statuses.count("available"), "reserved": statuses.count("reserved"),
+                              "sold": statuses.count("sold") + statuses.count("rented"), "leads_linked": linked.get("real_estate", 0)}
+    if modules["agency"] or not modules["real_estate"]:
+        active = [row for row in items if row.get("status") == "active"]
+        products = [row for row in active if row.get("kind") == "product"]
+        out["agency"] = {"active": len(active), "services": len(active) - len(products), "products": len(products),
+                         "out_of_stock": len([row for row in products if int(row.get("stock_quantity") or 0) <= 0]), "leads_linked": linked.get("agency", 0)}
+    return out
+
+
+@router.get("/business-summary")
+async def get_business_summary(ws_id: str, request: Request):
+    """Read-only counts for the Home card that follows the workspace's business type."""
+    _, workspace = await require_workspace_access(request, ws_id)
+    db = db_from(request)
+    modules = workspace_modules(workspace)
+    estate, agency = modules["real_estate"], modules["agency"] or not modules["real_estate"]
+    properties = await db.properties.find({"workspace_id": ws_id}, {"status": 1}).to_list(5000) if estate else []
+    units = await db.property_units.find({"workspace_id": ws_id}, {"status": 1, "property_id": 1}).to_list(50000) if estate else []
+    items = await db.catalog_items.find({"workspace_id": ws_id}, {"status": 1, "kind": 1, "stock_quantity": 1}).to_list(5000) if agency else []
+    linked = {}
+    async for row in db.crm_leads.aggregate([{"$match": {"workspace_id": ws_id, "deleted_at": None, "customer_status": {"$ne": "customer"}, "opportunity.item_id": {"$nin": [None, ""]}}},
+                                             {"$group": {"_id": "$opportunity.module", "count": {"$sum": 1}}}]):
+        linked[row["_id"]] = row["count"]
+    return business_summary(modules, properties, units, items, linked)
+
+
 @router.patch("/leads/{lead_id}/opportunity")
 async def set_opportunity(ws_id: str, lead_id: str, request: Request, body: dict = Body(...)):
     _, workspace = await require_workspace_access(request, ws_id)

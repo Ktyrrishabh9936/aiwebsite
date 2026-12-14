@@ -27,7 +27,8 @@ const ICONS = {
   leads: icon(<><circle cx="9" cy="8" r="4" /><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11h5" /></>),
   followups: icon(<><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>),
   crew: icon(<><rect x="5" y="8" width="14" height="12" rx="4" /><path d="M12 4v4M9 13h.01M15 13h.01" /></>),
-  catalog: icon(<path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8" />),
+  properties: icon(<><path d="M3 21h18M5 21V8l7-5 7 5v13" /><path d="M9 21v-6h6v6M9 11h.01M15 11h.01" /></>),
+  products: icon(<path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8" />),
   reports: icon(<path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />),
   // The standard gear (Lucide "settings"), not a sun-like burst.
   settings: icon(<><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></>),
@@ -44,13 +45,20 @@ const PAGE_FILES = [
   () => import("./sections/Customers"), () => import("./sections/DailyPlan"),
 ];
 
-/** The catalogue page depends on the workspace's module. */
-export function catalogItem(modules) {
-  if (modules?.real_estate) return { key: "catalog", label: "Properties", to: "properties" };
-  return { key: "catalog", label: modules?.agency ? "Projects" : "Products & services", to: "products-services" };
+/**
+ * One catalogue item per business module that is on: Properties for Real Estate, Projects for Agency,
+ * both when both are on. A workspace with neither lists products and services.
+ */
+export function catalogItems(modules) {
+  // The same defaults as the server: a workspace with no saved choice is Real Estate.
+  const realEstate = modules?.real_estate !== false, agency = modules?.agency === true;
+  return [
+    ...(realEstate ? [{ key: "properties", label: "Properties", to: "properties" }] : []),
+    ...(agency || !realEstate ? [{ key: "products", label: agency ? "Projects" : "Products & services", to: "products-services" }] : []),
+  ];
 }
 
-/** The six main destinations of the SalesMars sidebar, plus Business brain. */
+/** The main destinations of the SalesMars sidebar: the six of the design plus Business brain, with one catalogue item per module. */
 export function mainNavigation(modules) {
   return [
     { key: "manager", label: "Home", to: "" },
@@ -58,7 +66,7 @@ export function mainNavigation(modules) {
     { key: "leads", label: "Leads", to: "leads" },
     { key: "followups", label: "Follow-ups", to: "follow-ups" },
     { key: "crew", label: "AI crew", to: "agents" },
-    catalogItem(modules),
+    ...catalogItems(modules),
     { key: "reports", label: "Reports", to: "reports" },
   ];
 }
@@ -67,7 +75,7 @@ export function mainNavigation(modules) {
 const TOOLS = [["tasks", "Content tasks"], ["blogs", "Blogs"], ["projects", "Code projects"]];
 // Every page belongs to one sidebar destination, so the sidebar always shows where you are.
 const HOME_OF = { "": "manager", "daily-plan": "manager", brain: "brain", leads: "leads", crm: "leads", customers: "leads", "follow-ups": "followups",
-  agents: "crew", ai: "crew", qualification: "crew", properties: "catalog", "products-services": "catalog", reports: "reports",
+  agents: "crew", ai: "crew", qualification: "crew", properties: "properties", "products-services": "products", reports: "reports",
   settings: "settings" };
 // Pages that still use the shell's title bar, with the page they are opened from.
 const TITLES = { crm: "Lead", embed: "Blogs", ai: "AI control",
