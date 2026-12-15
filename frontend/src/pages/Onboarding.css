@@ -146,7 +146,15 @@
 
 /* Test call (step 5) */
 .qs-phone { display: flex; gap: 8px; }
-.sm .qs-phone .qs-select { width: 104px; flex: none; }
+.sm .qs-phone .qs-select { width: 148px; flex: none; text-overflow: ellipsis; }
+/* Two fields side by side: labels and hints on top, the inputs always on one line however the hints wrap. */
+.qs-two > .sm-field { display: grid; grid-template-rows: auto 1fr auto; row-gap: 6px; align-content: start; }
+.qs-two > .sm-field > .sm-field-hint { align-self: start; font-size: 12px; line-height: 17px; }
+.qs-two > .sm-field > :is(input, select) { align-self: end; }
+.qs-stack > .sm-field > label { font-size: 13px; font-weight: 500; color: var(--sm-text-secondary); }
+/* The test call cannot run on this account yet: a calm note instead of an error. */
+.qs-note { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: var(--sm-radius-card); border: 1px solid var(--sm-border); background: var(--sm-bg-secondary); font-size: 13px; line-height: 20px; color: var(--sm-text-secondary); }
+.qs-note b { color: var(--sm-warm-ivory); font-weight: 600; }
 .qs-callgrid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 24px; align-items: start; }
 .qs-callbtn { align-self: flex-start; }
 .qs-verify { margin: 8px 0 0; font-size: 13px; line-height: 18px; color: var(--sm-text-secondary); }
@@ -173,15 +181,22 @@
 
 /* Done */
 .qs-done {
-  display: flex; flex-direction: column; align-items: center; gap: 20px; padding: 32px;
+  display: flex; flex-direction: column; align-items: center; gap: 20px; padding: 40px 32px 32px;
   border-radius: var(--sm-radius-feature); text-align: center; border: 1px solid var(--sm-border);
-  background: radial-gradient(ellipse 70% 100% at 50% 0%, rgba(71, 199, 138, 0.16), rgba(29, 20, 17, 1) 70%);
+  background: radial-gradient(ellipse 70% 100% at 50% 0%, rgba(255, 90, 31, 0.14), rgba(29, 20, 17, 1) 70%);
   width: 100%; max-width: 760px;
 }
+/* The SalesMars mark, in a soft orange halo. */
 .qs-done-mark {
-  width: 64px; height: 64px; border-radius: 50%; background: var(--sm-success); color: var(--sm-on-primary);
-  font-size: 30px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center;
+  width: 76px; height: 76px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(255, 90, 31, 0.12); box-shadow: 0 0 0 1px rgba(255, 90, 31, 0.35), 0 0 40px rgba(255, 90, 31, 0.25);
 }
+.qs-done-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 4px; }
+.sm .qs-done-actions .sm-pri { width: auto; min-width: 220px; }
+.sm .qs-done-actions .sm-sec { min-width: 220px; }
+.sm .qs-done .qs-done-quiet { margin-top: 4px; font-size: 13px; color: var(--sm-text-secondary); text-decoration-color: var(--sm-text-muted); }
+.sm .qs-done .qs-done-quiet:hover { color: var(--sm-warm-ivory); }
+.qs-done > p.qs-done-tip { margin-top: 4px; padding-top: 16px; border-top: 1px solid var(--sm-surface-hover); width: 100%; font-size: 12px; color: var(--sm-text-muted); }
 .qs-done h1 { margin: 0; font-size: 32px; line-height: 40px; font-weight: 800; }
 .qs-done > p { margin: 0; font-size: 13px; color: var(--sm-text-secondary); }
 .qs-done > p.qs-lead { max-width: 520px; font-size: 16px; }
@@ -210,7 +225,8 @@
   .qs-tz > div { min-width: 0; }
   .qs-strip { padding: 14px 16px; }
   .qs-strip > * { min-width: 0; overflow-wrap: anywhere; }
-  .sm .qs-phone .qs-select { width: 92px; }
+  .sm .qs-phone .qs-select { width: 120px; }
+  .sm .qs-done-actions, .sm .qs-done-actions > * { width: 100%; }
   .qs-phone > * { min-width: 0; }
   .qs-done { padding: 24px 16px; }
   .qs-callcard { padding: 20px 16px; }

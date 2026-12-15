@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import api, { formatError } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
-import { SalesMarsLogo } from "../components/AuthLayout";
+import { SalesMarsLogo, SalesMarsMark } from "../components/AuthLayout";
 import { DEFAULTS as AI_DEFAULTS, FIELDS as AI_FIELDS } from "../components/DailyAiSettings";
 import { canCall } from "../components/VoiceAgentSetup";
 import { COUNTRIES, countryByIso } from "../lib/countries";
@@ -447,7 +447,9 @@ function CallStep({ wsId, user, zone, onBack, onDone }) {
     : call.status === "done" ? ["warn", "Not verified yet: the call was not answered. Check the number and call again."]
     : call.status === "calling" ? ["wait", "Answer the call to verify this number."]
     : ["wait", "Not verified yet. We verify it by calling you: answer the call to confirm."];
-  const cardAction = () => { if (!valid) phoneRef.current?.focus(); else if (!live && !missing) start(); };
+  // No free-trial agent and no own agent: the test call cannot run, so the page says so calmly instead of failing.
+  const noCalling = Boolean(agent) && !agent.active_type && !["available", "active"].includes(agent.trial?.status);
+  const cardAction = () => { if (noCalling) return; if (!valid) phoneRef.current?.focus(); else if (!live && !missing) start(); };
   return <form className="qs-card" onSubmit={(event) => { event.preventDefault(); onDone(); }}>
     <Heading step={5} title="Hear your AI call a lead">Answer your phone and play the lead. It takes about a minute and also verifies your number.</Heading>
     <div className="qs-callgrid">
@@ -461,19 +463,21 @@ function CallStep({ wsId, user, zone, onBack, onDone }) {
             <input id="qs-phone" ref={phoneRef} className="sm-input" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="98765 43210" value={phone} onChange={(event) => { setPhone(event.target.value); leadId.current = ""; setCall((current) => ({ ...current, verified: false })); }} /></span>
           {verify && <p className="qs-verify" data-tone={verify[0]}>{verify[1]}</p>}
         </div>
-        <button type="button" className="sm-pri qs-callbtn" onClick={start} disabled={live || Boolean(missing)}>{call.status === "starting" ? <><Loader2 size={16} className="sm-spin" />Starting…</> : call.status === "calling" ? "Calling you now…" : call.status === "done" || call.status === "failed" ? "Call me again" : "Call me now to verify"}</button>
-        {missing && !live && <p className="qs-help" role="status">{missing}{loadFailed && <> <button type="button" className="sm-link" onClick={() => setAttempt((count) => count + 1)}>Try again</button></>}</p>}
+        {noCalling ? <div className="qs-note" role="status"><b>The test call isn’t switched on for your account yet.</b>
+          <span>Finish setup now. Your agent name, business and questions are saved, and you can hear the call later from AI crew.</span></div>
+        : <button type="button" className="sm-pri qs-callbtn" onClick={start} disabled={live || Boolean(missing)}>{call.status === "starting" ? <><Loader2 size={16} className="sm-spin" />Starting…</> : call.status === "calling" ? "Calling you now…" : call.status === "done" || call.status === "failed" ? "Call me again" : "Call me now to verify"}</button>}
+        {missing && !live && !noCalling && <p className="qs-help" role="status">{missing}{loadFailed && <> <button type="button" className="sm-link" onClick={() => setAttempt((count) => count + 1)}>Try again</button></>}</p>}
         {error && <p role="alert" className="sm-alert">{error}</p>}
-        <p className="qs-help">You’ll hear exactly what your leads hear: {name} introduces itself, calls as {business.trim() || "your business"} and asks your questions. It runs on the SalesMars free-trial agent, nothing to set up.{agent?.trial?.calls_total ? ` This call uses 1 of your ${agent.trial.calls_total} free AI calls.` : ""}</p>
+        {!noCalling && <p className="qs-help">You’ll hear exactly what your leads hear: {name} introduces itself, calls as {business.trim() || "your business"} and asks your questions. It runs on the SalesMars free-trial agent, nothing to set up.{agent?.trial?.calls_total ? ` This call uses 1 of your ${agent.trial.calls_total} free AI calls.` : ""}</p>}
       </div>
-      <button type="button" className="qs-callcard" data-live={call.status === "calling"} onClick={cardAction} disabled={live} aria-label={valid ? `${title}. ${live ? "" : "Press to call"} ${maskPhone(dial, digits)}` : "Add your phone number"}>
+      <button type="button" className="qs-callcard" data-live={call.status === "calling"} onClick={cardAction} disabled={live || noCalling} aria-label={valid ? `${title}. ${live ? "" : "Press to call"} ${maskPhone(dial, digits)}` : "Add your phone number"}>
         <svg width="96" height="96" viewBox="0 0 200 200" aria-hidden="true"><circle className="qs-ring" cx="100" cy="100" r="92" fill="none" stroke="#FF5A1F" strokeOpacity="0.35" strokeWidth="2" /><circle cx="100" cy="100" r="76" fill="none" stroke="#FF5A1F" strokeOpacity="0.6" strokeWidth="2" /><circle cx="100" cy="110" r="52" fill="#FF5A1F" /><rect x="68" y="92" width="64" height="34" rx="17" fill="#100806" /><circle cx="88" cy="108" r="5" fill="#F5F0E8" /><circle cx="112" cy="108" r="5" fill="#F5F0E8" /><rect x="40" y="98" width="12" height="26" rx="6" fill="#F5F0E8" /></svg>
-        <span className="qs-call-title">{title}</span>
-        <span className="qs-call-meta">{valid ? maskPhone(dial, digits) : "Add your phone number"}{call.status === "calling" || call.status === "done" ? ` · ${clock(call.seconds)}` : ""}</span>
-        <span className="qs-pill" data-tone={pill[1]}>{pill[0]}</span>
+        <span className="qs-call-title">{noCalling ? `${name} is saved` : title}</span>
+        <span className="qs-call-meta">{noCalling ? "Test call available later" : valid ? maskPhone(dial, digits) : "Add your phone number"}{!noCalling && (call.status === "calling" || call.status === "done") ? ` · ${clock(call.seconds)}` : ""}</span>
+        <span className="qs-pill" data-tone={noCalling ? "idle" : pill[1]}>{noCalling ? "Later" : pill[0]}</span>
       </button>
     </div>
-    <div className="qs-footer"><button type="button" className="sm-sec" onClick={onBack}>Back</button><button type="submit" className="sm-pri">{call.verified ? "Finish setup" : "Finish without a test call"}<Arrow /></button></div>
+    <div className="qs-footer"><button type="button" className="sm-sec" onClick={onBack}>Back</button><button type="submit" className="sm-pri">{call.verified || noCalling ? "Finish setup" : "Finish without a test call"}<Arrow /></button></div>
   </form>;
 }
 
@@ -519,7 +523,7 @@ function DoneStep({ wsId, user, onFinish }) {
   const missing = [!voiceReady && "a voice agent", !sourceReady && (source ? `your ${sourceText} connection` : "a lead source")].filter(Boolean).join(" and ");
   const when = timing ? `will ${timing}` : "are not called automatically yet: choose when in AI crew";
   return <div className="qs-done">
-    <span className="qs-done-mark">{live ? "✓" : "…"}</span>
+    <span className="qs-done-mark" data-live={live || undefined}><SalesMarsMark size={44} /></span>
     <h1>{loading ? "Checking your set-up…" : live ? `You’re live${firstName ? `, ${firstName}` : ""}.` : `Almost there${firstName ? `, ${firstName}` : ""}.`}</h1>
     {!loading && <p className="qs-lead">{live ? (source.value === "manual" ? `Leads you add to the CRM ${when}.` : `New leads from ${sourceText} ${when}.`) : `Still missing: ${missing}. No lead is called until that is done.`}</p>}
     <ul className="qs-tiles">
@@ -527,10 +531,12 @@ function DoneStep({ wsId, user, onFinish }) {
       <li><p>QUESTIONS</p><p>{draft ? `${draft.questions?.length || 0} ready` : "…"}</p></li>
       <li><p>{calls[0]}</p><p>{calls[1]}</p></li>
     </ul>
-    {!loading && !voiceReady && <p><button type="button" className="sm-pri" onClick={() => onFinish("/agents/voice")}>Set up the voice agent</button></p>}
-    {!loading && !sourceReady && <p><button type="button" className={voiceReady ? "sm-pri" : "sm-link"} onClick={() => onFinish(source ? source.path : "/settings/sources/add")}>{source ? `Connect ${source.label} now` : "Choose a lead source"}</button></p>}
-    <button type="button" className={loading || live ? "sm-pri" : "sm-link"} onClick={() => onFinish("")}>Open my dashboard</button>
-    <p>Tip: add SalesMars to your phone’s home screen to approve things on the go.</p>
+    <div className="qs-done-actions">
+      <button type="button" className="sm-pri" onClick={() => onFinish("")}>Open my dashboard</button>
+      {!loading && !voiceReady && <button type="button" className="sm-sec" onClick={() => onFinish("/agents/voice")}>Set up the voice agent</button>}
+    </div>
+    {!loading && !sourceReady && <button type="button" className="sm-link qs-done-quiet" onClick={() => onFinish(source ? source.path : "/settings/sources/add")}>{source ? `Connect ${source.label} later` : "Choose a lead source"}</button>}
+    <p className="qs-done-tip">Tip: add SalesMars to your phone’s home screen to approve things on the go.</p>
   </div>;
 }
 
