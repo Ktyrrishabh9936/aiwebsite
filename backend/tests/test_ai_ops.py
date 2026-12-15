@@ -184,7 +184,7 @@ def world(monkeypatch):
     ws_id, user_id = ObjectId(), ObjectId()
     sent, calls, briefs = [], [], []
 
-    async def fake_email(db_, ws, to, subject, html, reply_to=""):
+    async def fake_email(db_, ws, to, subject, html, reply_to="", to_owner=False):
         sent.append({"to": to, "subject": subject, "html": html})
         return {"sent": True, "via": "platform", "error": ""}
 
@@ -504,7 +504,7 @@ def test_email_uses_the_platform_account_by_default_and_when_the_own_mailbox_fai
 
     default, fallback, invalid, saved = asyncio.run(scenario())
     assert default == {"sent": True, "via": "platform", "error": ""}
-    assert deliveries[0] == ("smtp.platform.test", "lead@example.com", "Studio via SalesMars", "owner@example.com")
+    assert deliveries[0] == ("smtp.platform.test", "lead@example.com", "SalesMars by Arevei", "owner@example.com")
     assert fallback["sent"] and fallback["via"] == "platform" and fallback["error"] == "OSError" and saved["last_email_error"] == "OSError"
     assert invalid["sent"] is False and len(deliveries) == 2
 

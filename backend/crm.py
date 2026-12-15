@@ -1799,6 +1799,11 @@ def normalize_lead_tags(tags):
 
 @router.patch("/leads/{lead_id}/labels")
 async def set_lead_labels(ws_id: str, lead_id: str, request: Request, body: dict = Body(...)):
+    return await apply_lead_labels(ws_id, lead_id, request, body, by_ai=False)
+
+
+async def apply_lead_labels(ws_id, lead_id, request, body, by_ai=False):
+    """Save tags and/or the customer relationship. ``ai_tags`` remembers which tags the AI added, so the app can mark them."""
     updates = {}
     if "tags" in body:
         updates["tags"] = normalize_lead_tags(body["tags"])
@@ -1816,6 +1821,13 @@ async def set_lead_labels(ws_id: str, lead_id: str, request: Request, body: dict
     # Customer relationship and tags are independent of pipeline and qualification.
     if updates.get("customer_status") == "customer" and not doc.get("conversion_type"):
         updates["conversion_type"] = "single_payment"
+    if "tags" in updates:
+        kept = {t.casefold() for t in updates["tags"]}
+        before = {str(t).casefold() for t in doc.get("tags") or []}
+        ai = [t for t in doc.get("ai_tags") or [] if str(t).casefold() in kept]
+        if by_ai:
+            ai += [t for t in updates["tags"] if t.casefold() not in before]
+        updates["ai_tags"] = list(dict.fromkeys(ai))
     updates["updated_at"] = now_iso()
     await db.crm_leads.update_one(query, {"$set": updates})
     return decorate_lead(await db.crm_leads.find_one(query), await ensure_crm_settings(db, ws_id))
@@ -2046,7 +2058,8 @@ async def update_lead(ws_id: str, lead_id: str, request: Request, body: dict = B
         updates["is_test_lead"] = body["is_test_lead"]
     if status == "won":
         updates.update(await won_side_effects(db, ws_id, doc))
-    moved = stage_change(doc, status, actor_name(access), str(body.get("stage_source") or "manual")[:40])
+    source = str(body.get("stage_source") or "manual")[:40]
+    moved = stage_change(doc, status, actor_name(access) or ("AI Manager" if source == "ai_manager" else ""), source)
     await db.crm_leads.update_one({"workspace_id": ws_id, "_id": oid(lead_id)}, {"$set": updates, **push_stage_change(moved)})
     if status != doc.get("status"):
         from automations import on_lead_event

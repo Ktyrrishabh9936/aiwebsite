@@ -46,7 +46,7 @@ class World:
         async def workflow(db, ws_id):
             return {"enabled": workflow_enabled, "call_mode": "automatic"}
 
-        async def send(db, ws, to, subject, html, reply_to=None):
+        async def send(db, ws, to, subject, html, reply_to=None, to_owner=False):
             world.emails.append({"to": to, "subject": subject, "html": html})
             return {"sent": True}
 

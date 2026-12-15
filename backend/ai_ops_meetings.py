@@ -169,7 +169,7 @@ async def send_booking_link(db, ws, lead, contact, found, link, now):
                  "I emailed them your Calendly link so they can pick a time. The booking will reach you from Calendly." if sent["sent"]
                  else "I could not email them your Calendly link. Please send it to them yourself."]
         await send_workspace_email(db, ws, owner_address, f"Meeting requested: {contact['name']}",
-                                   simple_email("Booking link sent" if sent["sent"] else "Meeting requested", "Meeting", lines))
+                                   simple_email("Booking link sent" if sent["sent"] else "Meeting requested", "Meeting", lines), to_owner=True)
     return meeting
 
 
@@ -281,7 +281,7 @@ async def lead_reply(db, ws, lead, meeting, found, now):
     if recipient:
         subject = {"accepted": "Meeting time agreed", "moved": "Meeting moved", "declined": "Meeting no longer wanted"}.get(outcome, "Meeting time needs your decision")
         await send_workspace_email(db, ws, recipient, f"{subject}: {meeting['lead_name']}",
-                                   meeting_reply_email(ws, {**meeting, **updates, **await lead_details(db, ws_id, lead)}, zone, outcome, said))
+                                   meeting_reply_email(ws, {**meeting, **updates, **await lead_details(db, ws_id, lead)}, zone, outcome, said), to_owner=True)
     return outcome
 
 
@@ -339,7 +339,7 @@ async def request_meeting(db, ws, lead, found, now):
     recipient = await owner_email(db, ws, settings)
     if recipient:
         subject = f"Meeting {'booked' if automatic else 'requested'}: {contact['name']}"
-        await send_workspace_email(db, ws, recipient, subject, meeting_admin_email(ws, meeting, settings["timezone"], bool(calendar), approve_link))
+        await send_workspace_email(db, ws, recipient, subject, meeting_admin_email(ws, meeting, settings["timezone"], bool(calendar), approve_link), to_owner=True)
     return meeting
 
 
@@ -564,7 +564,9 @@ async def meeting_progress(db, ws_id, lead, booked):
     from lead_progress import MEETING_TAGS, progress_updates
     lead = await db.crm_leads.find_one({"_id": lead["_id"], "workspace_id": ws_id}) or lead  # the latest tags, written just before by the call result
     updates = await progress_updates(db, ws_id, lead, MEETING_TAGS, ["Meeting Booked"] if booked else [], "meeting" if booked else None)
-    await db.crm_leads.update_one({"_id": lead["_id"], "workspace_id": ws_id}, {"$set": {**updates, "updated_at": now_text()}})
+    from lead_progress import split_stage_change
+    push = split_stage_change(updates, lead, "ai_meeting")
+    await db.crm_leads.update_one({"_id": lead["_id"], "workspace_id": ws_id}, {"$set": {**updates, "updated_at": now_text()}, **push})
 
 
 @router.post("/{meeting_id}/cancel")

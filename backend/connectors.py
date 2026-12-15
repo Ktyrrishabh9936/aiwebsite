@@ -145,26 +145,31 @@ def valid_email(value):
     return address if len(address) <= 254 and EMAIL_PATTERN.fullmatch(address) else ""
 
 
-async def send_workspace_email(db, ws, to_email, subject, html_body, *, reply_to=""):
+async def send_workspace_email(db, ws, to_email, subject, html_body, *, reply_to="", to_owner=False):
     """Send one email for a workspace: its own mailbox when connected, otherwise the platform SMTP.
 
+    The sender name is always "SalesMars by Arevei", except for mail to leads from the workspace's own connected mailbox,
+    which keeps the business's name. Mail to the owner (``to_owner``) names the workspace in the subject instead.
     Returns {"sent": bool, "via": "smtp"|"gmail"|"platform"|None, "error": str}. Never raises.
     """
     to_email = valid_email(to_email)
     if not to_email:
         return {"sent": False, "via": None, "error": "No valid email address"}
     ws_id, name = str(ws["_id"]), ws.get("name") or ""
+    if to_owner and name and name.casefold() not in str(subject).casefold():
+        subject = f"{subject} · {name}"
+    brand = sender_name()
     fallback_reason = ""
     try:
         own = await get_connector(db, ws_id, "email_smtp")
         if own and own.get("enabled", True):
             transport = {**own["config"], "password": unseal(ws_id, "email_smtp", own["secrets"])["password"]}
             await asyncio.to_thread(assert_public_host, transport["host"])  # re-checked on every send, not only when saved
-            await smtp_send(transport, to_email, subject, html_body, own["config"].get("from_name") or name, reply_to)
+            await smtp_send(transport, to_email, subject, html_body, brand if to_owner else own["config"].get("from_name") or name, reply_to)
             return {"sent": True, "via": "smtp", "error": ""}
         google = await get_connector(db, ws_id, "google")
         if google and google.get("send_email") and "gmail" in (google.get("services") or []):
-            await gmail_send(db, ws_id, google, to_email, subject, html_body, name, reply_to)
+            await gmail_send(db, ws_id, google, to_email, subject, html_body, brand if to_owner else name, reply_to)
             return {"sent": True, "via": "gmail", "error": ""}
     except Exception as exc:  # the workspace mailbox failed: record it and still deliver from the platform
         fallback_reason = type(exc).__name__
@@ -175,7 +180,7 @@ async def send_workspace_email(db, ws, to_email, subject, html_body, *, reply_to
     if not transport:
         return {"sent": False, "via": None, "error": "Email is not configured on the server"}
     try:
-        await smtp_send(transport, to_email, subject, html_body, f"{name} via SalesMars" if name else "", reply_to)
+        await smtp_send(transport, to_email, subject, html_body, brand, reply_to)
         return {"sent": True, "via": "platform", "error": fallback_reason}
     except Exception as exc:
         logger.warning("platform_email_failed workspace=%s error_type=%s", ws_id, type(exc).__name__)

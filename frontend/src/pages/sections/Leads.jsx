@@ -8,6 +8,7 @@ import { inputToUtc } from "../../lib/timezone";
 import { formatMoneyMinor } from "../../lib/currency";
 import { useSalesPeople } from "../../components/SalesTeam";
 import LeadTabs from "../../components/LeadTabs";
+import { LeadLabels } from "../../components/LeadParts";
 import LeadSmsCompose from "../../components/LeadSmsCompose";
 import LeadWhatsAppCompose from "../../components/LeadWhatsAppCompose";
 import { callingSummary } from "./crm/CrmCalling";
@@ -324,7 +325,8 @@ function LeadPanel({ base, wsId, leadId, settings, currency, revision, snapshot,
   return <section className="ld-panel" aria-label={`Lead: ${leadName(lead)}`}>
     <header className="ld-panel-head">
       <div className="ld-panel-top"><div><h2>{leadName(lead)}</h2><p>{[company(lead), values.phone, values.email].filter(Boolean).join(" · ")}</p>
-        {lead.created_at && <p>Captured on {new Date(lead.created_at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}{junk ? " · Junk" : ""}{lead.is_test_lead ? " · Test lead" : ""}</p>}</div>
+        {lead.created_at && <p>Captured on {new Date(lead.created_at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}{junk ? " · Junk" : ""}{lead.is_test_lead ? " · Test lead" : ""}</p>}
+        <LeadLabels wsId={wsId} lead={lead} settings={settings} onSettings={onSettings} onLead={merge} disabled={trashed} /></div>
         <div className="ld-panel-buttons"><Link className="ld-btn" to={full}>Open full view</Link><button type="button" className="ld-close" aria-label="Close lead panel" onClick={onClose}>×</button></div></div>
       {trashed ? <div className="ld-panel-actions"><button type="button" className="ld-btn" data-kind="primary" disabled={busy === "restore"} onClick={restore}>{busy === "restore" ? "Restoring…" : "Restore"}</button>
         <p className="ld-muted">This lead is in trash{lead.delete_after ? ` and can be restored until ${new Date(lead.delete_after).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}.</p></div>

@@ -107,7 +107,7 @@ test("Details holds every field with save on leaving it, stage, tags, attributio
   await type(panel.querySelector('select[aria-label="Stage"]'), "won");
   await flush();
   expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/crm/leads/l1", { status: "won" });
-  expect(panel.querySelector(".lx-tag").textContent).toBe("Hot×");
+  expect(panel.querySelector(".lx-tag")).toBeNull(); // tags sit at the top of the lead (LeadLabels), not in Details
   const text = panel.textContent;
   ["Source attribution · Enquiry form", "meta / cpc", "Campaign: launch", "Country code +91", "https://site.example.test/p", "Referrer: https://ref.example.test", "This visit", "Google click ID", "First visit", "Facebook click ID", "Landing page", "Latest re-submission",
     "Meta Attribution", "Sales ownership", "AI contact", "This is separate from the stage", "Select to exclude this lead from performance reports, sales metrics and pipeline value. Saves automatically. Uncheck to include it again.", "History"].forEach((part) => expect(text).toContain(part));

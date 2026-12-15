@@ -150,3 +150,12 @@ button.lx-tag { cursor: pointer; }
   .lx-phone h2, .lx-phone-sub { overflow-wrap: anywhere; }
   .lx-facts td:last-child { white-space: normal; }
 }
+
+/* Tags and the latest stage move, at the top of a lead (half and full view). AI work carries a small spark. */
+.lx-labels { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.lx-tag[data-ai] { border-style: dashed; }
+.lx-tag svg { flex: none; }
+.sm .lx-labels .lx-labels-note { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; font-size: 12px; line-height: 18px; color: var(--sm-text-secondary); }
+.lx-labels-note > span { display: inline-flex; align-items: center; gap: 5px; }
+.lx-labels-note > span[data-ai]::before { content: "✦"; color: var(--sm-solar-amber); }
+.lx-ai-key { color: var(--sm-solar-amber); }

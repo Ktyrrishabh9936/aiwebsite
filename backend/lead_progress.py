@@ -6,7 +6,7 @@ Rules:
 - The AI keeps its own tags in ``ai_tags``. A new result replaces the AI's earlier tags of the same group;
   tags a person added are never removed.
 """
-from crm import ensure_crm_settings, now_iso
+from crm import ensure_crm_settings, now_iso, stage_change
 
 OPEN_PIPELINE = ["new", "uncontacted", "contacted", "interested", "ai_qualified", "qualified", "meeting", "site_visit", "proposal", "negotiation"]
 
@@ -100,6 +100,7 @@ async def progress_updates(db, ws_id, lead, group, new_tags, target_stage=None):
         stage = stage_after(lead.get("status"), target_stage, keys)
         if stage:
             updates["status"] = stage
+            updates["_stage_change"] = stage_change(lead, stage, "AI", "ai")
     if new_tags:
         await add_to_library(db, ws_id, {t: group[t] for t in new_tags if t in group})
     return updates
@@ -114,3 +115,13 @@ def call_stage(result, keys=None):
     if outcome in {"CONNECTED", "CALLBACK_REQUESTED"} and status not in {"UNQUALIFIED", "JUNK"}:
         return "contacted"
     return None
+
+
+def split_stage_change(updates, lead, source):
+    """Pull the stage-history entry out of ``updates`` (or build one when ``status`` changed) for a separate $push."""
+    entry = updates.pop("_stage_change", None)
+    if not entry and "status" in updates:
+        entry = stage_change(lead, updates["status"], "AI", source)
+    if entry:
+        entry["source"] = source
+    return {"$push": {"stage_history": {"$each": [entry], "$slice": -100}}} if entry else {}

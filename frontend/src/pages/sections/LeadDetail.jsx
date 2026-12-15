@@ -8,7 +8,7 @@ import { inputToUtc } from "../../lib/timezone";
 import LeadSmsCompose from "../../components/LeadSmsCompose";
 import LeadWhatsAppCompose from "../../components/LeadWhatsAppCompose";
 import LeadTabs from "../../components/LeadTabs";
-import { factRows } from "../../components/LeadParts";
+import { LeadLabels, factRows } from "../../components/LeadParts";
 import { dayLabel, leadName, stageTone } from "./Leads";
 import Modal from "../../components/Modal";
 import "../../styles/salesmars.css";
@@ -122,7 +122,8 @@ export default function LeadDetail() {
   const approveButton = approval && !trashed && <button type="button" className="ld-btn" data-kind="primary" disabled={busy === "approve"} onClick={approve}>{busy === "approve" ? "Approving…" : "Approve and send"}</button>;
 
   return <div className="sm ld lx" data-full={full || undefined}>
-    <header className="ld-head lx-desk"><div><h1>{leadName(lead)}</h1><p>{[company, stage, junk ? "Junk" : "", lead.is_test_lead ? "Test lead" : "", trashed ? "In Trash" : ""].filter(Boolean).join(" · ")}</p></div>
+    <header className="ld-head lx-desk"><div><h1>{leadName(lead)}</h1><p>{[company, stage, junk ? "Junk" : "", lead.is_test_lead ? "Test lead" : "", trashed ? "In Trash" : ""].filter(Boolean).join(" · ")}</p>
+      <LeadLabels wsId={wsId} lead={lead} settings={settings} onSettings={setSettings} onLead={merge} disabled={trashed} /></div>
       <div className="ld-head-actions lx-actions"><Link className="ld-btn" data-size="lg" to={`/app/w/${wsId}/leads`}>← Leads</Link>
         {trashed && <button type="button" className="ld-btn" data-size="lg" data-kind="primary" disabled={busy === "restore"} onClick={restore}>{busy === "restore" ? "Restoring…" : "Restore"}</button>}
         {phone && <button type="button" className="ld-btn" data-size="lg" onClick={() => setWhatsapp(true)}>WhatsApp</button>}

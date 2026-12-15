@@ -573,7 +573,7 @@ async def ask_owner(db, ws, lead, plan, now):
             when = "straight away" if not step.get("after_hours") else f"in about {step['after_hours']:g} hours"
             lines.append(f"{index}. {step.get('agent_name') or 'For you'} · {step['channel']} · {when}: {step['purpose']}")
         lines.append("You can remove single steps before approving. To change the wording, open the lead in the app.")
-        await send_workspace_email(db, ws, recipient, f"Approve the plan for {name}", simple_email(f"Plan for {name}", "Lead plan", lines, "Review and approve", link))
+        await send_workspace_email(db, ws, recipient, f"Approve the plan for {name}", simple_email(f"Plan for {name}", "Lead plan", lines, "Review and approve", link), to_owner=True)
     say = (f"I spoke with {name} and wrote a plan with {len(plan['steps'])} next step{'s' if len(plan['steps']) != 1 else ''}. "
            f"The first step is: {clean(plan['steps'][0]['purpose'], 200)}. Do you approve this plan, yes or no?")
     await call_owner(db, ws, "lead_plan", plan["_id"], lead, say, now)

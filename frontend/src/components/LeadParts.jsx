@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatError } from "../lib/api";
 import { formatMoneyMinor } from "../lib/currency";
@@ -179,8 +180,10 @@ export function TagChips({ wsId, lead, library = defaultTagLibrary, disabled, on
     if (await save([...tags, ...names.filter((name) => !has(name))])) setDraft("");
   };
   const chip = (name) => { const hex = TAG_HEX[tagColor(name, library)] || TAG_HEX.slate; return { borderColor: hex, color: hex, background: `${hex}22` }; };
+  const byAi = new Set((lead.ai_tags || []).map((tag) => String(tag).toLowerCase()));
   return <div className="lx-tags" aria-label="Tags">
-    {tags.map((tag) => <span key={tag} className="lx-tag" style={chip(tag)}>{tag}{!disabled && <button type="button" aria-label={`Remove tag ${tag}`} disabled={busy} onClick={() => save(tags.filter((item) => item !== tag))}>×</button>}</span>)}
+    {tags.map((tag) => <span key={tag} className="lx-tag" style={chip(tag)} data-ai={byAi.has(tag.toLowerCase()) || undefined} title={byAi.has(tag.toLowerCase()) ? "Added by AI" : "Added by your team"}>
+      {byAi.has(tag.toLowerCase()) && <Sparkles size={11} aria-label="AI" />}{tag}{!disabled && <button type="button" aria-label={`Remove tag ${tag}`} disabled={busy} onClick={() => save(tags.filter((item) => item !== tag))}>×</button>}</span>)}
     {!disabled && <button type="button" className="lx-tag-add" aria-expanded={open} onClick={() => setOpen(!open)}>+ Tag</button>}
     {open && !disabled && <div className="lx-tag-menu">
       <div className="lx-tags">{library.map((item) => <button key={item.label} type="button" className="lx-tag" aria-pressed={has(item.label)} aria-label={`Toggle tag ${item.label}`} disabled={busy} style={chip(item.label)}
@@ -189,6 +192,35 @@ export function TagChips({ wsId, lead, library = defaultTagLibrary, disabled, on
         <select className="sm-input" aria-label="New tag colour" value={color} onChange={(event) => setColor(event.target.value)}>{Object.keys(TAG_HEX).map((name) => <option key={name} value={name}>{name}</option>)}</select>
         <button type="submit" className="ld-btn" disabled={busy || !draft.trim()}>Add</button></form>
       <p className="ld-muted">Tag colours are shared across this workspace.</p></div>}
+  </div>;
+}
+
+const AI_SOURCES = { ai: "AI", ai_call: "AI after a call", ai_meeting: "AI after a booked meeting", ai_manager: "AI Manager" };
+/** Who made the latest stage move: the AI (and why), a bulk change, or a person. */
+export function stageMover(entry) {
+  if (!entry) return "";
+  if (AI_SOURCES[entry.source]) return AI_SOURCES[entry.source];
+  if (entry.by === "AI" || entry.by === "AI Manager") return entry.by;
+  if (entry.source === "bulk") return "a bulk change";
+  return entry.by || "your team";
+}
+const when = (value) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? "" : date.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
+
+/** Tags and the latest stage move, at the top of a lead: what the AI did is marked, what people did is not. */
+export function LeadLabels({ wsId, lead, settings = {}, onSettings = () => {}, onLead, disabled }) {
+  const states = settings.states || [];
+  const label = (key) => states.find((state) => state.key === key)?.label || key || "New";
+  const last = (lead.stage_history || []).slice(-1)[0];
+  const aiTags = (lead.ai_tags || []).filter((tag) => (lead.tags || []).some((item) => item.toLowerCase() === String(tag).toLowerCase())).length;
+  const mover = stageMover(last);
+  return <div className="lx-labels">
+    <TagChips wsId={wsId} lead={lead} library={settings.tag_library} disabled={disabled}
+      onLibraryUpdated={(library) => onSettings({ ...settings, tag_library: library })}
+      onUpdated={(updated) => { const fresh = updated?.lead || updated || {}; onLead({ tags: fresh.tags, ai_tags: fresh.ai_tags }); }} />
+    {(aiTags > 0 || last) && <p className="lx-labels-note">
+      {aiTags > 0 && <span className="lx-ai-key"><Sparkles size={11} aria-hidden="true" />{aiTags === 1 ? "1 tag" : `${aiTags} tags`} added by AI</span>}
+      {last && <span data-ai={AI_SOURCES[last.source] || last.by === "AI" || last.by === "AI Manager" ? true : undefined}>Stage {label(last.from)} → {label(last.to)} · by {mover}{when(last.at) ? ` · ${when(last.at)}` : ""}</span>}
+    </p>}
   </div>;
 }
 

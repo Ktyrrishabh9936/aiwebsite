@@ -187,6 +187,8 @@ class CRMLeadUpdateService:
         progress = await progress_updates(self.db, ws_id, {**lead, **({"status": updates["status"]} if "status" in updates else {})},
                                           CALL_TAGS, call_tags(model), None if "status" in updates else call_stage(model))
         updates.update(progress)
+        from lead_progress import split_stage_change
+        stage_push = split_stage_change(updates, lead, "ai_call")  # "Stage changed · AI" in the lead's history
         from meta_fields import pending_sheet_sync
         updates.update(pending_sheet_sync(lead, updates.get("status", lead.get("status", "new"))))
         # The result rewrites the call's one note in place ("AI call · no answer · 2nd try · next try …").
@@ -199,6 +201,8 @@ class CRMLeadUpdateService:
             "recording_url": call.recording_url, "duration": str(call.duration_seconds or ""), "qualification_score": result.qualification_score,
             "attempt": attempts, "next_try": next_try, "result_event_id": str(event["_id"]),
         }, extra_set=updates)
+        if stage_push:
+            await self.db.crm_leads.update_one({"_id": lead["_id"], "workspace_id": ws_id}, stage_push)
         if result.next_action in {"FOLLOW_UP", "SALES_CALL", "SITE_VISIT", "BOOK_DEMO", "SEND_QUOTATION"} or result.next_action == "CALLBACK" and q["status"] != "scheduled":
             task_id = stable_id("qualification_action", ws_id, history_id, result.next_action)
             await self.db.tasks.update_one({"_id": task_id}, {"$setOnInsert": {"workspace_id": ws_id, "lead_id": str(lead["_id"]), "source": "qualification_engine", "call_history_id": str(history_id), "title": result.next_action.replace("_", " ").title(), "objective": result.qualification_reason, "agent": "sales", "deliverable_type": "crm_follow_up", "requires_approval": True, "status": "pending", "scheduled_time": now, "action_type": result.next_action, "created_at": now}}, upsert=True)

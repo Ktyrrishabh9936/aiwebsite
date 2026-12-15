@@ -278,9 +278,9 @@ class PageTools:
 
     # CRM extras
     async def page_set_lead_labels(self, args):
-        from crm import set_lead_labels
+        from crm import apply_lead_labels
         if "tags" not in args and "customer_status" not in args: raise ValueError("Supply tags or customer_status")
-        lead = await set_lead_labels(self.ws_id, args["lead_id"], self.request, {key: args[key] for key in ("tags", "customer_status") if key in args})
+        lead = await apply_lead_labels(self.ws_id, args["lead_id"], self.request, {key: args[key] for key in ("tags", "customer_status") if key in args}, by_ai=True)
         return pick(lead, ("id", "tags", "customer_status", "status"))
 
     async def page_list_offerings(self, args):

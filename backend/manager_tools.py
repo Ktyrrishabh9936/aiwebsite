@@ -225,7 +225,7 @@ class ManagerTools(PageTools):
         if name == "update_lead":
             from crm import update_lead
             if not args.get("field_values") and not args.get("status"): raise ValueError("Supply requested fields or a stage")
-            result = await update_lead(self.ws_id, args["lead_id"], self.request, {key: value for key, value in args.items() if key != "lead_id"})
+            result = await update_lead(self.ws_id, args["lead_id"], self.request, {**{key: value for key, value in args.items() if key != "lead_id"}, "stage_source": "ai_manager"})
             return compact_lead(result)
         if name == "add_lead_note":
             from crm import add_lead_note

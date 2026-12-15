@@ -883,7 +883,7 @@ async def advance_run(db, run_id, deadline):
                 pending = (run.get("approval") or {}).get("status") == "pending"
                 subject = f"{'Approve today’s plan: ' if pending else ''}{(run.get('strategy') or {}).get('headline') or 'Your daily AI plan'} · {ws.get('name') or 'AI Manager'}"
                 link = plan_link(run, now) if pending else ""
-                report = {**await send_workspace_email(db, ws, recipient, subject, daily_brief_email(ws, run, actions, meetings, settings["timezone"], link)), "to": recipient}
+                report = {**await send_workspace_email(db, ws, recipient, subject, daily_brief_email(ws, run, actions, meetings, settings["timezone"], link), to_owner=True), "to": recipient}
             from models import Notification
             waiting = (run.get("approval") or {}).get("status") == "pending"
             from notifications_store import add_notification; await add_notification(db, Notification(workspace_id=run["workspace_id"], kind="info",
@@ -1324,7 +1324,7 @@ async def relay_lead_request(db, ws, lead, requests, now):
         return
     recipient = await owner_email(db, ws)
     if recipient:
-        await send_workspace_email(db, ws, recipient, f"{action['lead_name']} needs your answer", lead_request_admin_email(ws, action))
+        await send_workspace_email(db, ws, recipient, f"{action['lead_name']} needs your answer", lead_request_admin_email(ws, action), to_owner=True)
     await add_lead_note(db, ws_id, lead_id, "Asked on the call, passed to the owner:\n" + "\n".join(f"- {item}" for item in requests), "Lead request sent to the owner")
 
 

@@ -71,8 +71,9 @@ export default function SettingsUsage() {
       <div className="st-col">
         <section className="st-card" aria-label="More leads or team members"><h2>More leads or team members</h2>
           <p className="st-muted">Need extra leads or seats on your plan? Write to us and we will add them for you.</p>
-          {addons.length > 0 && <ul className="st-rows">{addons.map((addon) => <li key={addon.id}><span>{addon.label}<span>{money(region, addon.price)}/month{tax}</span></span></li>)}</ul>}
-          <div className="st-actions"><a className="st-btn" data-kind="primary" href={supportLink("More leads or team members")} target={onPhone() ? undefined : "_blank"} rel="noreferrer">Contact us</a><span className="st-muted">{SUPPORT_EMAIL}</span></div></section>
+          {addons.length > 0 && <ul className="st-rows st-addons">{addons.map((addon) => <li key={addon.id}><span>{addon.label}</span><span className="st-price">{money(region, addon.price)}<small>/month{tax}</small></span></li>)}</ul>}
+          <div className="st-contact"><a className="st-btn" data-kind="primary" href={supportLink("More leads or team members")} target={onPhone() ? undefined : "_blank"} rel="noreferrer">Contact us</a>
+            <span className="st-muted">or email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a></span></div></section>
         <section className="st-card"><h2>Invoices</h2>
           {plan.invoices.length === 0 ? <p className="st-muted">Invoices appear here after your first payment.</p> : <table className="st-table"><tbody>{plan.invoices.map((invoice) => <tr key={invoice.number}>
             <td>{day(invoice.date)}</td><td>{invoice.description}</td><td>{money({ symbol: { INR: "₹", USD: "$", GBP: "£", EUR: "€" }[invoice.currency] || `${invoice.currency} `, code: invoice.currency === "INR" ? "IN" : "" }, invoice.amount)}</td>

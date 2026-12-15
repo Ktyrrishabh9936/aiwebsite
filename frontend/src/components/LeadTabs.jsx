@@ -13,7 +13,7 @@ import LeadPlanCard from "./LeadPlanCard";
 import MetaAttribution from "./MetaAttribution";
 import QualificationReview from "./QualificationReview";
 import QualificationSummary from "./QualificationSummary";
-import { OpportunityField, Ownership, QualificationCard, TagChips } from "./LeadParts";
+import { OpportunityField, Ownership, QualificationCard, TagChips, stageMover } from "./LeadParts";
 import "../styles/salesmars.css";
 import "../pages/sections/Leads.css";
 import "../pages/sections/LeadDetail.css";
@@ -48,7 +48,7 @@ export function historyRows(lead, reminders = [], states = []) {
   const label = (key) => states.find((state) => state.key === key)?.label || String(key || "").replace(/_/g, " ");
   const notes = (lead.lead_notes || []).map((note, index) => ({ key: `n${note.id || index}`, title: historyTitle(note), text: (note.kind === "ai_call" ? callLine(note) : String(note.summary || note.body || "")).slice(0, 260), at: note.created_at,
     tone: note.kind === "ai_call" || note.call_key || note.kind === "qualification_engine" ? "call" : note.source === "ai_manager" ? "insight" : note.source === "email" ? "email" : undefined }));
-  const stages = (lead.stage_history || []).map((row, index) => ({ key: `s${index}`, title: "Stage changed", text: `${label(row.from)} → ${label(row.to)}${row.by ? ` · ${row.by}` : row.source === "bulk" ? " · bulk change" : ""}`, at: row.at, tone: "stage" }));
+  const stages = (lead.stage_history || []).map((row, index) => ({ key: `s${index}`, title: "Stage changed", text: `${label(row.from)} → ${label(row.to)}${row.source?.startsWith("ai") || row.by ? ` · ${stageMover(row)}` : row.source === "bulk" ? " · bulk change" : ""}`, at: row.at, tone: "stage" }));
   const done = reminders.filter((item) => item.status === "done").map((item) => ({ key: `r${item.id}`, title: "Follow-up completed", text: item.outcome ? `“${item.outcome}”` : item.title, at: item.completed_at || item.updated_at, tone: "done" }));
   return [...notes, ...stages, ...done].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 20);
 }
@@ -239,7 +239,7 @@ export default function LeadTabs({ wsId, base, lead, settings = {}, currency = "
           </div>
           {lead.status === "lost" && <LostReason key={`${lead.id}-${lead.lost_reason || ""}`} saved={lead.lost_reason || ""} disabled={trashed || busy === "lost"} onSave={saveLostReason} />}
           <Fields key={lead.id} base={base} lead={lead} fields={settings.fields || []} disabled={trashed} onLead={onLead} />
-          <div><p className="lt-sub">Tags</p>{member && !(lead.tags || []).length ? <p className="ld-muted">No tags. The owner adds tags.</p> : <TagChips wsId={wsId} lead={lead} library={settings.tag_library} disabled={trashed || member} onLibraryUpdated={(library) => onSettings({ ...settings, tag_library: library })} onUpdated={(updated) => onLead({ tags: unwrap(updated).tags })} />}</div>
+          {member && <div><p className="lt-sub">Tags</p>{!(lead.tags || []).length ? <p className="ld-muted">No tags. The owner adds tags.</p> : <TagChips wsId={wsId} lead={lead} library={settings.tag_library} disabled />}</div>}
         </section>
         <LeadAttribution lead={lead} />
         {member ? <section className="lx-card" aria-label="Assignment"><div className="lt-grid">

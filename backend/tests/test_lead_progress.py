@@ -54,3 +54,33 @@ def test_a_called_new_lead_is_not_told_to_make_first_contact():
     from crm_workspace import _follow_up_snapshot
     assert _follow_up_snapshot({"status": "new", "last_call_at": "2026-12-14T11:52:26+00:00"}, [])["suggested_action"] != "Make first contact"
     assert _follow_up_snapshot({"status": "new"}, [])["suggested_action"] == "Make first contact"
+
+
+def test_ai_stage_moves_are_written_to_the_stage_history_as_the_ai():
+    from lead_progress import split_stage_change
+    updates = {"status": "contacted", "tags": []}
+    push = split_stage_change(updates, {"status": "new"}, "ai_call")
+    entry = push["$push"]["stage_history"]["$each"][0]
+    assert (entry["from"], entry["to"], entry["by"], entry["source"]) == ("new", "contacted", "AI", "ai_call")
+    assert "_stage_change" not in updates
+    assert split_stage_change({"tags": []}, {"status": "new"}, "ai_call") == {}
+
+
+def test_emails_always_come_from_salesmars_and_owner_mail_names_the_workspace(monkeypatch):
+    import asyncio
+    import connectors
+    sent = []
+
+    async def fake_send(transport, to_email, subject, html_body, from_name="", reply_to=""):
+        sent.append((subject, from_name))
+
+    async def no_connector(db, ws_id, kind):
+        return None
+    monkeypatch.setattr(connectors, "smtp_send", fake_send)
+    monkeypatch.setattr(connectors, "get_connector", no_connector)
+    monkeypatch.setattr(connectors, "platform_smtp", lambda: {"from_email": "x@y.z"})
+    monkeypatch.delenv("SMTP_FROM_NAME", raising=False)
+    ws = {"_id": "w1", "name": "Royal Estates"}
+    asyncio.run(connectors.send_workspace_email(None, ws, "owner@example.com", "Your daily AI plan", "<p/>", to_owner=True))
+    asyncio.run(connectors.send_workspace_email(None, ws, "lead@example.com", "Your meeting is confirmed · Royal Estates", "<p/>"))
+    assert sent == [("Your daily AI plan · Royal Estates", "SalesMars by Arevei"), ("Your meeting is confirmed · Royal Estates", "SalesMars by Arevei")]
