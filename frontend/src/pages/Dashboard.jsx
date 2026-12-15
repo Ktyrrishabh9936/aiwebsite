@@ -17,6 +17,7 @@ export default function Dashboard() {
   const location = useLocation();
   const { user, logout } = useAuth();
   const choose = new URLSearchParams(location.search).get("choose") === "1";
+  const from = new URLSearchParams(location.search).get("from") || "";  // the workspace the owner came from
   const [workspaces, setWorkspaces] = useState(null);
   const [menu, setMenu] = useState(false);
   const [name, setName] = useState("");
@@ -56,6 +57,7 @@ export default function Dashboard() {
     <span className="wp-mark" aria-hidden="true">{mark(item.name)}</span>
     <span className="wp-text"><b>{item.name}</b>
       <span>{item.access_role === "owner" ? [typeof item.lead_count === "number" && `${item.lead_count} lead${item.lead_count === 1 ? "" : "s"}`, item.website_url].filter(Boolean).join(" · ") || "1 campaign" : `Shared by ${item.shared_by || "the workspace owner"}`}</span></span>
+    {item.id === from && <span className="wp-pill" data-current>Current</span>}
     {item.access_role !== "owner" && <span className="wp-pill">{ROLES[item.access_role] || "Shared"}</span>}
   </Link>;
 

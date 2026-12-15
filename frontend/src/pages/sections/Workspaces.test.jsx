@@ -5,7 +5,7 @@ import api from "../../lib/api";
 
 const mockNavigate = jest.fn();
 const WS = { id: "w1", name: "Website leads", currency: "INR", website_url: "https://northlight.studio/", model_id: "m", modules: { agency: true, real_estate: false } };
-jest.mock("react-router-dom", () => ({ useNavigate: () => mockNavigate, useOutletContext: () => ({ ws: WS, setWs: jest.fn(), refresh: jest.fn() }),
+jest.mock("react-router-dom", () => ({ useNavigate: () => mockNavigate, useSearchParams: () => [new URLSearchParams(), jest.fn()], useOutletContext: () => ({ ws: WS, setWs: jest.fn(), refresh: jest.fn() }),
   Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
 jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), post: jest.fn(), patch: jest.fn() } }));
 jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
@@ -26,7 +26,7 @@ test("cards show leads, sources and who shared a workspace, and Duplicate makes 
   await act(async () => root.render(<Workspaces />));
   await flush();
   const cards = [...container.querySelectorAll(".st-ws")];
-  expect(cards.map((card) => card.textContent)).toEqual(["Website leadsCurrentnorthlight.studio · Google Sheet + website form1,240 leadsOpenDuplicate", "Spring launchNo lead source connected yet1 leadOpenDuplicate", "Partner referralsSharedShared with you by Asha RaoOpen"]);
+  expect(cards.map((card) => card.textContent)).toEqual(["Website leadsCurrentnorthlight.studio · Google Sheet + website form1,240 leadsOpenEdit websiteDuplicate", "Spring launchNo lead source connected yet1 leadOpenEdit websiteDuplicate", "Partner referralsSharedShared with you by Asha RaoOpen"]);
   expect(cards[0].hasAttribute("data-current")).toBe(true);
   expect(cards[2].querySelector(".st-tag").getAttribute("data-tone")).toBe("shared");
   expect(container.textContent).not.toContain("coming soon");
@@ -45,4 +45,20 @@ test("Workspace modules shows the Real Estate and Agency cards and installs one,
   expect(container.querySelector('[data-testid="business-agency"]').textContent).toBe("AgencyActiveProducts and services linked to CRM opportunities and product stock.Deactivate");
   await act(async () => estate.querySelector("button").click());
   expect(api.patch).toHaveBeenCalledWith("/workspaces/w1", { modules: { real_estate: true, agency: true } });
+});
+
+test("Edit website checks the new link, saves it and re-trains the business brain", async () => {
+  api.patch.mockResolvedValue({ data: { ...WS, website_url: "https://northlight.co" } });
+  api.post.mockResolvedValue({ data: { ok: true } });
+  await act(async () => root.render(<Workspaces />));
+  await flush();
+  const card = container.querySelectorAll(".st-ws")[1];
+  await act(async () => [...card.querySelectorAll("button")].find((node) => node.textContent === "Edit website").click());
+  const input = document.querySelector('input[inputmode="url"]');
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+  await act(async () => { setter.call(input, "northlight.co"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+  await act(async () => input.form.requestSubmit ? input.form.requestSubmit() : input.form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  await flush();
+  expect(api.patch).toHaveBeenCalledWith("/workspaces/w3", { website_url: "northlight.co" });
+  expect(api.post).toHaveBeenCalledWith("/workspaces/w3/rebrain");
 });

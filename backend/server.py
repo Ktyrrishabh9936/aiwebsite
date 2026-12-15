@@ -372,10 +372,12 @@ async def workspace_bootstrap(ws_id: str, request: Request):
 @api.patch("/workspaces/{ws_id}")
 async def update_workspace(ws_id: str, request: Request, body: dict = Body(...)):
     user = await require_user(request)
-    await owned_workspace(ws_id, user)
+    ws = await owned_workspace(ws_id, user)
     updates = {k: v for k, v in body.items() if k in ("model_id", "name", "ai_qualification_config")}
     if isinstance(body.get("website_url"), str) and body["website_url"].strip():
-        updates["website_url"] = body["website_url"].strip()[:500]
+        url = body["website_url"].strip()[:500]
+        # A changed link is opened once first, so a mistyped one is caught here, as when the workspace was made.
+        updates["website_url"] = url if url == ws.get("website_url") else (await checked_site(url))[:500]
     if "modules" in body:
         from workspace_modules import clean_modules
         updates["modules"] = clean_modules(body["modules"])

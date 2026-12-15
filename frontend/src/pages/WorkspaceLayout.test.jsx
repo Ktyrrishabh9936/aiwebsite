@@ -70,9 +70,8 @@ test("the shell shows the sidebar, counts, trial card and switches workspace", a
   expect(container.querySelector('[data-testid="chat-widget"]')).not.toBeNull();   // Home has the same floating chat as every page
   expect(container.querySelector('[aria-label="Notifications, 1 recent"]')).not.toBeNull();
 
-  await act(async () => side.querySelector('[aria-label="Switch workspace"]').click());
-  await act(async () => [...side.querySelectorAll('[role="menuitemradio"]')].find((node) => node.textContent.includes("Second campaign")).click());
-  expect(mockNavigate).toHaveBeenCalledWith("/app/w/w2");
+  // The workspace button opens the full "Choose a workspace" page instead of a small dropdown.
+  expect(side.querySelector('a[aria-label$="Switch workspace"]').getAttribute("href")).toMatch(/^\/app\?choose=1&from=/);
 
   await act(async () => [...container.querySelectorAll("button")].find((node) => node.textContent === "AI mode").click());
   expect(container.querySelector('[data-testid="ai-mode"]')).not.toBeNull();
@@ -134,7 +133,7 @@ test("on a phone the menu button opens the sidebar as a drawer holding the mode,
   const opener = container.querySelector('[data-testid="drawer-open"]');
   expect(container.querySelector(".sh-top-phone").contains(opener)).toBe(true);
   expect(side.hasAttribute("data-open")).toBe(false);
-  expect(side.querySelector('[aria-label="Switch workspace"]')).not.toBeNull();
+  expect(side.querySelector('[aria-label$="Switch workspace"]')).not.toBeNull();
   expect(side.querySelector('[aria-label="Mode"]')).not.toBeNull();
   expect(side.querySelector('[data-testid="model-picker"]')).not.toBeNull();
   expect(side.querySelector('[data-testid="drawer-logout"]')).not.toBeNull();

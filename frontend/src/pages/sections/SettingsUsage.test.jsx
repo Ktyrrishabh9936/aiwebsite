@@ -8,7 +8,7 @@ import { startCheckout } from "../../lib/checkout";
 const mockNavigate = jest.fn();
 const mockSetWs = jest.fn();
 const WS = { id: "w1", name: "Website leads", currency: "INR", website_url: "https://northlight.studio/", model_id: "m", modules: { agency: true, real_estate: false } };
-jest.mock("react-router-dom", () => ({ useNavigate: () => mockNavigate, useOutletContext: () => ({ ws: WS, setWs: mockSetWs, refresh: jest.fn() }),
+jest.mock("react-router-dom", () => ({ useNavigate: () => mockNavigate, useSearchParams: () => [new URLSearchParams(), jest.fn()], useOutletContext: () => ({ ws: WS, setWs: mockSetWs, refresh: jest.fn() }),
   Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
 jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), post: jest.fn(), patch: jest.fn() } }));
 jest.mock("../../lib/checkout", () => ({ startCheckout: jest.fn(), openBillingPortal: jest.fn(), money: (region, value) => `${region?.symbol || ""}${Number(value).toLocaleString("en-IN")}`, moneyIn: (currency, value) => `₹${Number(value).toLocaleString("en-IN")}` }));

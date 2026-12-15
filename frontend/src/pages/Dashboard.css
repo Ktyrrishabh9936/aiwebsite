@@ -23,6 +23,7 @@
 .wp-text b { display: block; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wp-text span { display: block; font-size: 13px; color: var(--sm-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wp-pill { padding: 3px 10px; border-radius: var(--sm-radius-pill); border: 1px solid var(--sm-text-secondary); color: var(--sm-text-secondary); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.wp-pill[data-current] { border-color: var(--sm-mars-orange); color: var(--sm-mars-orange); }
 .wp-card { padding: 20px; border-radius: 18px; background: var(--sm-surface); border: 1px solid var(--sm-border); display: flex; flex-direction: column; gap: 14px; }
 .wp-card h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .wp-card > p { margin: -10px 0 0; font-size: 13px; line-height: 19px; color: var(--sm-text-secondary); }

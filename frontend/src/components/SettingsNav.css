@@ -47,7 +47,11 @@
 .st-banner b { color: var(--sm-warm-ivory); }
 .st-banner span { color: var(--sm-warning); }
 .st-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.st-ws { display: flex; flex-direction: column; gap: 6px; }
+.st-ws { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+/* A long pasted link must wrap inside the card, never push it wider than its column. */
+.st-ws h2, .st-ws p { overflow-wrap: anywhere; word-break: break-word; }
+.st-site { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.st-site b { overflow-wrap: anywhere; min-width: 0; }
 .st-ws-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .st-ws h2 { margin: 0; font-size: 16px; }
 .st-ws p { margin: 0; font-size: 13px; color: var(--sm-text-secondary); }

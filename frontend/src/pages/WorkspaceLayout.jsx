@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Outlet, useParams, useNavigate, Link, useLocation } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import api, { formatError } from "../lib/api";
+import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { SalesMarsLogo } from "../components/AuthLayout";
 import { ModelPicker } from "../components/ModelPicker";
@@ -105,43 +105,13 @@ function useDismiss(open, close) {
   return box;
 }
 
-function WorkspaceSwitcher({ ws, workspaces, compact, onPick, onNew, onOpen }) {
-  const [open, setOpen] = useState(false);
-  const box = useDismiss(open, useCallback(() => setOpen(false), []));
+/** The workspace button opens the full "Choose a workspace" page; switching and creating happen there. */
+function WorkspaceSwitcher({ ws, compact }) {
   const mark = <span className="sh-ws-mark">{(ws.name || "W").trim().charAt(0).toUpperCase()}</span>;
-  return <div className="sh-switch" ref={box}>
-    <button type="button" className={compact ? "sh-ws sh-ws-compact" : "sh-ws"} aria-label="Switch workspace" aria-haspopup="menu" aria-expanded={open} onClick={() => { if (!open) onOpen(); setOpen(!open); }}>
+  return <div className="sh-switch">
+    <Link className={compact ? "sh-ws sh-ws-compact" : "sh-ws"} to={`/app?choose=1&from=${ws.id}`} aria-label={`Workspace ${ws.name}. Switch workspace`}>
       {mark}{compact ? <span className="sh-ws-name">{ws.name}</span> : <span className="sh-ws-text"><span>Workspace · 1 campaign</span><span className="sh-ws-name">{ws.name}</span></span>}{chevron}
-    </button>
-    {open && <div className="sh-menu" role="menu">
-      {workspaces.map((item) => <button key={item.id} type="button" role="menuitemradio" aria-checked={item.id === ws.id} onClick={() => { setOpen(false); onPick(item.id); }}>
-        <span className="sh-ws-mark">{(item.name || "W").trim().charAt(0).toUpperCase()}</span>
-        <span className="sh-menu-text"><span>{item.name}</span><span>{item.access_role && item.access_role !== "owner" ? "Shared with you" : item.brain_status === "building" ? "Reading the website…" : item.website_url || "1 campaign"}</span></span>
-      </button>)}
-      <button type="button" role="menuitem" className="sh-menu-new" onClick={() => { setOpen(false); onNew(); }}>+ New workspace</button>
-    </div>}
-  </div>;
-}
-
-function NewWorkspace({ modelId, onClose, onCreated }) {
-  const [url, setUrl] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const submit = async (event) => {
-    event.preventDefault();
-    setBusy(true); setError("");
-    try { onCreated((await api.post("/workspaces", { website_url: url, model_id: modelId })).data); }
-    catch (e) { setError(formatError(e.response?.data?.detail || e.message)); setBusy(false); }
-  };
-  return <div className="sm sh-veil" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-    <form className="sh-dialog" role="dialog" aria-modal="true" aria-labelledby="sh-new-title" onSubmit={submit} data-testid="create-workspace-form">
-      <div><h2 id="sh-new-title">New workspace</h2><p>One workspace runs one campaign with its own AI agent. Your AI Manager reads the website to learn the business.</p></div>
-      <label className="sm-field" htmlFor="sh-new-url">Website
-        <input id="sh-new-url" className="sm-input" data-testid="workspace-url-input" type="text" inputMode="url" placeholder="yourcompany.com" value={url} onChange={(event) => setUrl(event.target.value)} autoFocus required /></label>
-      {error && <p role="alert" className="sm-alert">{error}</p>}
-      <div className="sh-dialog-actions"><button type="button" className="sm-sec" onClick={onClose}>Cancel</button>
-        <button type="submit" className="sm-pri" data-testid="create-workspace-submit" disabled={busy || !url.trim()}>{busy ? <><Loader2 size={16} className="sm-spin" />Creating…</> : "Create workspace"}</button></div>
-    </form>
+    </Link>
   </div>;
 }
 
@@ -184,7 +154,7 @@ export default function WorkspaceLayout() {
   const [notFound, setNotFound] = useState(false);
   const [agentMode, setAgentMode] = useState(false);
   const [agentVisited, setAgentVisited] = useState(false);
-  const [panel, setPanel] = useState(""); // "notes" | "account" | "new"
+  const [panel, setPanel] = useState(""); // "notes" | "account"
   // Phone: the sidebar opens as a drawer from the menu button in the top bar.
   const [drawer, setDrawer] = useState(false);
   const drawerRef = useRef(null);
@@ -193,7 +163,7 @@ export default function WorkspaceLayout() {
   const [due, setDue] = useState(0);
   const [plan, setPlan] = useState(null);
   const refreshInFlight = useRef(null);
-  const closePanel = useCallback(() => setPanel((current) => (current === "new" ? current : "")), []);
+  const closePanel = useCallback(() => setPanel(""), []);
   const notesBox = useDismiss(panel === "notes", closePanel);
   const accountBox = useDismiss(panel === "account", closePanel);
   const currentSection = location.pathname.split("/")[4] || "";
@@ -226,7 +196,6 @@ export default function WorkspaceLayout() {
   }, [queryClient, user?.id, wsId]);
 
   const loadNotes = useCallback(() => { api.get(`/workspaces/${wsId}/notifications`).then((r) => setNotes(r.data)).catch(() => {}); }, [wsId]);
-  const loadWorkspaces = useCallback(() => { api.get("/workspaces").then((r) => setWorkspaces(r.data)).catch(() => {}); }, []);
   // Numbers the shell shows: lead and follow-up counts, and the trial or plan card.
   const loadCounts = useCallback(() => {
     api.get(`/workspaces/${wsId}/crm/analytics/overview`).then((r) => setAnalytics(r.data)).catch(() => {});
@@ -277,13 +246,6 @@ export default function WorkspaceLayout() {
     queryClient.setQueryData(["workspace-bootstrap", user?.id, wsId], (current) => (current ? { ...current, workspace: r.data } : current));
     toast.success("Model updated");
   };
-  const workspaceCreated = (created) => {
-    toast.success("Workspace created. Your AI Manager is reading the website.");
-    setPanel("");
-    queryClient.invalidateQueries({ queryKey: ["workspace-bootstrap"] });
-    loadWorkspaces();
-    navigate(`/app/w/${created.id}`);
-  };
   const signOut = () => { queryClient.clear(); logout(); navigate("/"); };
   const buy = async (item) => {
     // The billing country is confirmed on the Plans page the first time someone pays.
@@ -315,7 +277,7 @@ export default function WorkspaceLayout() {
   </Link>;
   const trial = plan?.current?.plan === "free" ? plan.trial : null;
   const freeCalls = trial && ["active", "available"].includes(trial.status) ? `${trial.calls_left} free call${trial.calls_left === 1 ? "" : "s"}` : "";
-  const switcher = (compact) => <WorkspaceSwitcher ws={ws} workspaces={workspaces} compact={compact} onOpen={loadWorkspaces} onPick={(id) => navigate(`/app/w/${id}`)} onNew={() => setPanel("new")} />;
+  const switcher = (compact) => <WorkspaceSwitcher ws={ws} compact={compact} />;
   const initial = (user?.name || user?.email || "?").trim().charAt(0).toUpperCase();
   const ownHeader = !agentMode && OWN_HEADER.includes(currentSection);
   // Where an own-header page sits: its sidebar destination, then the page inside it.
@@ -414,7 +376,6 @@ export default function WorkspaceLayout() {
 
       </div>
 
-      {panel === "new" && <NewWorkspace modelId={ws.model_id} onClose={() => setPanel("")} onCreated={workspaceCreated} />}
       {isOwner && <LimitPrompt data={plan} onBuy={buy} />}
     </div>
   );

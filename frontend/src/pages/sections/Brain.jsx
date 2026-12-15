@@ -262,7 +262,8 @@ export default function Brain() {
             <p className="bn-strong">{source ? `From ${source}` : "No website yet"}</p>
             <p className="bn-muted" style={{ marginBottom: 12 }}>{building ? "Reading the website now. This takes about a minute." : ws.brain_status === "error" ? (ws.brain_error || "The website could not be read. Edit the brain here, or try again.")
               : `${brain._trained_at ? `Last trained ${shortDay(brain._trained_at)} · ` : ""}${pages} page${pages === 1 ? "" : "s"} read. Your edits here are kept when you re-train.`}</p>
-            <button type="button" className="bn-btn" data-testid="rebrain-btn" disabled={building || busy === "train" || !ws.website_url} onClick={retrain}>Re-train from website</button></section>
+            <div className="bn-actions"><button type="button" className="bn-btn" data-testid="rebrain-btn" disabled={building || busy === "train" || !ws.website_url} onClick={retrain}>Re-train from website</button>
+              {(!ws.access_role || ws.access_role === "owner") && <Link className="bn-btn" to={`${base}/settings/workspace?edit=website`}>{ws.website_url ? "Edit website" : "Add website"}</Link>}</div></section>
           <section id="bn-mem" className="bn-card" data-testid="brain-domain-decision_memory"><div className="bn-card-head"><h2>Decision memory</h2></div>
             <p className="bn-muted">What the AI Manager has learned from your calls and approvals.</p>
             <ul className="bn-list">{learned.map(([item, index]) => <li key={`learned-${index}`}><p>{item.text}</p><p><span>{[item.source, when(item.at)].filter(Boolean).join(" · ")}</span>
