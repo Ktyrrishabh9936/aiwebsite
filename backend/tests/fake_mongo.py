@@ -121,6 +121,12 @@ class Cursor:
     async def to_list(self, length=None):
         return deepcopy(self.docs[:length] if length else self.docs)
 
+    def __aiter__(self):
+        async def rows():
+            for doc in deepcopy(self.docs):
+                yield doc
+        return rows()
+
 
 class Collection:
     def __init__(self):
@@ -132,7 +138,12 @@ class Collection:
 
     async def find_one(self, query=None, projection=None, sort=None):
         found = self._find(query, sort)
-        return deepcopy(found[0]) if found else None
+        if not found:
+            return None
+        doc = deepcopy(found[0])
+        if projection and projection.get("_id") == 0:
+            doc.pop("_id", None)
+        return doc
 
     def find(self, query=None, projection=None):
         return Cursor(list(self._find(query)))
@@ -165,7 +176,11 @@ class Collection:
     async def find_one_and_update(self, query, update, sort=None, return_document=None, upsert=False):
         found = self._find(query, sort)
         if not found:
-            return None
+            if not upsert:
+                return None
+            await self.update_one(query, update, upsert=True)
+            found = self._find(query)
+            return deepcopy(found[0]) if return_document else None
         apply(found[0], update)
         return deepcopy(found[0])
 

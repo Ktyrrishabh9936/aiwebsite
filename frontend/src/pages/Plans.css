@@ -145,3 +145,8 @@
   .sm.pl-veil { padding: 12px; align-items: flex-start; }
   .pl-dialog { padding: 20px; }
 }
+
+/* Coupon discount in the billing dialog, and Remove beside a coupon not used yet. */
+.pl-quote div[data-discount] dd { color: var(--sm-success); }
+.sm .pl-coupon-remove { margin-left: 6px; font-size: 13px; color: var(--sm-text-secondary); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+.sm .pl-coupon-remove:hover:not(:disabled) { color: var(--sm-warm-ivory); }

@@ -32,8 +32,9 @@ const LIMITS = { grace_days: 15, plans: [{ plan: "free", name: "Free", team: 1, 
 const QUOTES = { open: 1, statuses: ["new", "contacted", "quoted", "won", "closed"], setup_prices: { IN: "₹78K / ₹45K / ₹25K" }, requests: [
   { id: "r1", kind: "setup_quote", title: "Done-for-you setup quote requested", plan: "growth", note: "Two campaigns", region: "IN", status: "new", admin_note: "", created_at: "2026-12-03T09:00:00+00:00", name: "Riya", email: "riya@northlight.studio", workspace: "Northlight" },
   { id: "r2", kind: "upgrade", title: "Plan upgrade requested", plan: "growth_pro", note: "", region: "US", status: "closed", admin_note: "Done", created_at: "2026-11-01T09:00:00+00:00", name: "Dev", email: "dev@homes.example", workspace: "" }] };
-const INVOICES = { payments_enabled: true, total: { INR: 10000 }, this_month: { INR: 5000 }, payers: 1, subscriptions: { growth: 1, growth_pro: 0 },
-  invoices: [{ number: "pay_1", payment_id: "pay_1", date: "2026-12-01T05:00:00+00:00", description: "Growth · December", amount: 5000, currency: "INR", tax_inclusive: false, name: "Riya", email: "riya@northlight.studio" }] };
+const INVOICES = { payments_enabled: true, total: { INR: 17700 }, this_month: { INR: 5900 }, tax_total: { INR: 2700 }, failed_this_month: 1, payers: 1, subscriptions: { growth: 1, growth_pro: 0 },
+  payments: [{ payment_id: "pay_1", date: "2026-12-01T05:00:00+00:00", description: "Growth · 1 Dec – 1 Jan", total: 5900, tax: 900, currency: "INR", status: "paid", status_text: "Paid", method_label: "Visa •••• 1450", name: "Riya", email: "riya@northlight.studio" },
+    { payment_id: "pay_2", date: "2026-12-02T05:00:00+00:00", description: "Growth · 2 Dec – 2 Jan", total: 5900, tax: 900, currency: "INR", status: "failed", status_text: "Failed", method_label: "UPI", name: "Dev", email: "dev@homes.example" }] };
 const PARTNERS = { totals: { partners: 1, codes: 1, users: 2, paid_users: 1 }, partners: [{ partner: "Kavya Iyer", users: 2, paid_users: 1, discount: { INR: 1000 },
   codes: [{ code: "KAVYA20", label: "20% off for 3 months", status: "active", used: 1, users: 2, paid_users: 1 }] }] };
 const DATA = { "/admin/metrics": METRICS, "/admin/workspaces": WORKSPACES, "/admin/plan-limits": LIMITS, "/admin/setup-quotes": QUOTES, "/admin/invoices": INVOICES, "/admin/partners": PARTNERS };
@@ -147,11 +148,13 @@ test("setup quotes shows open requests and saves a new status", async () => {
   expect(rows()).toHaveLength(2);
 });
 
-test("invoices show what was received, before tax", async () => {
+test("invoices show every payment with tax, method and status", async () => {
   await show(<AdminInvoices />);
   expect(current()).toBe("Invoices & GST");
-  expect([...container.querySelectorAll(".ac-stats > div")].map((box) => box.textContent)).toEqual(["Received this month₹5,000", "Received in total₹10,000", "Accounts that have paid1", "Auto-renewing now1 Growth · 0 Pro"]);
-  expect(rows()).toEqual(["1 Dec 2026Riyariya@northlight.studioGrowth · December₹5,000pay_1"]);
+  expect([...container.querySelectorAll(".ac-stats > div")].map((box) => box.textContent)).toEqual(["Received this month₹5,900", "Received in total₹17,700", "Tax collected₹2,700", "Failed this month1"]);
+  expect(rows()).toEqual(["1 Dec 2026Riyariya@northlight.studioGrowth · 1 Dec – 1 Janpay_1Visa •••• 1450₹5,900tax ₹900Paid",
+    "2 Dec 2026Devdev@homes.exampleGrowth · 2 Dec – 2 Janpay_2UPI₹5,900tax ₹900Failed"]);
+  expect(container.textContent).toContain("1 account has paid · auto-renewing now: 1 Growth · 0 Growth Pro");
   expect(container.textContent).toContain("merchant of record");
 });
 

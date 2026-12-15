@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
-import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
-import { money, openBillingPortal } from "../../lib/checkout";
+import { money, moneyIn } from "../../lib/checkout";
+import { downloadInvoice } from "./SettingsBilling";
 import { useAuth } from "../../context/AuthContext";
 import SettingsNav, { canManage } from "../../components/SettingsNav";
 import AIUsageDashboard from "../../components/AIUsageDashboard";
@@ -33,12 +33,6 @@ export default function SettingsUsage() {
   useEffect(() => { load(); }, [load]);
 
   const plansLink = `/app/plans?ws=${ws.id}`;
-  const download = async (invoice) => {
-    try {
-      const { data } = await api.get(`/plans/invoices/${invoice.payment_id}/pdf`, { responseType: "blob" });
-      const link = document.createElement("a"); link.href = URL.createObjectURL(data); link.download = `salesmars-${invoice.number}.pdf`; link.click(); URL.revokeObjectURL(link.href);
-    } catch { toast.error("The invoice could not be downloaded. Try again from Manage billing."); }
-  };
 
   if (!plan) return <div className="sm st"><SettingsNav ws={ws} current="usage" />{error ? <p role="alert" className="sm-alert">{error}</p> : <p className="st-muted">Loading your plan…</p>}</div>;
   const { region, current, limits, usage, trial, subscription } = plan;
@@ -60,7 +54,7 @@ export default function SettingsUsage() {
           <p>{paid ? `${subscription?.auto_renew ? "Renews" : "Paid until"} ${longDay(current.period_end)} · ${region.name} pricing` : trial && trial.status === "active" ? `${trial.days_left} day${trial.days_left === 1 ? "" : "s"} left · then the Free plan, without AI calls` : "CRM and AI Manager, without AI calls"}</p></div>
           <div className="st-actions"><Link className="st-btn" to={plansLink}>{paid ? "Change plan" : "See plans"}</Link>
             {current.plan !== "growth_pro" && <Link className="st-btn" data-kind="primary" to={plansLink}>{paid ? "Upgrade to Growth Pro" : "Choose a plan"}</Link>}
-            {subscription?.can_manage && <button type="button" className="st-btn" onClick={() => openBillingPortal().catch((e) => toast.error(e.message))}>Manage billing</button>}</div></section>
+            {subscription && <Link className="st-btn" to={`/app/w/${ws.id}/settings/billing`}>Manage billing</Link>}</div></section>
         <section className="st-card"><h2>This month</h2><div className="st-meters">
           <Meter label="Leads" used={usage.leads} limit={limits.leads} note={limits.leads ? `${leadShare}% used. Over ${limits.leads.toLocaleString()}, you get a ${plan.grace_days}-day grace period to add leads or upgrade.` : "No monthly lead limit on this plan."} />
           <Meter label="Team members" used={usage.team} limit={limits.team} />
@@ -74,10 +68,10 @@ export default function SettingsUsage() {
           {addons.length > 0 && <ul className="st-rows st-addons">{addons.map((addon) => <li key={addon.id}><span>{addon.label}</span><span className="st-price">{money(region, addon.price)}<small>/month{tax}</small></span></li>)}</ul>}
           <div className="st-contact"><a className="st-btn" data-kind="primary" href={supportLink("More leads or team members")} target={onPhone() ? undefined : "_blank"} rel="noreferrer">Contact us</a>
             <span className="st-muted">or email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a></span></div></section>
-        <section className="st-card"><h2>Invoices</h2>
-          {plan.invoices.length === 0 ? <p className="st-muted">Invoices appear here after your first payment.</p> : <table className="st-table"><tbody>{plan.invoices.map((invoice) => <tr key={invoice.number}>
-            <td>{day(invoice.date)}</td><td>{invoice.description}</td><td>{money({ symbol: { INR: "₹", USD: "$", GBP: "£", EUR: "€" }[invoice.currency] || `${invoice.currency} `, code: invoice.currency === "INR" ? "IN" : "" }, invoice.amount)}</td>
-            <td>{invoice.payment_id ? <button type="button" className="sm-link" onClick={() => download(invoice)}>{invoice.currency === "INR" ? "GST invoice" : "Invoice"}</button> : "—"}</td></tr>)}</tbody></table>}</section>
+        <section className="st-card" aria-labelledby="su-pay"><div className="st-head"><h2 id="su-pay">Recent payments</h2><Link to={`/app/w/${ws.id}/settings/billing`}>All payments and invoices</Link></div>
+          {plan.invoices.length === 0 ? <p className="st-muted">Payments and invoices appear here after your first payment.</p> : <table className="st-table"><tbody>{plan.invoices.slice(0, 3).map((invoice) => <tr key={invoice.number}>
+            <td>{day(invoice.date)}</td><td>{invoice.description}</td><td>{moneyIn(invoice.currency, invoice.amount)}</td>
+            <td>{invoice.payment_id ? <button type="button" className="sm-link" onClick={() => downloadInvoice(invoice.payment_id)}>{invoice.currency === "INR" ? "GST invoice" : "Invoice"}</button> : "—"}</td></tr>)}</tbody></table>}</section>
       </div>
     </div>
     <section className="st-card" id="ai-usage"><div className="st-head"><h2>AI usage detail</h2></div>

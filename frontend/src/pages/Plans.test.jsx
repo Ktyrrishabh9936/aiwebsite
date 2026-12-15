@@ -3,8 +3,9 @@ import { createRoot } from "react-dom/client";
 import Plans from "./Plans";
 import api from "../lib/api";
 
-jest.mock("react-router-dom", () => ({ useSearchParams: () => [new URLSearchParams("ws=w1"), jest.fn()], Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
-jest.mock("../lib/api", () => ({ __esModule: true, formatError: (value) => (typeof value === "string" ? value : value?.message || "error"), default: { get: jest.fn(), post: jest.fn() } }));
+let mockQuery = "ws=w1";
+jest.mock("react-router-dom", () => ({ useSearchParams: () => [new URLSearchParams(mockQuery), jest.fn()], Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
+jest.mock("../lib/api", () => ({ __esModule: true, formatError: (value) => (typeof value === "string" ? value : value?.message || "error"), default: { get: jest.fn(), post: jest.fn(), delete: jest.fn() } }));
 
 const REGION = { code: "IN", name: "India", currency: "INR", symbol: "₹", zone: "IST", tax_rate: 18, tax_name: "GST" };
 const ADDONS = [["leads_100", "growth", "+100 leads", 300], ["leads_200", "growth", "+200 leads", 450], ["member_1", "growth", "+1 team member", 500], ["member_3", "growth", "+3 team members", 1100],
@@ -25,7 +26,7 @@ beforeEach(() => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
 });
-afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMocks(); localStorage.clear(); });
+afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMocks(); localStorage.clear(); mockQuery = "ws=w1"; });
 
 test("shows the trial calls left, India prices with GST and the plan after trial", async () => {
   serve(state());
@@ -96,4 +97,52 @@ test("reaching the lead limit opens the grace-period prompt with add-ons for the
   expect(container.textContent).toContain("Growth · ₹5,000/month + 18% GST");
   await act(async () => button("Remind me later").click());
   expect(container.querySelector('[role="dialog"]')).toBeNull();
+});
+
+test("a pending coupon shows its discount at checkout and can be removed", async () => {
+  const coupon = { code: "PARTNER20", label: "20% off Growth for 3 months", percent: 20, plans: ["growth"], pending: true };
+  serve(state({ coupon }));
+  api.delete.mockResolvedValue({ data: state() });
+  await act(async () => root.render(<Plans />));
+  await flush();
+  await act(async () => button("Choose Growth").click());
+  await flush();
+  let dialog = container.querySelector('[role="dialog"]');
+  expect(dialog.querySelector("[data-discount]").textContent).toBe("Code PARTNER20 · 20% off−₹1,000");
+  expect(dialog.querySelector("[data-total]").textContent).toBe("First payment₹4,720");
+  await act(async () => button("Cancel").click());
+  await act(async () => button("Choose Growth Pro").click());
+  await flush();
+  dialog = container.querySelector('[role="dialog"]');
+  expect(dialog.querySelector("[data-discount]")).toBeNull();
+  expect(dialog.querySelector("[data-total]").textContent).toBe("Every month₹17,700");
+  await act(async () => button("Cancel").click());
+  await act(async () => button("Remove").click());
+  await flush();
+  expect(api.delete).toHaveBeenCalledWith("/plans/coupon");
+  expect(container.textContent).not.toContain("PARTNER20 applied");
+});
+
+test("back from the payment page, a paid charge shows a receipt with a link to billing", async () => {
+  mockQuery = "ws=w1&subscription_id=sub_1&status=active";
+  const paid = state({ current: { plan: "growth_pro", name: "Growth Pro", price: 15000, period_end: "2027-01-12T00:00:00+00:00", addons: [] }, trial: null,
+    subscription: { status: "active", auto_renew: true, can_manage: true },
+    last_payment: { payment_id: "pay_1", status: "paid", total: 17700, tax: 2700, currency: "INR", description: "Growth Pro · 12 Dec – 12 Jan" } });
+  serve(state());
+  api.post.mockResolvedValue({ data: paid });
+  await act(async () => root.render(<Plans />));
+  await flush();
+  expect(api.post).toHaveBeenCalledWith("/plans/dodo/sync", { subscription_id: "sub_1" });
+  expect(container.textContent).toContain("Payment received · ₹17,700 for Growth Pro.");
+  const link = [...container.querySelectorAll("a")].find((node) => node.textContent === "View billing and invoices");
+  expect(link.getAttribute("href")).toBe("/app/w/w1/settings/billing");
+});
+
+test("back from the payment page, a failed charge says why", async () => {
+  mockQuery = "ws=w1&subscription_id=sub_1&status=failed";
+  serve(state());
+  api.post.mockResolvedValue({ data: state({ last_payment: { payment_id: "pay_2", status: "failed", error: "Card declined", total: 5900, currency: "INR" } }) });
+  await act(async () => root.render(<Plans />));
+  await flush();
+  expect(container.querySelector('[role="alert"]').textContent).toContain("The payment did not go through: Card declined.");
 });

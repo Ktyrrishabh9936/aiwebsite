@@ -54,6 +54,7 @@ const Leads = lazy(() => import("./pages/sections/Leads"));
 const LeadDetail = lazy(() => import("./pages/sections/LeadDetail"));
 const Reports = lazy(() => import("./pages/sections/Reports"));
 const SettingsUsage = lazy(() => import("./pages/sections/SettingsUsage"));
+const SettingsBilling = lazy(() => import("./pages/sections/SettingsBilling"));
 const Workspaces = lazy(() => import("./pages/sections/Workspaces"));
 const FollowUps = lazy(() => import("./pages/sections/FollowUps"));
 const Brain = lazy(() => import("./pages/sections/Brain"));
@@ -145,6 +146,7 @@ function App() {
                   <Route path="follow-ups" element={<FollowUps />} />
                   <Route path="reports" element={<Reports />} />
                   <Route path="settings/usage" element={<SettingsUsage />} />
+                  <Route path="settings/billing" element={<SettingsBilling />} />
                   <Route path="settings/workspace" element={<Workspaces />} />
                   <Route path="sales-strategy" element={<Navigate to="../brain/strategy" replace />} />
                   <Route path="customers" element={<Customers />} />

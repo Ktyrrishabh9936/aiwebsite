@@ -83,7 +83,7 @@ const TITLES = { crm: "Lead", embed: "Blogs", ai: "AI control",
 const PARENTS = { crm: ["leads", "Leads"], ai: ["agents", "AI crew"] };
 // Screens that bring their own page header in the new design: the top bar shows where they sit, not a second title.
 const SUB_PAGES = { "daily-plan": "Today’s plan", customers: "Customers", "agents/autonomy": "Autonomy and daily run", "agents/voice": "Voice agent", "agents/automations": "Automations",
-  "brain/history": "Version history", "brain/strategy": "Sales strategy", "settings/usage": "Plan and usage", "settings/workspace": "Workspaces",
+  "brain/history": "Version history", "brain/strategy": "Sales strategy", "settings/usage": "Plan and usage", "settings/billing": "Billing", "settings/workspace": "Workspaces",
   "settings/voice": "Voice and channels", "settings/crm": "CRM settings", "settings/app": "App and alerts",
   "settings/sources/add": "Add source", "settings/sources/meta-sheet": "Meta ads and Google Sheet", "settings/sources/forms": "Landing page forms" };
 const OWN_HEADER = ["daily-plan", "leads", "follow-ups", "customers", "reports", "settings", "agents", "brain", "properties", "products-services"];
@@ -334,7 +334,7 @@ export default function WorkspaceLayout() {
       <button type="button" className="sh-avatar" data-testid="account-menu-btn" aria-label={user?.name || "Account"} aria-expanded={panel === "account"} onClick={() => setPanel(panel === "account" ? "" : "account")}>{initial}</button>
       {panel === "account" && <div className="sh-panel sh-account" role="dialog" aria-label="Account">
         <div className="sh-who"><b>{user?.name || "Account"}</b><span>{user?.email}</span></div>
-        <div className="sh-links"><Link to={`${base}/settings/usage`}>Plan and usage</Link><Link to={`/app/plans?ws=${wsId}`}>Plans and billing</Link>
+        <div className="sh-links"><Link to={`${base}/settings/usage`}>Plan and usage</Link><Link to={`${base}/settings/billing`}>Billing and invoices</Link><Link to={`/app/plans?ws=${wsId}`}>Plans</Link>
           <Link to={`${base}/settings/workspace`}>Workspaces</Link><Link to={`${base}/settings`}>Settings</Link>
           <a href={supportLink()} target="_blank" rel="noreferrer">Help and support</a></div>
         <div className="sh-model"><span>What’s new</span><ProductUpdates userId={user?.id} wsId={wsId} onExplore={(path) => { setPanel(""); navigate(path); }} /></div>
@@ -368,7 +368,7 @@ export default function WorkspaceLayout() {
           <Link className="sh-settings" to={`${base}/settings`} aria-current={active === "settings" ? "page" : undefined} data-testid="nav-settings">{ICONS.settings}Settings</Link>
           <div className="sh-drawer-only sh-drawer-account">
             <div className="sh-who"><span className="sh-avatar" aria-hidden="true">{initial}</span><span><b>{user?.name || "Account"}</b><span>{user?.email}</span></span></div>
-            <div className="sh-links"><Link to={`/app/plans?ws=${wsId}`}>Plans and billing</Link><Link to={`${base}/settings/workspace`}>Workspaces</Link>
+            <div className="sh-links"><Link to={`/app/plans?ws=${wsId}`}>Plans</Link><Link to={`${base}/settings/billing`}>Billing and invoices</Link><Link to={`${base}/settings/workspace`}>Workspaces</Link>
               <a href={supportLink()}>Help and support</a>
               {user?.role === "admin" && TOOLS.map(([to, label]) => <Link key={to} to={`${base}/${to}`}>{label}</Link>)}
               {user?.role === "admin" && <Link to="/app/admin/metrics">Admin</Link>}

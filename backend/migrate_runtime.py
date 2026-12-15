@@ -103,6 +103,8 @@ async def migrate():
         (db.workspace_memberships, [("workspace_id", 1), ("active", 1)], {}),                        # plan usage, team size
         (db.account_plans, "user_id", {}),                                                           # plan card, setup strip
         (db.plan_invoices, [("user_id", 1), ("date", -1)], {}),                                      # plan card
+        (db.plan_payments, [("payment_id", 1)], {"unique": True}),                                    # one row per Dodo payment
+        (db.plan_payments, [("user_id", 1), ("date", -1)], {}),                                       # billing page
         (db.google_sheet_connections, "workspace_id", {}),                                           # lead sources, sheet poller
         (db.workflows, [("kind", 1), ("status", 1)], {}),                                            # sheet poller
         (db.crm_sales_people, [("workspace_id", 1), ("active", 1)], {}),                             # team lists

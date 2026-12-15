@@ -6,6 +6,16 @@ export function money(region, value) {
   return `${region?.symbol || ""}${amount.toLocaleString(region?.code === "IN" ? "en-IN" : "en-US", { maximumFractionDigits: 2 })}`;
 }
 
+/** An amount in a currency code, e.g. ₹17,700 for INR or $169.00 for USD (payments and invoices). */
+export function moneyIn(currency, value) {
+  const amount = Number(value || 0);
+  const code = String(currency || "").toUpperCase();
+  if (code === "INR" || !code) return `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+  try {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency: code, minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: Number.isInteger(amount) ? 0 : 2 }).format(amount);
+  } catch { return `${code} ${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}`; }
+}
+
 /** "+ 18% GST" for regions that add tax, otherwise nothing. */
 export const taxNote = (region) => (region?.tax_rate ? ` + ${region.tax_rate}% ${region.tax_name}` : "");
 

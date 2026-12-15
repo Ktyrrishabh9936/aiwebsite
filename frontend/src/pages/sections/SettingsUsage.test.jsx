@@ -11,7 +11,7 @@ const WS = { id: "w1", name: "Website leads", currency: "INR", website_url: "htt
 jest.mock("react-router-dom", () => ({ useNavigate: () => mockNavigate, useOutletContext: () => ({ ws: WS, setWs: mockSetWs, refresh: jest.fn() }),
   Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
 jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), post: jest.fn(), patch: jest.fn() } }));
-jest.mock("../../lib/checkout", () => ({ startCheckout: jest.fn(), openBillingPortal: jest.fn(), money: (region, value) => `${region?.symbol || ""}${Number(value).toLocaleString("en-IN")}` }));
+jest.mock("../../lib/checkout", () => ({ startCheckout: jest.fn(), openBillingPortal: jest.fn(), money: (region, value) => `${region?.symbol || ""}${Number(value).toLocaleString("en-IN")}`, moneyIn: (currency, value) => `₹${Number(value).toLocaleString("en-IN")}` }));
 jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn(), message: jest.fn() } }));
 jest.mock("../../context/AuthContext", () => ({ useAuth: () => ({ user: { name: "Sarah Mitchell" } }) }));
 jest.mock("../../components/AIUsageDashboard", () => () => <div data-testid="ai-usage" />);
@@ -55,7 +55,8 @@ test("plan and usage shows the plan, this month's meters, add-ons for the plan a
   expect(document.querySelector('[aria-label="AI credits"]').getAttribute("aria-valuenow")).toBe("82");
   expect(text).toContain("+100 leads₹300/month + GST");
   expect(text).not.toContain("+5 team members");
-  expect(text).toContain("1 Dec 2026Growth · December₹5,000GST invoice");
+  expect(text).toContain("Recent paymentsAll payments and invoices1 Dec 2026Growth · December₹5,000GST invoice");
+  expect([...document.querySelectorAll("a")].find((link) => link.textContent === "Manage billing").getAttribute("href")).toBe("/app/w/w1/settings/billing");
   const contact = [...document.querySelectorAll("a")].find((link) => link.textContent === "Contact us");
   expect(contact.getAttribute("href")).toBe("https://mail.google.com/mail/?view=cm&fs=1&to=support%40arevei.com&su=More%20leads%20or%20team%20members");
   expect(text).toContain("support@arevei.com");

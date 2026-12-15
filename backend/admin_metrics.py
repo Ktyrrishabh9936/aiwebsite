@@ -442,24 +442,34 @@ async def update_setup_quote(request_id: str, request: Request, body: RequestUpd
 # ---------------------------------------------------------------- invoices
 @router.get("/invoices")
 async def invoices(request: Request):
+    """Every subscription payment Dodo reported, with tax, status and refunds. Totals count what was kept (paid minus refunded)."""
     db, _ = await plans.admin_user(request)
     now = plans.utcnow()
-    docs = await db.plan_invoices.find({}).sort("date", -1).to_list(2000)
+    docs = await db.plan_payments.find({}).sort("date", -1).to_list(2000)
     users = await people(db, [doc.get("user_id") for doc in docs])
     month = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
-    total, this_month = Counter(), Counter()
+    total, this_month, tax_total = Counter(), Counter(), Counter()
+    failed_this_month, payers = 0, set()
     out = []
     for doc in docs:
         user = users.get(doc.get("user_id")) or {}
-        currency = doc.get("currency") or "INR"
-        total[currency] += doc.get("amount") or 0
-        if (doc.get("date") or "") >= month:
-            this_month[currency] += doc.get("amount") or 0
-        out.append({"number": doc.get("number"), "payment_id": doc.get("payment_id"), "date": doc.get("date"), "description": doc.get("description") or "",
-                    "amount": doc.get("amount") or 0, "currency": currency, "tax_inclusive": bool(doc.get("tax_inclusive")),
+        row = plans.payment_out(doc)
+        currency = row["currency"] or "INR"
+        if row["invoice"]:
+            kept = row["total"] - float(doc.get("refunded") or 0)
+            total[currency] += kept
+            tax_total[currency] += row["tax"] if row["status"] == "paid" else 0
+            payers.add(doc.get("user_id"))
+            if (row["date"] or "") >= month:
+                this_month[currency] += kept
+        elif row["status"] == "failed" and (row["date"] or "") >= month:
+            failed_this_month += 1
+        out.append({**{key: row[key] for key in ("payment_id", "date", "description", "total", "tax", "currency", "status", "status_text", "method_label", "error")},
                     "name": user.get("name") or "", "email": user.get("email") or ""})
     subscriptions = Counter(plans.effective_plan(doc, now) for doc in await rows(db.account_plans) if doc.get("auto_renew"))
-    return {"invoices": out, "total": dict(total), "this_month": dict(this_month), "payers": len({doc.get("user_id") for doc in docs}),
+    rounded = lambda counter: {key: round(value, 2) for key, value in counter.items()}
+    return {"payments": out, "total": rounded(total), "this_month": rounded(this_month), "tax_total": rounded(tax_total),
+            "payers": len(payers), "failed_this_month": failed_this_month,
             "subscriptions": {key: subscriptions.get(key, 0) for key in plans.PAID}, "payments_enabled": plans.payments_ready()}
 
 

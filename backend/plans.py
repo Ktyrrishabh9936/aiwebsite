@@ -481,10 +481,21 @@ async def apply_subscription(db, data, event="", now=None):
     doc = await db.account_plans.find_one({"user_id": user_id}) or {}
     status = str(data.get("status") or "")
     update = {"dodo_subscription_id": data.get("subscription_id"), "dodo_status": status, "updated_at": now.isoformat(),
-              "auto_renew": status in LIVE_STATUSES and not data.get("cancel_at_next_billing_date")}
-    customer_id = (data.get("customer") or {}).get("customer_id")
-    if customer_id:
-        update["dodo_customer_id"] = customer_id
+              "auto_renew": status in LIVE_STATUSES and not data.get("cancel_at_next_billing_date"),
+              "cancel_at_period_end": bool(data.get("cancel_at_next_billing_date"))}
+    customer = data.get("customer") or {}
+    if customer.get("customer_id"):
+        update["dodo_customer_id"] = customer["customer_id"]
+    # What the billing page shows: who is billed, where, since when, and how many discounted months are left.
+    for ours, theirs in (("subscription_started_at", "created_at"), ("cancelled_at", "cancelled_at")):
+        if theirs in data:
+            update[ours] = (data.get(theirs) or "").replace("Z", "+00:00") or None
+    if "discount_cycles_remaining" in data:
+        update["discount_cycles_left"] = data.get("discount_cycles_remaining")
+    if isinstance(data.get("billing"), dict):
+        update["billing_details"] = {"country": data["billing"].get("country") or "", "zipcode": data["billing"].get("zipcode") or ""}
+    if customer.get("email") or customer.get("name"):
+        update["billing_name"], update["billing_email"] = customer.get("name") or "", customer.get("email") or ""
     if status in LIVE_STATUSES:
         by_product = {product: plan for plan, product in dodo_products().items() if product}
         plan = by_product.get(data.get("product_id")) or (data.get("metadata") or {}).get("plan") or doc.get("plan")
@@ -498,26 +509,178 @@ async def apply_subscription(db, data, event="", now=None):
             update["addons"] = [by_addon[row["addon_id"]] for row in data["addons"] if row.get("addon_id") in by_addon for _ in range(int(row.get("quantity") or 1))]
     await db.account_plans.update_one({"user_id": user_id}, {"$set": update, "$setOnInsert": {"user_id": user_id, "created_at": now.isoformat()}}, upsert=True)
 
-    if event in ("subscription.active", "subscription.renewed") and status in LIVE_STATUSES:
+    if event == "subscription.active" and status in LIVE_STATUSES:
         plan = update.get("plan") or doc.get("plan")
-        if event == "subscription.active":
-            # The checkout this subscription came from: count its coupon once and close the order.
-            order = await db.plan_orders.find_one_and_update({"user_id": user_id, "kind": "plan", "status": "created"},
-                                                             {"$set": {"status": "paid", "paid_at": now.isoformat()}}, sort=[("created_at", -1)])
-            coupon = (order or {}).get("coupon")
-            if coupon:
-                await db.coupons.update_one({"code": coupon["code"]}, {"$inc": {"used": 1}})
-                await db.account_plans.update_one({"user_id": user_id}, {"$set": {"coupon": {
-                    "code": coupon["code"], "label": coupon["label"], "plan": plan, "months_left": max(0, int(coupon.get("months") or 1) - 1)}}})
-        payment_id = data.get("payment_id") or ""
-        number = payment_id or f"{data.get('subscription_id')}-{now.strftime('%Y%m%d')}"
-        if not await db.plan_invoices.find_one({"number": number}):
-            currency = data.get("currency") or ""
-            await db.plan_invoices.insert_one({
-                "user_id": user_id, "number": number, "date": now.isoformat(), "payment_id": payment_id, "currency": currency,
-                "description": f"{PLANS.get(plan, {}).get('name', 'Plan')} · {now.strftime('%B')}",
-                "amount": from_minor(data.get("recurring_pre_tax_amount"), currency), "tax_inclusive": bool(data.get("tax_inclusive"))})
+        # The checkout this subscription came from: count its coupon once and close the order. Only the first
+        # caller (webhook or the return-page sync) finds the order still "created", so the coupon counts once.
+        order = await db.plan_orders.find_one_and_update({"user_id": user_id, "kind": "plan", "status": "created"},
+                                                         {"$set": {"status": "paid", "paid_at": now.isoformat(), "subscription_id": data.get("subscription_id")}},
+                                                         sort=[("created_at", -1)])
+        coupon = (order or {}).get("coupon")
+        if coupon:
+            await db.coupons.update_one({"code": coupon["code"]}, {"$inc": {"used": 1}})
+            await db.account_plans.update_one({"user_id": user_id}, {"$set": {"coupon": {
+                "code": coupon["code"], "label": coupon["label"], "plan": plan, "months_left": max(0, int(coupon.get("months") or 1) - 1)}}})
+    # Payments and invoices are recorded from Dodo's payment events (``record_payment``), which carry
+    # the amount actually charged, in the customer's currency, with the tax.
     return user_id
+
+
+# ---------------------------------------------------------------- payments and invoices
+# Dodo payment status -> ours. A payment that is refunded later keeps "paid" from Dodo and gets its refund state.
+PAYMENT_STATUS = {"succeeded": "paid", "failed": "failed", "cancelled": "cancelled", "processing": "processing",
+                  "requires_customer_action": "processing", "requires_merchant_action": "processing",
+                  "requires_payment_method": "failed", "requires_confirmation": "processing", "requires_capture": "processing",
+                  "partially_captured": "paid", "partially_captured_and_capturable": "paid"}
+STATUS_TEXT = {"paid": "Paid", "failed": "Failed", "cancelled": "Cancelled", "processing": "Processing",
+               "refunded": "Refunded", "partly_refunded": "Partly refunded"}
+CHARGE_TEXT = {"new": "", "renewal": "renewal", "subscription_update": "plan change", "on_demand": "extra charge"}
+NOTIFY_WITHIN = timedelta(days=2)       # older payments found by a sync are recorded quietly, without an email
+
+
+def short_day(iso):
+    try:
+        return datetime.fromisoformat(str(iso).replace("Z", "+00:00")).strftime("%d %b").lstrip("0")
+    except ValueError:
+        return ""
+
+
+def money_text(amount, currency):
+    symbol = {"INR": "₹", "USD": "$", "GBP": "£", "EUR": "€"}.get(currency, f"{currency} ")
+    return f"{symbol}{amount:,.2f}".replace(".00", "")
+
+
+def method_of(data):
+    """Card brand and last four digits, or the kind of payment (UPI, bank, wallet)."""
+    method = str(data.get("payment_method") or "").lower()
+    last4 = data.get("card_last_four") or ""
+    brand = str(data.get("card_network") or "").replace("_", " ").title()
+    if last4:
+        return {"kind": "card", "brand": brand or "Card", "last4": last4, "label": f"{brand or 'Card'} •••• {last4}"}
+    if method:
+        label = {"upi": "UPI", "card": "Card", "netbanking": "Net banking", "wallet": "Wallet"}.get(method, method.replace("_", " ").title())
+        return {"kind": method if method in ("card", "upi") else "other", "brand": "", "last4": "", "label": label}
+    return None
+
+
+async def plan_of_payment(db, data, user_id):
+    plan = (data.get("metadata") or {}).get("plan")
+    if plan in PAID:
+        return plan
+    doc = await db.account_plans.find_one({"user_id": user_id}, {"plan": 1}) or {}
+    return doc.get("plan") if doc.get("plan") in PAID else ""
+
+
+async def record_payment(db, data, now=None, notify=True):
+    """Save (or update) one Dodo payment for its account. Returns the saved row, or None if no account matches.
+
+    Each payment is one row in ``plan_payments`` keyed by its id, so a webhook and a sync can both see it safely.
+    A paid payment is the customer's invoice: Dodo, the merchant of record, issues the tax invoice PDF for it.
+    """
+    now = now or utcnow()
+    payment_id = str(data.get("payment_id") or "")
+    if not payment_id:
+        return None
+    user_id = await subscription_owner(db, data)
+    if not user_id:
+        logger.warning("Dodo payment %s matches no account", payment_id)
+        return None
+    currency = str(data.get("currency") or "").upper()
+    status = PAYMENT_STATUS.get(str(data.get("status") or ""), "processing")
+    refunded = sum(from_minor(row.get("amount"), currency) for row in (data.get("refunds") or []) if str(row.get("status") or "") == "succeeded")
+    total = from_minor(data.get("total_amount"), currency)
+    if status == "paid" and (refunded or data.get("refund_status")):
+        status = "refunded" if refunded >= total or data.get("refund_status") == "full" else "partly_refunded"
+    plan = await plan_of_payment(db, data, user_id)
+    period = (data.get("service_periods") or [{}])[0] or {}
+    when = f" · {short_day(period['starts_at'])} – {short_day(period['ends_at'])}" if period.get("starts_at") and period.get("ends_at") else ""
+    charge = CHARGE_TEXT.get(str(data.get("charge_type") or ""), "")
+    row = {"user_id": user_id, "payment_id": payment_id, "subscription_id": data.get("subscription_id") or "",
+           "status": status, "dodo_status": str(data.get("status") or ""), "currency": currency, "total": total, "refunded": round(refunded, 2),
+           "date": (data.get("created_at") or now.isoformat()).replace("Z", "+00:00"), "plan": plan,
+           "description": f"{PLANS.get(plan, {}).get('name', 'SalesMars plan')}{f' {charge}' if charge else ''}{when}",
+           "period_start": (period.get("starts_at") or "").replace("Z", "+00:00"), "period_end": (period.get("ends_at") or "").replace("Z", "+00:00"),
+           "method": method_of(data), "error": str(data.get("error_message") or "")[:300] if status == "failed" else "",
+           "discount_id": data.get("discount_id") or "", "updated_at": now.isoformat()}
+    if data.get("tax") is not None:   # the payment list leaves tax out; never overwrite a known tax with nothing
+        row["tax"] = from_minor(data.get("tax"), currency)
+    saved = await db.plan_payments.find_one_and_update(
+        {"payment_id": payment_id}, {"$set": row, "$setOnInsert": {"created_at": now.isoformat()}}, upsert=True, return_document=True)
+    saved = saved or {**row}
+    if notify and status in ("paid", "failed") and now - datetime.fromisoformat(row["date"]) < NOTIFY_WITHIN:
+        # Claim the email for this status first, so a webhook and a sync never both send it.
+        claimed = await db.plan_payments.update_one({"payment_id": payment_id, "emailed": {"$ne": status}}, {"$set": {"emailed": status}})
+        if claimed.modified_count:
+            await payment_email(db, saved)
+    return saved
+
+
+async def payment_email(db, payment):
+    """Receipt for a paid charge, or a heads-up that a charge failed, to the account owner."""
+    user = await db.users.find_one({"_id": ObjectId(payment["user_id"])}, {"email": 1, "name": 1}) if ObjectId.is_valid(payment["user_id"]) else None
+    if not (user or {}).get("email"):
+        return
+    amount = money_text(payment["total"], payment["currency"])
+    name = html.escape(user.get("name") or "there")
+    link = app_url("/app/plans")
+    method = (payment.get("method") or {}).get("label") or ""
+    if payment["status"] == "paid":
+        rows = [("Amount paid", amount), ("Tax included", money_text(payment.get("tax") or 0, payment["currency"])), ("For", payment["description"]),
+                ("Paid with", method), ("Payment id", payment["payment_id"])]
+        body = (f'<p style="margin:0 0 14px">Hi {name}, thank you. We received your payment of <b>{amount}</b>.</p>'
+                + detail_table(rows) + '<p style="margin:14px 0 0">Your tax invoice is ready to download in SalesMars under Settings › Billing.</p>')
+        send_email_background(user["email"], f"Payment received: {amount} for SalesMars", _base_email("Payment received", "Billing", body, "View billing", link))
+    else:
+        reason = html.escape(payment.get("error") or "Your bank or card provider declined it.")
+        body = (f'<p style="margin:0 0 14px">Hi {name}, a payment of <b>{amount}</b> for {html.escape(payment["description"])} did not go through.</p>'
+                f'<p style="margin:0 0 14px">{reason} Nothing was charged. Update your payment method in SalesMars under Settings › Billing so your plan keeps running.</p>')
+        send_email_background(user["email"], "Your SalesMars payment did not go through", _base_email("Payment failed", "Billing", body, "Update payment method", link))
+
+
+SYNC_EVERY = timedelta(minutes=10)
+
+
+async def sync_account(db, user_id, now=None, force=False):
+    """Read the account's subscription and payments from Dodo, so the app never waits on a missed webhook."""
+    now = now or utcnow()
+    doc = await db.account_plans.find_one({"user_id": str(user_id)}) or {}
+    subscription = doc.get("dodo_subscription_id")
+    if not subscription or not dodo_key():
+        return doc
+    if not force and doc.get("synced_at") and now - datetime.fromisoformat(doc["synced_at"]) < SYNC_EVERY:
+        return doc
+    await db.account_plans.update_one({"_id": doc["_id"]}, {"$set": {"synced_at": now.isoformat()}})
+    try:
+        data = (await dodo("GET", f"/subscriptions/{subscription}")).json()
+        await apply_subscription(db, {**data, "metadata": {**(data.get("metadata") or {}), "user_id": str(user_id)}}, "subscription.updated", now)
+        listed = (await dodo("GET", "/payments", params={"subscription_id": subscription, "page_size": 50})).json().get("items") or []
+        known = {row["payment_id"]: row for row in await db.plan_payments.find({"user_id": str(user_id)}, {"payment_id": 1, "tax": 1, "dodo_status": 1}).to_list(500)}
+        for item in listed:
+            seen = known.get(item.get("payment_id"))
+            if seen and "tax" in seen and seen.get("dodo_status") == item.get("status") and not item.get("refund_status"):
+                continue
+            # The list leaves out the tax and refunds; read the full payment once.
+            full = (await dodo("GET", f"/payments/{item['payment_id']}")).json()
+            await record_payment(db, {**full, "metadata": {**(full.get("metadata") or {}), "user_id": str(user_id)}}, now)
+    except HTTPException:
+        pass   # Dodo unreachable: show what we have; the webhook brings it in line
+    return await db.account_plans.find_one({"user_id": str(user_id)}) or {}
+
+
+def payment_out(row):
+    total, tax = float(row.get("total") or 0), float(row.get("tax") or 0)
+    return {"payment_id": row["payment_id"], "date": row.get("date"), "description": row.get("description") or "", "plan": row.get("plan") or "",
+            "total": total, "tax": tax, "subtotal": round(total - tax, 2), "currency": row.get("currency") or "",
+            "status": row.get("status") or "processing", "status_text": STATUS_TEXT.get(row.get("status"), "Processing"),
+            "method_label": (row.get("method") or {}).get("label") or "", "error": row.get("error") or "", "refunded": row.get("refunded") or 0,
+            "invoice": row.get("status") in ("paid", "refunded", "partly_refunded")}
+
+
+def invoice_row(row):
+    """The short invoice line used on Plan & usage."""
+    out = payment_out(row)
+    return {"number": out["payment_id"], "payment_id": out["payment_id"], "date": out["date"], "description": out["description"],
+            "amount": out["total"], "tax": out["tax"], "currency": out["currency"]}
 
 
 # ---------------------------------------------------------------- API
@@ -525,11 +688,11 @@ async def plan_state(db, request, user, workspace_id=None, country=None):
     now = utcnow()
     user_id = str(user["_id"])
     # Prices, the account's plan, its usage and its invoices do not depend on each other: one round trip, not four.
-    _, doc, (usage, workspace_ids), invoices = await asyncio.gather(
+    _, doc, (usage, workspace_ids), payments = await asyncio.gather(
         refresh_regions(db),
         db.account_plans.find_one({"user_id": user_id}),
         account_usage(db, user["_id"], now),
-        db.plan_invoices.find({"user_id": user_id}, {"_id": 0, "user_id": 0, "order_id": 0}).sort("date", -1).to_list(24))
+        db.plan_payments.find({"user_id": user_id}).sort("date", -1).to_list(24))
     region = region_for(request, user, country or (doc or {}).get("billing_country"))
     plan = effective_plan(doc, now)
     limits = limits_for(doc, now)
@@ -546,6 +709,7 @@ async def plan_state(db, request, user, workspace_id=None, country=None):
     coupon = (doc or {}).get("coupon") or None
     if coupon and int(coupon.get("months_left") or 0) <= 0:
         coupon = None
+    coupon_doc = await db.coupons.find_one({"code": coupon["code"]}, {"kind": 1, "value": 1, "plans": 1}) if coupon else None
     subscribed = bool((doc or {}).get("dodo_subscription_id")) and plan != "free"
     return {
         **catalogue(region),
@@ -555,8 +719,11 @@ async def plan_state(db, request, user, workspace_id=None, country=None):
         "trial": trial, "limits": limits, "usage": usage,
         "ai_credits": credits,
         "grace": grace,
-        "coupon": {"code": coupon["code"], "label": coupon["label"], "plan": coupon.get("plan")} if coupon else None,
-        "invoices": invoices, "payments_enabled": payments_ready(), "grace_days": GRACE_DAYS,
+        "coupon": {"code": coupon["code"], "label": coupon["label"], "plan": coupon.get("plan"), "pending": bool(coupon.get("pending")),
+                   "percent": float(coupon_doc["value"]) if (coupon_doc or {}).get("kind") == "percent" else None,
+                   "plans": (coupon_doc or {}).get("plans") or list(PAID)} if coupon else None,
+        "invoices": [invoice_row(row) for row in payments if row.get("status") in ("paid", "refunded", "partly_refunded")],
+        "last_payment": payment_out(payments[0]) if payments else None, "payments_enabled": payments_ready(), "grace_days": GRACE_DAYS,
         # A subscription renews by itself until the customer cancels it in the billing portal.
         "subscription": {"status": doc.get("dodo_status") or "", "auto_renew": bool(doc.get("auto_renew")),
                          "can_manage": bool(doc.get("dodo_customer_id"))} if subscribed else None,
@@ -591,6 +758,15 @@ async def apply_coupon(request: Request, body: CouponBody):
     await db.account_plans.update_one({"user_id": str(user["_id"])}, {"$set": {"coupon": saved, "updated_at": utcnow().isoformat()},
                                                                       "$setOnInsert": {"user_id": str(user["_id"]), "plan": "free", "created_at": utcnow().isoformat()}}, upsert=True)
     return {"code": coupon["code"], "label": saved["label"], "plans": coupon.get("plans") or list(PAID)}
+
+
+@router.delete("/coupon")
+async def remove_coupon(request: Request):
+    """Take off a code the customer applied but has not paid with yet."""
+    db = _db(request)
+    user = await get_current_user(request, db)
+    await db.account_plans.update_one({"user_id": str(user["_id"]), "coupon.pending": True}, {"$unset": {"coupon": ""}})
+    return await plan_state(db, request, user)
 
 
 class CheckoutBody(BaseModel):
@@ -654,14 +830,13 @@ async def checkout(request: Request, body: CheckoutBody):
 
     if body.addon:
         raise HTTPException(409, "Add-ons need a running subscription. Choose your plan first.")
-    coupon, codes = None, []
+    coupon = None
     saved = doc.get("coupon") or {}
     if saved.get("code") and int(saved.get("months_left") or 0) > 0:
         try:
             found = await find_coupon(db, saved["code"], body.plan, region, now)
-            if found.get("dodo_discount_id"):
+            if await ensure_dodo_discount(db, found):
                 coupon = {"code": found["code"], "label": coupon_label(found), "months": found.get("months") or 1}
-                codes = [found["code"]]
         except HTTPException:
             pass
     session = {"product_cart": [{"product_id": dodo_products()[body.plan], "quantity": 1}],
@@ -669,8 +844,8 @@ async def checkout(request: Request, body: CheckoutBody):
                "return_url": app_url("/app/plans"), "metadata": {"user_id": user_id, "plan": body.plan}}
     if COUNTRY_REGION.get(country) or re.fullmatch(r"[A-Z]{2}", country) and country != "ZZ":
         session["billing_address"] = {"country": country}
-    if codes:
-        session["discount_codes"] = codes
+    if coupon:
+        session["discount_code"] = coupon["code"]   # Dodo checks the code and takes it off on its payment page
     created = (await dodo("POST", "/checkouts", json=session)).json()
     if not created.get("checkout_url"):
         raise HTTPException(502, "The payment page could not be opened. Try again.")
@@ -698,7 +873,9 @@ async def sync_subscription(request: Request, body: SyncBody):
             mine = str((data.get("metadata") or {}).get("user_id") or "") == str(user["_id"]) \
                 or str((data.get("customer") or {}).get("email") or "").lower() == str(user.get("email") or "").lower()
             if mine:
-                await apply_subscription(db, {**data, "metadata": {**(data.get("metadata") or {}), "user_id": str(user["_id"])}}, "subscription.active")
+                await apply_subscription(db, {**data, "metadata": {**(data.get("metadata") or {}), "user_id": str(user["_id"])}},
+                                         "subscription.active" if data.get("status") in LIVE_STATUSES else "subscription.updated")
+                await sync_account(db, str(user["_id"]), force=True)
         except HTTPException:
             pass  # the webhook will bring the plan in line
     return await plan_state(db, request, user)
@@ -722,6 +899,14 @@ async def dodo_webhook(request: Request):
     kind, data = str(event.get("type") or ""), event.get("data") or {}
     if kind.startswith("subscription.") and data.get("subscription_id"):
         await apply_subscription(db, data, kind)
+    elif kind.startswith("payment.") and data.get("payment_id"):
+        await record_payment(db, data)
+    elif (kind.startswith("refund.") or kind.startswith("dispute.")) and data.get("payment_id"):
+        # A refund or dispute changes what was paid: read the payment again with its refunds.
+        try:
+            await record_payment(db, (await dodo("GET", f"/payments/{data['payment_id']}")).json(), notify=False)
+        except HTTPException:
+            pass
     return {"ok": True}
 
 
@@ -737,11 +922,107 @@ async def billing_portal(request: Request):
     return {"url": link.get("link")}
 
 
+SUBSCRIPTION_TEXT = {"active": ("Active", "ok"), "on_hold": ("Payment failed", "error"), "past_due": ("Payment overdue", "error"),
+                     "failed": ("Payment failed", "error"), "pending": ("Waiting for payment", "warn"), "paused": ("Paused", "muted"),
+                     "cancelled": ("Cancelled", "muted"), "expired": ("Ended", "muted")}
+
+
+def day_text(iso):
+    try:
+        return datetime.fromisoformat(str(iso)).strftime("%d %b %Y").lstrip("0")
+    except ValueError:
+        return ""
+
+
+async def billing_state(db, user, now=None):
+    """Everything the Billing page shows: the subscription, the card, the billing details and every payment."""
+    now = now or utcnow()
+    user_id = str(user["_id"])
+    doc = await sync_account(db, user_id, now)
+    payments = await db.plan_payments.find({"user_id": user_id}).sort("date", -1).to_list(100)
+    plan = effective_plan(doc, now)
+    subscription = None
+    if doc.get("dodo_subscription_id"):
+        status = doc.get("dodo_status") or ""
+        text, tone = SUBSCRIPTION_TEXT.get(status, (status.replace("_", " ").title() or "Unknown", "muted"))
+        if status == "active" and doc.get("cancel_at_period_end"):
+            text, tone = f"Cancels on {day_text(doc.get('period_end'))}", "warn"
+        paid = next((row for row in payments if row.get("status") == "paid" and row.get("subscription_id") == doc["dodo_subscription_id"]), None)
+        coupon = doc.get("coupon") if (doc.get("coupon") or {}).get("code") and not doc["coupon"].get("pending") else None
+        cycles = doc.get("discount_cycles_left")
+        subscription = {
+            "id": doc["dodo_subscription_id"], "status": status, "status_text": text, "tone": tone,
+            "plan": doc.get("plan") or "", "plan_name": PLANS.get(doc.get("plan"), {}).get("name", ""),
+            "started_at": doc.get("subscription_started_at") or doc.get("period_start"), "period_start": doc.get("period_start"),
+            "period_end": doc.get("period_end"), "cancel_at_period_end": bool(doc.get("cancel_at_period_end")), "auto_renew": bool(doc.get("auto_renew")),
+            "amount": {key: value for key, value in payment_out(paid).items() if key in ("total", "tax", "subtotal", "currency")} if paid else None,
+            "coupon": {"code": coupon["code"], "label": coupon.get("label") or "", "cycles_left": cycles if cycles is not None else coupon.get("months_left")} if coupon else None,
+            "can_manage": bool(doc.get("dodo_customer_id"))}
+    granted = None
+    if plan != "free" and not subscription:
+        granted = {"plan": plan, "plan_name": PLANS[plan]["name"], "period_end": doc.get("period_end")}
+    method = next((row.get("method") for row in payments if row.get("status") == "paid" and row.get("method")), None)
+    details = doc.get("billing_details") or {}
+    return {"payments_enabled": payments_ready(), "plan": {"id": plan, "name": PLANS[plan]["name"]},
+            "subscription": subscription, "granted": granted, "payment_method": method,
+            "billing": {"name": doc.get("billing_name") or user.get("name") or "", "email": doc.get("billing_email") or user.get("email") or "",
+                        "country": details.get("country") or doc.get("billing_country") or "", "zipcode": details.get("zipcode") or ""},
+            "payments": [payment_out(row) for row in payments]}
+
+
+@router.get("/billing")
+async def get_billing(request: Request):
+    db = _db(request)
+    user = await get_current_user(request, db)
+    return await billing_state(db, user)
+
+
+class CancelBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(default="", max_length=500)
+
+
+async def running_subscription(db, user):
+    doc = await db.account_plans.find_one({"user_id": str(user["_id"])}) or {}
+    if not doc.get("dodo_subscription_id") or not dodo_key():
+        raise HTTPException(409, "There is no subscription to change")
+    return doc
+
+
+@router.post("/subscription/cancel")
+async def cancel_subscription(request: Request, body: CancelBody):
+    """Stop the renewal. The plan keeps running until the end of the month already paid for."""
+    db = _db(request)
+    user = await get_current_user(request, db)
+    doc = await running_subscription(db, user)
+    data = (await dodo("PATCH", f"/subscriptions/{doc['dodo_subscription_id']}", json={"cancel_at_next_billing_date": True})).json()
+    await apply_subscription(db, {**data, "metadata": {**(data.get("metadata") or {}), "user_id": str(user["_id"])}}, "subscription.updated")
+    await db.account_plans.update_one({"_id": doc["_id"]}, {"$set": {"cancel_reason": body.reason.strip(), "cancel_requested_at": utcnow().isoformat()}})
+    if body.reason.strip():
+        send_email_background(REQUEST_EMAIL, "SalesMars: subscription cancelled", _base_email("Subscription cancelled", "Billing", detail_table(
+            [("Name", user.get("name") or ""), ("Email", user.get("email") or ""), ("Plan", PLANS.get(doc.get("plan"), {}).get("name", "")),
+             ("Ends on", day_text(doc.get("period_end"))), ("Reason", body.reason.strip())])))
+    return await billing_state(db, user)
+
+
+@router.post("/subscription/resume")
+async def resume_subscription(request: Request):
+    """Undo a cancellation before the month ends: the plan renews again as before."""
+    db = _db(request)
+    user = await get_current_user(request, db)
+    doc = await running_subscription(db, user)
+    if doc.get("dodo_status") not in LIVE_STATUSES:
+        raise HTTPException(409, "This subscription has ended. Choose a plan again on the Plans page.")
+    data = (await dodo("PATCH", f"/subscriptions/{doc['dodo_subscription_id']}", json={"cancel_at_next_billing_date": False})).json()
+    await apply_subscription(db, {**data, "metadata": {**(data.get("metadata") or {}), "user_id": str(user["_id"])}}, "subscription.updated")
+    return await billing_state(db, user)
+
+
 @router.get("/invoices/{payment_id}/pdf")
 async def invoice_pdf(payment_id: str, request: Request):
     db = _db(request)
     user = await get_current_user(request, db)
-    if not re.fullmatch(r"[A-Za-z0-9_-]{4,80}", payment_id) or not await db.plan_invoices.find_one({"user_id": str(user["_id"]), "payment_id": payment_id}):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{4,80}", payment_id) or not await db.plan_payments.find_one({"user_id": str(user["_id"]), "payment_id": payment_id, "status": {"$in": ["paid", "refunded", "partly_refunded"]}}):
         raise HTTPException(404, "Invoice not found")
     pdf = await dodo("GET", f"/invoices/payments/{payment_id}")
     return Response(pdf.content, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="salesmars-{payment_id}.pdf"'})
@@ -915,20 +1196,39 @@ async def save_coupon(request: Request, body: CouponInput):
     if any(region not in REGIONS for region in regions):
         raise HTTPException(422, "Choose regions from Region pricing, for example IN or US")
     fields = {**body.model_dump(), "code": code, "countries": regions, "partner": body.partner.strip(), "updated_at": utcnow().isoformat()}
+    if dodo_key() and body.kind != "percent":
+        # The payment page applies the discount, and one fixed amount cannot fit every currency.
+        raise HTTPException(422, "Online checkout takes percentage discounts only. Write the discount as a percentage, for example 30%.")
     existing = await db.coupons.find_one({"code": code}) or {}
-    if dodo_key() and not existing.get("dodo_discount_id"):
-        # The payment page applies the discount, so the code must exist there as well.
-        if body.kind != "percent":
-            raise HTTPException(422, "Online checkout takes percentage discounts only. Write the discount as a percentage, for example 30%.")
-        products = [dodo_products()[plan] for plan in (body.plans or PAID) if dodo_products().get(plan)]
-        discount = {"type": "percentage", "amount": int(round(body.value * 100)), "code": code, "name": code, "subscription_cycles": body.months}
-        if products:
-            discount["restricted_to"] = products
-        if body.max_uses:
-            discount["usage_limit"] = body.max_uses
-        if body.expires_at:
-            discount["expires_at"] = body.expires_at
-        fields["dodo_discount_id"] = (await dodo("POST", "/discounts", json=discount)).json().get("discount_id") or "created"
+    coupon = {**existing, **fields}
+    await ensure_dodo_discount(db, coupon, save=False)   # create it on Dodo, or bring the Dodo copy in line
+    if coupon.get("dodo_discount_id"):
+        fields["dodo_discount_id"] = coupon["dodo_discount_id"]
     await db.coupons.update_one({"code": code}, {"$set": fields, "$setOnInsert": {"used": 0, "created_at": utcnow().isoformat(),
                                                                                 "created_by": str(user["_id"])}}, upsert=True)
     return await db.coupons.find_one({"code": code}, {"_id": 0})
+
+
+def dodo_discount_body(coupon, now=None):
+    """Our coupon as a Dodo discount. A coupon that is off expires on Dodo now, so its code stops working there too."""
+    products = [dodo_products()[plan] for plan in (coupon.get("plans") or PAID) if dodo_products().get(plan)]
+    expires = coupon.get("expires_at") or None
+    if not coupon.get("active", True):
+        expires = (now or utcnow()).isoformat()
+    return {"type": "percentage", "amount": int(round(float(coupon["value"]) * 100)), "code": coupon["code"], "name": coupon["code"],
+            "subscription_cycles": int(coupon.get("months") or 1), "restricted_to": products,
+            "usage_limit": coupon.get("max_uses") or None, "expires_at": expires}
+
+
+async def ensure_dodo_discount(db, coupon, save=True):
+    """Make sure the payment page knows this code with the same terms. Returns False when it cannot be used online."""
+    if not dodo_key() or coupon.get("kind") != "percent":
+        return False
+    body = dodo_discount_body(coupon)
+    if coupon.get("dodo_discount_id") and coupon["dodo_discount_id"] != "created":
+        await dodo("PATCH", f"/discounts/{coupon['dodo_discount_id']}", json={key: value for key, value in body.items() if key != "code"})
+    else:
+        coupon["dodo_discount_id"] = (await dodo("POST", "/discounts", json={key: value for key, value in body.items() if value is not None})).json().get("discount_id")
+        if save and coupon.get("dodo_discount_id"):
+            await db.coupons.update_one({"code": coupon["code"]}, {"$set": {"dodo_discount_id": coupon["dodo_discount_id"]}})
+    return bool(coupon.get("dodo_discount_id"))

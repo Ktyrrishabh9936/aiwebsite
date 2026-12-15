@@ -157,11 +157,13 @@ def test_setup_quote_requests_are_listed_and_their_status_changes():
 def test_invoices_and_partner_codes_are_read_from_payments_and_coupons():
     async def scenario(db, client):
         _, _, riya = await seed(db)
-        await db.plan_invoices.insert_one({"user_id": riya, "number": "pay_1", "payment_id": "pay_1", "date": iso(days=1), "currency": "INR", "description": "Growth · December", "amount": 5000})
-        await db.plan_invoices.insert_one({"user_id": riya, "number": "pay_0", "payment_id": "pay_0", "date": iso(days=40), "currency": "INR", "description": "Growth · October", "amount": 5000})
+        await db.plan_payments.insert_one({"user_id": riya, "payment_id": "pay_1", "date": iso(days=1), "currency": "INR", "description": "Growth", "total": 5900, "tax": 900, "status": "paid"})
+        await db.plan_payments.insert_one({"user_id": riya, "payment_id": "pay_0", "date": iso(days=40), "currency": "INR", "description": "Growth", "total": 5900, "tax": 900, "status": "paid"})
+        await db.plan_payments.insert_one({"user_id": riya, "payment_id": "pay_2", "date": iso(hours=2), "currency": "INR", "description": "Growth", "total": 5900, "tax": 900, "status": "failed"})
         bills = (await client.get("/api/admin/invoices")).json()
-        assert (bills["total"], bills["this_month"], bills["payers"], bills["subscriptions"]) == ({"INR": 10000}, {"INR": 5000}, 1, {"growth": 1, "growth_pro": 0})
-        assert (bills["invoices"][0]["number"], bills["invoices"][0]["email"]) == ("pay_1", "riya@northlight.studio")
+        assert (bills["total"], bills["this_month"], bills["tax_total"], bills["payers"], bills["failed_this_month"], bills["subscriptions"]) == (
+            {"INR": 11800}, {"INR": 5900}, {"INR": 1800}, 1, 1, {"growth": 1, "growth_pro": 0})
+        assert (bills["payments"][1]["payment_id"], bills["payments"][1]["email"], bills["payments"][0]["status_text"]) == ("pay_1", "riya@northlight.studio", "Failed")
         await db.coupons.insert_one({"code": "KAVYA20", "kind": "percent", "value": 20, "partner": "Kavya Iyer", "active": True, "used": 1, "months": 3, "plans": []})
         await db.coupons.insert_one({"code": "DIWALI", "kind": "percent", "value": 10, "partner": "", "active": True})
         await db.account_plans.insert_one({"user_id": "u2", "coupon": {"code": "KAVYA20"}})

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import api, { formatError } from "../lib/api";
-import { money, openBillingPortal, startCheckout, taxNote } from "../lib/checkout";
+import { money, moneyIn, startCheckout, taxNote } from "../lib/checkout";
 import { SalesMarsLogo } from "../components/AuthLayout";
 import LimitPrompt from "../components/LimitPrompt";
 import "../styles/salesmars.css";
@@ -52,7 +52,7 @@ function WorkspaceSwitch({ workspaces, current, onPick }) {
   </div>;
 }
 
-function TrialBanner({ data }) {
+function TrialBanner({ data, wsId }) {
   const { trial, current, region } = data;
   if (current.plan !== "free") {
     return <section className="pl-trial" aria-label="Your plan">
@@ -61,7 +61,7 @@ function TrialBanner({ data }) {
         <p className="pl-trial-sub">{data.subscription?.auto_renew ? `Renews automatically on ${shortDate(current.period_end)}` : `Paid until ${shortDate(current.period_end)}${data.subscription ? " · will not renew" : ""}`} · {region.name} pricing. AI calls run on your own connected voice agent.</p>
         {data.subscription && !data.subscription.auto_renew && data.subscription.status !== "cancelled" && data.subscription.status !== "active" && <p className="pl-trial-sub pl-warn">The last payment did not go through. Update your card to keep the plan.</p>}
       </div></div>
-      {data.subscription?.can_manage && <button type="button" className="pl-btn" onClick={() => openBillingPortal().catch(() => {})}>Manage billing</button>}
+      {data.subscription && wsId && <Link className="pl-btn" to={`/app/w/${wsId}/settings/billing`}>Manage billing</Link>}
     </section>;
   }
   if (!trial || trial.status === "unavailable") return null;
@@ -94,7 +94,10 @@ function BillingDialog({ item, data, onClose, onPay }) {
   }, [country]);
   const row = item.plan ? quote.plans.find((plan) => plan.id === item.plan) : quote.addons.find((addon) => addon.id === item.addon);
   const { region } = quote;
-  const total = row.price * (1 + region.tax_rate / 100);
+  const coupon = item.plan && quote.coupon?.percent && (!quote.coupon.plans?.length || quote.coupon.plans.includes(item.plan)) ? quote.coupon : null;
+  const off = coupon ? Math.round(row.price * coupon.percent) / 100 : 0;
+  const net = row.price - off;
+  const total = net * (1 + region.tax_rate / 100);
   return <div className="sm pl-veil" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <form className="pl-dialog" role="dialog" aria-modal="true" aria-labelledby="pl-bill" onSubmit={(event) => { event.preventDefault(); onPay(country); }}>
       <div><h2 id="pl-bill">Confirm your billing country</h2><p>Prices and tax depend on where your business is billed.</p></div>
@@ -102,10 +105,11 @@ function BillingDialog({ item, data, onClose, onPay }) {
         <select id="pl-country" className="sm-input" value={country} onChange={(event) => setCountry(event.target.value)}>{countries.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>
       <dl className="pl-quote">
         <div><dt>{row.name || row.label.replace("+", "Extra ")}</dt><dd>{money(region, row.price)} / month</dd></div>
-        {region.tax_rate > 0 && <div><dt>{region.tax_name} {region.tax_rate}%</dt><dd>{money(region, total - row.price)}</dd></div>}
-        <div data-total><dt>Every month{region.tax_rate > 0 ? "" : ", before tax"}</dt><dd>{money(region, total)}</dd></div>
+        {coupon && <div data-discount><dt>Code {coupon.code} · {coupon.percent}% off</dt><dd>−{money(region, off)}</dd></div>}
+        {region.tax_rate > 0 && <div><dt>{region.tax_name} {region.tax_rate}%</dt><dd>{money(region, total - net)}</dd></div>}
+        <div data-total><dt>{coupon ? "First payment" : "Every month"}{region.tax_rate > 0 ? "" : ", before tax"}</dt><dd>{money(region, total)}</dd></div>
       </dl>
-      <p className="pl-dialog-note">{quote.coupon ? `Your code ${quote.coupon.code} is taken off at payment. ` : ""}You enter your card on our payment partner’s secure page, which shows the exact total with any tax for your country. The plan then renews by itself every month until you cancel, and you can cancel any time from this page.</p>
+      <p className="pl-dialog-note">{coupon ? `${coupon.label}. ` : ""}You enter your card on our payment partner’s secure page, which shows the exact total with any tax for your country. The plan then renews by itself every month until you cancel, and you can cancel any time from this page.</p>
       <div className="pl-dialog-actions"><button type="button" className="pl-btn" onClick={onClose}>Cancel</button><button type="submit" className="pl-btn" data-kind="primary">Continue to payment</button></div>
     </form>
   </div>;
@@ -140,7 +144,16 @@ export default function Plans() {
     if (!returned) return;
     api.post("/plans/dodo/sync", { subscription_id: returned }).then(({ data: state }) => {
       setData(state);
-      setNotice(state.current.plan !== "free" ? { tone: "ok", text: `You’re on ${state.current.name}. It renews automatically every month. Connect your own voice agent in Settings to start calling.` }
+      const paid = state.last_payment;
+      if (paid && paid.status === "paid") {
+        setNotice({ tone: "ok", receipt: true, text: `Payment received · ${moneyIn(paid.currency, paid.total)} for ${state.current.plan !== "free" ? state.current.name : paid.description}. Your plan renews automatically every month; connect your own voice agent in Settings to start calling.` });
+        return;
+      }
+      if (paid && paid.status === "failed") {
+        setNotice({ tone: "error", text: `The payment did not go through${paid.error ? `: ${paid.error}` : ""}. Nothing was charged; you can try again.` });
+        return;
+      }
+      setNotice(state.current.plan !== "free" ? { tone: "ok", receipt: true, text: `You’re on ${state.current.name}. It renews automatically every month. Connect your own voice agent in Settings to start calling.` }
         : { tone: returnedStatus === "failed" ? "error" : "info", text: returnedStatus === "failed" ? "The payment did not go through. Nothing was charged; you can try again." : "We’re confirming your payment. This page updates in a minute." });
     }).catch(() => {}).finally(() => setParams(wsId ? { ws: wsId } : {}, { replace: true }));
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -173,6 +186,12 @@ export default function Plans() {
     catch (e) { setCouponError(formatError(e.response?.data?.detail || e.message)); }
     finally { setBusy(""); }
   };
+  const removeCoupon = async () => {
+    setBusy("coupon"); setCouponError("");
+    try { const { data: state } = await api.delete("/plans/coupon"); if (state?.plans) setData(state); else await load(); }
+    catch (e) { setCouponError(formatError(e.response?.data?.detail || e.message)); }
+    finally { setBusy(""); }
+  };
 
   if (!data) return <div className="sm pl"><div className="pl-wrap"><p role={error ? "alert" : "status"} className={error ? "sm-alert" : "pl-loading"}>{error || "Loading plans…"}</p></div></div>;
   const { region, addons } = data;
@@ -201,9 +220,10 @@ export default function Plans() {
     </header>
     <Link className="pl-back" to={wsId ? `/app/w/${wsId}` : "/app"}><ArrowLeft size={16} aria-hidden="true" />Back to SalesMars</Link>
 
-    <TrialBanner data={data} />
+    <TrialBanner data={data} wsId={wsId} />
     {notice && <div className="pl-notice" data-tone={notice.tone} role={notice.tone === "error" ? "alert" : "status"}>
       <p>{notice.text}</p>
+      {notice.receipt && wsId && <Link className="pl-btn" to={`/app/w/${wsId}/settings/billing`}>View billing and invoices</Link>}
       {notice.request && <button type="button" className="pl-btn" data-kind="accent" onClick={() => sendRequest("upgrade", notice.request === "free" ? null : notice.request)} disabled={busy === "request:upgrade"}>Send request</button>}
     </div>}
 
@@ -243,7 +263,7 @@ export default function Plans() {
         <h2 id="cp">Have a coupon or partner code?</h2>
         <form onSubmit={applyCoupon}><label><span className="pl-hidden">Coupon or partner code</span><input type="text" placeholder="Enter code" value={code} onChange={(event) => setCode(event.target.value)} autoComplete="off" /></label>
           <button type="submit" className="pl-btn" data-kind="apply" disabled={busy === "coupon" || !code.trim()}>Apply</button></form>
-        {couponError ? <p className="pl-coupon-msg" data-tone="error" role="alert">{couponError}</p> : data.coupon && <p className="pl-coupon-msg">✓ {data.coupon.code} applied · {data.coupon.label}</p>}
+        {couponError ? <p className="pl-coupon-msg" data-tone="error" role="alert">{couponError}</p> : data.coupon && <p className="pl-coupon-msg">✓ {data.coupon.code} applied · {data.coupon.label}{data.coupon.pending && <> <button type="button" className="sm-link pl-coupon-remove" onClick={removeCoupon} disabled={busy === "coupon"}>Remove</button></>}</p>}
       </section>
     </div>
 
