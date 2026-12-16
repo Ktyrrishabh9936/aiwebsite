@@ -15,6 +15,8 @@ const COLOURS = { blue: "Blue", cyan: "Teal", amber: "Amber", emerald: "Green", 
 const TEMPLATE_TYPES = { receipt: "Payment receipt", invoice: "Invoice", document: "Other document" };
 const ORG_FIELDS = [["company_name", "Legal name"], ["logo_url", "Logo link"], ["address", "Address"], ["phone", "Phone"], ["email", "Email"], ["website", "Website"], ["tax_number", "GSTIN or tax number"],
   ["bank_details", "Bank details"], ["authorized_signatory", "Authorised signatory"], ["receipt_prefix", "Receipt number prefix"], ["invoice_prefix", "Invoice number prefix"]];
+const DOC_COLOURS = [["document_accent_color", "Accent"], ["document_text_color", "Text"], ["document_muted_color", "Muted"], ["document_table_header_color", "Table header"]];
+const hex = (value) => (/^#[0-9a-f]{6}$/i.test(value || "") ? value : "#000000");
 const NEW_TEMPLATE = { name: "Receipt", type: "receipt", button_label: "Download Receipt", active: true, html: "<h1>Receipt</h1><p>{{full_name}}</p><p>{{email}}</p><table>{{payment_plan.stages}}</table>" };
 const failed = (error) => toast.error(formatError(error.response?.data?.detail || error.message));
 const Text = ({ label, value, onChange, wide, ...rest }) => <label className={`sm-field${wide ? " st-wide" : ""}`}>{label}<input className="sm-input" value={value} onChange={(event) => onChange(event.target.value)} {...rest} /></label>;
@@ -93,7 +95,9 @@ function Organisation({ base, organization, onSettings }) {
       : <p className="st-muted">Nothing saved yet. Add your legal name, address and GSTIN before sending a receipt.</p>}
     {form && <Modal as="form" size="lg" bodyClassName="st" title="Organisation details" subtitle="Shown on receipts and invoices." onClose={() => setForm(null)} locked={busy} onSubmit={submit}
       footer={<><button type="button" className="st-btn" onClick={() => setForm(null)}>Cancel</button><button type="submit" className="st-btn" data-kind="primary" disabled={busy}>{busy ? "Saving…" : "Save details"}</button></>}>
-      <div className="st-formgrid" style={{ marginTop: 0 }}>{ORG_FIELDS.map(([key, label]) => <Text key={key} label={label} wide={["address", "bank_details"].includes(key)} value={form[key] || ""} onChange={(value) => setForm({ ...form, [key]: value })} />)}</div></Modal>}
+      <div className="st-formgrid" style={{ marginTop: 0 }}>{ORG_FIELDS.map(([key, label]) => <Text key={key} label={label} wide={["address", "bank_details"].includes(key)} value={form[key] || ""} onChange={(value) => setForm({ ...form, [key]: value })} />)}</div>
+      <div className="sm-field" style={{ marginTop: 14 }}>Document colours<span className="st-doc-colours" style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 6 }}>{DOC_COLOURS.map(([key, label]) => <label key={key} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <input type="color" aria-label={`${label} colour`} value={hex(form[key])} onChange={(event) => setForm({ ...form, [key]: event.target.value })} />{label}</label>)}</span></div></Modal>}
   </section>;
 }
 

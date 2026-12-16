@@ -8,19 +8,17 @@ import "../../styles/salesmars.css";
 import "./Brain.css";
 
 export const BRAIN_TEMPLATE = {
-  business_profile: { company_name: "", industry: "", description: "", offers: [""], pricing_summary: "", locations: [""], founders: [""] },
+  business_profile: { company_name: "", industry: "", description: "", offers: [""], pricing_summary: "", locations: [""] },
   organization: { company_name: "", logo_url: "", address: "", phone: "", email: "", website: "", tax_number: "", bank_details: "", authorized_signatory: "",
-    receipt_prefix: "", invoice_prefix: "", document_accent_color: "", document_text_color: "", document_muted_color: "", document_table_header_color: "" },
+    receipt_prefix: "", invoice_prefix: "" },
   brand_identity: { voice: "", personality: "", tone_words: [""], approved_wording: [""] },
   audience: { icps: [{ name: "", pains: [""], motivations: [""], objections: [""], buying_triggers: [""] }] },
-  goals_constraints: { kpis: [""], priorities: [""], restrictions: [""], publishing_cadence: "" },
-  evidence: { summary: "", testimonials: [""], differentiators: [""] },
+  goals_constraints: { kpis: [""], priorities: [""], restrictions: [""] },
   decision_memory: { approved: [""], rejected: [""], notes: [""] },
 };
-const COLOURS = [["document_accent_color", "Accent"], ["document_text_color", "Text"], ["document_muted_color", "Muted"], ["document_table_header_color", "Table header"]];
 const DOCUMENT_FIELDS = [["company_name", "Legal company name"], ["website", "Website"], ["phone", "Phone"], ["email", "Email"], ["tax_number", "Tax number"], ["authorized_signatory", "Authorised signatory"],
   ["receipt_prefix", "Receipt prefix"], ["invoice_prefix", "Invoice prefix"], ["logo_url", "Logo URL"]];
-const MEMORY = [["notes", "Note"], ["approved", "Approved"], ["rejected", "Rejected"]];
+const MEMORY = [["notes", "Remember"], ["approved", "Do"], ["rejected", "Avoid"]];
 const ICP_PARTS = [["pains", "PAINS", "pains"], ["motivations", "MOTIVATIONS", "motivations"], ["objections", "OBJECTIONS", "objections"], ["buying_triggers", "BUYING TRIGGERS", "triggers"]];
 const FREQUENCIES = [["weekly", "Weekly"], ["15d", "Every 15 days"], ["monthly", "Monthly"], ["custom", "Custom"]];
 const APPLY = [["approve", "Show me the changes to approve first"], ["auto", "Update automatically and tell me"]];
@@ -75,9 +73,6 @@ function Text({ label, value, onChange, area, type = "text" }) {
 function Joined({ label, values, onChange }) {
   return <label className="bn-field">{label}<input type="text" title="Separate several items with a semicolon" value={(values || []).join(" · ")}
     onChange={(event) => onChange(event.target.value.split(/\s*[·;]\s*/))} /></label>;
-}
-function Lines({ label, values, onChange }) {
-  return <label className="bn-field">{label}<textarea rows={3} placeholder="One per line" value={(values || []).join("\n")} onChange={(event) => onChange(event.target.value.split("\n"))} /></label>;
 }
 function Chips({ label, tone, values, onChange }) {
   const [text, setText] = useState("");
@@ -165,14 +160,14 @@ export default function Brain() {
     setMemo({ ...memo, text: "" });
   };
 
-  const { business_profile: profile, organization, brand_identity: brand, audience, goals_constraints: goals, evidence, decision_memory: memory } = draft;
+  const { business_profile: profile, organization, brand_identity: brand, audience, goals_constraints: goals, decision_memory: memory } = draft;
   const icps = audience.icps.map((icp, index) => [icp, index]);
   const memories = MEMORY.flatMap(([kind, label]) => items(memory[kind]).map(([text, index]) => ({ kind, label, text, index })));
   const learned = (Array.isArray(memory.learned) ? memory.learned : []).map((item, index) => [item, index]).filter(([item]) => item && String(item.text || "").trim());
   const mark = (value) => (filled(value) ? ["done", "✓"] : ["add", "Add"]);
   const NAV = [["org", "Organisation", mark(profile)], ["brand", "Brand identity", mark(brand)],
     ["aud", "Audience & ICPs", audience.icps.some(filled) ? ["count", audience.icps.filter(filled).length] : ["add", "Add"]],
-    ["goals", "Goals & constraints", mark(goals)], ["evi", "Evidence", mark(evidence)], ["mem", "Decision memory", memories.length + learned.length ? ["", memories.length + learned.length] : ["add", "Add"]]];
+    ["goals", "Goals & constraints", mark(goals)], ["mem", "Rules and lessons", memories.length + learned.length ? ["", memories.length + learned.length] : ["add", "Add"]]];
   const pages = (brain._pages_crawled || []).length;
   const latest = versions?.versions?.[0];
   const source = host(brain._source_url || ws.website_url);
@@ -196,7 +191,7 @@ export default function Brain() {
             <div className="bn-g2"><Text label="Company name" value={profile.company_name} onChange={(v) => set("business_profile", "company_name", v)} /><Text label="Industry" value={profile.industry} onChange={(v) => set("business_profile", "industry", v)} /></div>
             <div className="bn-wide"><Text area label="Description" value={profile.description} onChange={(v) => set("business_profile", "description", v)} /></div>
             <div className="bn-g2"><Joined label="Offers" values={profile.offers} onChange={(v) => set("business_profile", "offers", v)} /><Text label="Pricing summary" value={profile.pricing_summary} onChange={(v) => set("business_profile", "pricing_summary", v)} /></div>
-            <div className="bn-g2"><Joined label="Locations" values={profile.locations} onChange={(v) => set("business_profile", "locations", v)} /><Joined label="Founders" values={profile.founders} onChange={(v) => set("business_profile", "founders", v)} /></div>
+            <div className="bn-wide"><Joined label="Locations" values={profile.locations} onChange={(v) => set("business_profile", "locations", v)} /></div>
             <details className="bn-details bn-wide" data-testid="brain-domain-organization"><summary>Company details for receipts and invoices</summary>
               {/* Read-only here: these details have one home, Settings › CRM setup. */}
               <dl className="bn-facts">{[...DOCUMENT_FIELDS, ["address", "Address"], ["bank_details", "Bank details"]].filter(([key]) => String(organization[key] || "").trim()).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{organization[key]}</dd></div>)}</dl>
@@ -204,13 +199,11 @@ export default function Brain() {
           </section>
 
           <section id="bn-brand" className="bn-card" data-testid="brain-domain-brand_identity"><div className="bn-card-head"><h2>Brand identity</h2></div>
+            <p className="bn-muted">How your business sounds in written content (blogs and posts) and on your website chat.</p>
             <div className="bn-g2"><div className="bn-stack"><Text label="Voice" value={brand.voice} onChange={(v) => set("brand_identity", "voice", v)} />
-              <Text label="Personality" value={brand.personality} onChange={(v) => set("brand_identity", "personality", v)} />
-              <Chips label="Tone words" values={brand.tone_words} onChange={(v) => set("brand_identity", "tone_words", v)} /></div>
-              <div className="bn-stack"><Chips label="Approved wording" values={brand.approved_wording} onChange={(v) => set("brand_identity", "approved_wording", v)} />
-                <div><p className="bn-label">Brand colours</p><div className="bn-swatches">{COLOURS.map(([key, label]) => <label key={key} className="bn-swatch">
-                  <input type="color" title={organization[key] || "Not set"} value={/^#[0-9a-f]{6}$/i.test(organization[key] || "") ? organization[key] : "#000000"} onChange={(event) => set("organization", key, event.target.value)} />{label}</label>)}</div>
-                  <p className="bn-muted" style={{ marginTop: 6 }}>Used on receipts and invoices.</p></div></div></div></section>
+              <Text label="Personality" value={brand.personality} onChange={(v) => set("brand_identity", "personality", v)} /></div>
+              <div className="bn-stack"><Chips label="Tone words" values={brand.tone_words} onChange={(v) => set("brand_identity", "tone_words", v)} />
+                <Chips label="Approved wording" values={brand.approved_wording} onChange={(v) => set("brand_identity", "approved_wording", v)} /></div></div></section>
 
           <section id="bn-aud" className="bn-card" data-testid="brain-domain-audience"><div className="bn-card-head"><h2>Audience &amp; ICPs</h2>
             <button type="button" className="bn-text" onClick={() => set("audience", "icps", [...audience.icps, clone(BRAIN_TEMPLATE.audience.icps[0])])}>+ Add ICP</button></div>
@@ -223,10 +216,6 @@ export default function Brain() {
             <div className="bn-g2"><Joined label="KPIs" values={goals.kpis} onChange={(v) => set("goals_constraints", "kpis", v)} /><Joined label="Priorities" values={goals.priorities} onChange={(v) => set("goals_constraints", "priorities", v)} /></div>
             <div className="bn-wide"><Joined label="Restrictions" values={goals.restrictions} onChange={(v) => set("goals_constraints", "restrictions", v)} /></div></section>
 
-          <section id="bn-evi" className="bn-card" data-testid="brain-domain-evidence"><div className="bn-card-head"><h2>Evidence</h2></div>
-            <Text area label="Summary" value={evidence.summary} onChange={(v) => set("evidence", "summary", v)} />
-            <div className="bn-g2" style={{ marginTop: 12 }}><Lines label="Testimonials" values={evidence.testimonials} onChange={(v) => set("evidence", "testimonials", v)} />
-              <Lines label="Differentiators" values={evidence.differentiators} onChange={(v) => set("evidence", "differentiators", v)} /></div></section>
         </div>
 
         <div className="bn-col">
@@ -264,17 +253,17 @@ export default function Brain() {
               : `${brain._trained_at ? `Last trained ${shortDay(brain._trained_at)} · ` : ""}${pages} page${pages === 1 ? "" : "s"} read. Your edits here are kept when you re-train.`}</p>
             <div className="bn-actions"><button type="button" className="bn-btn" data-testid="rebrain-btn" disabled={building || busy === "train" || !ws.website_url} onClick={retrain}>Re-train from website</button>
               {(!ws.access_role || ws.access_role === "owner") && <Link className="bn-btn" to={`${base}/settings/workspace?edit=website`}>{ws.website_url ? "Edit website" : "Add website"}</Link>}</div></section>
-          <section id="bn-mem" className="bn-card" data-testid="brain-domain-decision_memory"><div className="bn-card-head"><h2>Decision memory</h2></div>
-            <p className="bn-muted">What the AI Manager has learned from your calls and approvals.</p>
+          <section id="bn-mem" className="bn-card" data-testid="brain-domain-decision_memory"><div className="bn-card-head"><h2>Rules and lessons</h2></div>
+            <p className="bn-muted">Every call, lead plan and daily plan reads these: what you want remembered, done or avoided, and what was learned from your pipeline.</p>
             <ul className="bn-list">{learned.map(([item, index]) => <li key={`learned-${index}`}><p>{item.text}</p><p><span>{[item.source, when(item.at)].filter(Boolean).join(" · ")}</span>
               <button type="button" className="bn-text" data-tone="quiet" aria-label={`Remove ${item.text}`} onClick={() => set("decision_memory", "learned", memory.learned.filter((_, i) => i !== index))}>Remove</button></p></li>)}
               {memories.map((item) => <li key={`${item.kind}-${item.index}`}><p>{item.text}</p><p><span>{item.label}</span>
               <button type="button" className="bn-text" data-tone="quiet" aria-label={`Remove ${item.text}`} onClick={() => set("decision_memory", item.kind, memory[item.kind].filter((_, i) => i !== item.index))}>Remove</button></p></li>)}</ul>
-            {!learned.length && !memories.length && <p className="bn-muted" style={{ marginTop: 10 }}>Nothing yet. Insights appear here after the brain learns from your pipeline.</p>}
+            {!learned.length && !memories.length && <p className="bn-muted" style={{ marginTop: 10 }}>Nothing yet. Add a rule yourself, or lessons appear here after the brain learns from your pipeline.</p>}
             <details className="bn-details" style={{ marginTop: 12 }}><summary>Add something yourself</summary>
               <form className="bn-add" style={{ marginTop: 0 }} onSubmit={addMemory}><select aria-label="Kind" value={memo.kind} onChange={(event) => setMemo({ ...memo, kind: event.target.value })}>{MEMORY.map(([kind, label]) => <option key={kind} value={kind}>{`${label}`}</option>)}</select>
-                <input aria-label="Add to decision memory" placeholder="Add something to remember" value={memo.text} onChange={(event) => setMemo({ ...memo, text: event.target.value })} /><button type="submit" className="bn-btn" disabled={!memo.text.trim()}>Add</button></form></details></section>
-          <section className="bn-card"><div className="bn-card-head"><h2>Used by</h2></div><p className="bn-muted">Orbit, the strategist, reads it to write each lead’s plan and the sales strategy. Rova, the calling agent, gets it as the business details in its call briefs. The AI Manager chat answers from it.</p></section>
+                <input aria-label="Add a rule or lesson" placeholder="e.g. Never offer a discount on the first call" value={memo.text} onChange={(event) => setMemo({ ...memo, text: event.target.value })} /><button type="submit" className="bn-btn" disabled={!memo.text.trim()}>Add</button></form></details></section>
+          <section className="bn-card"><div className="bn-card-head"><h2>Used by</h2></div><p className="bn-muted">Rova reads Organisation, your ideal customers (with their objections) and Rules and lessons at the start of every call, so a change here reaches the next call. Orbit reads the same to write each lead’s plan, the daily plan and the sales strategy, together with Goals &amp; constraints and Extra context. The AI Manager chat answers from all of it. Brand identity is used for written content and website chat. Company details are used only on receipts and invoices.</p></section>
         </div>
       </div>}
       {json != null && <div className="bn-veil" onMouseDown={(event) => { if (event.target === event.currentTarget) setJson(null); }}>

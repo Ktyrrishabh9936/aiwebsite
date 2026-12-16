@@ -32,8 +32,8 @@ MAX_ITEMS = 200                        # notes and documents per workspace
 DIGEST = 6000                          # characters of context handed to prompts
 TEXT_TYPES = (".txt", ".md", ".markdown", ".csv")
 TOPIC_LABELS = {"business_profile": "Organisation", "organization": "Company details", "brand_identity": "Brand identity",
-                "audience": "Audience & ICPs", "goals_constraints": "Goals & constraints", "evidence": "Evidence",
-                "decision_memory": "Decision memory"}
+                "audience": "Audience & ICPs", "goals_constraints": "Goals & constraints",
+                "decision_memory": "Rules and lessons"}
 
 
 def now_iso():

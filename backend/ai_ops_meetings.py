@@ -118,7 +118,8 @@ async def book(db, ws, meeting, calendar, change):
             updates["calendar_error"] = "The calendar event could not be saved. Add it to your calendar manually."
     business = ws.get("name") or "our team"
     if meeting.get("lead_email"):
-        subject = {"rescheduled": "Your meeting time has changed", "changed": "A new time for our meeting", "confirmed": "Your meeting is confirmed"}[change]
+        subject = {"rescheduled": "Your meeting time has changed", "changed": "A new time for our meeting", "confirmed": "Your meeting is confirmed",
+                   "booked": "Your meeting is booked"}[change]
         sent = await send_workspace_email(db, ws, meeting["lead_email"], f"{subject} · {business}",
                                           lead_email(business, meeting_lead_text(business, meeting["lead_name"], {**meeting, **updates}, settings["timezone"], change)),
                                           reply_to=await owner_email(db, ws, settings))
@@ -126,13 +127,13 @@ async def book(db, ws, meeting, calendar, change):
         updates["lead_notified_at"] = utcnow().isoformat() if sent["sent"] else meeting.get("lead_notified_at")
     else:
         updates["lead_notified"] = False
-    if change in {"confirmed", "rescheduled"}:  # a short text as well, when the workspace has SMS switched on
-        texted = await text_lead(db, ws, meeting, f"{business}: your meeting is {'confirmed' if change == 'confirmed' else 'moved'} for "
+    if change in {"confirmed", "rescheduled", "booked"}:  # a short text as well, when the workspace has SMS switched on
+        texted = await text_lead(db, ws, meeting, f"{business}: your meeting is {'moved' if change == 'rescheduled' else 'confirmed'} for "
                                                   f"{when_text(start, settings['timezone'])}. Reply to our email to change it.")
         updates["lead_texted"] = texted
         if texted and not updates["lead_notified"]:
             updates.update({"lead_notified": True, "lead_notified_at": utcnow().isoformat()})
-    label = "Meeting moved to" if change == "rescheduled" else "New meeting time offered:" if change == "changed" else "Meeting confirmed for"
+    label = {"rescheduled": "Meeting moved to", "changed": "New meeting time offered:", "booked": "Meeting booked by the lead for"}.get(change, "Meeting confirmed for")
     await add_lead_note(db, ws_id, meeting["lead_id"], f"{label} {when_text(start, settings['timezone'])}."
                         + (" The lead was emailed." if updates["lead_notified"] else " The lead was not emailed (no email address or delivery failed)."),
                         f"{label} {when_text(start, settings['timezone'])}", extra={"ai_ops.meeting_at": start.isoformat()})
@@ -392,7 +393,8 @@ async def follow_ups_tick(db, now, deadline, scope=None):
             break
         ws = await db.workspaces.find_one({"_id": ObjectId(meeting["workspace_id"])}) if ObjectId.is_valid(meeting["workspace_id"]) else None
         since = parse(((ws or {}).get("ai_ops") or {}).get("meetings_since"))
-        if not ws or not since or (parse(meeting.get("created_at")) or now) < since:
+        booked_by_lead = meeting.get("source") not in {None, "call"}  # booking page / website chat: always new, so never skipped
+        if not ws or (not booked_by_lead and (not since or (parse(meeting.get("created_at")) or now) < since)):
             continue
         start = parse(meeting.get("start"))
         if not start:

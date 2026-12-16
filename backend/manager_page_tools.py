@@ -84,7 +84,7 @@ PAGE_TOOLS = [
     tool("approve_task", "Approving task output", "Tasks", "Approve an awaiting-approval task; a blog draft becomes published. Only on explicit approval.",
          {"task_id": ID}, ["task_id"], writes=True, page="tasks"),
     # Brain and sales strategy
-    tool("update_business_profile", "Updating business knowledge", "Brain", "Merge facts into the Brain. business_profile keys: company_name, industry, description, offers, pricing_summary, locations, founders. goals_constraints keys: kpis, priorities, restrictions, publishing_cadence.",
+    tool("update_business_profile", "Updating business knowledge", "Brain", "Merge facts into the Brain. business_profile keys: company_name, industry, description, offers, pricing_summary, locations. goals_constraints keys: kpis, priorities, restrictions.",
          {"business_profile": PROFILE_SECTION, "goals_constraints": PROFILE_SECTION}, writes=True, page="brain"),
     tool("update_sales_profile", "Updating sales setup", "Brain", "Change sales setup fields (offerings, ideal_customer, lead_sources, team_capacity, monthly_revenue_target, monthly_sales_budget, business_stage, offer_confidence, customer_feedback, constraints, stale_days). Other fields are kept.",
          {"organisation": {"type": "string", "maxLength": 300}, "offerings": {"type": "string", "maxLength": 5000}, "ideal_customer": {"type": "string", "maxLength": 2000},

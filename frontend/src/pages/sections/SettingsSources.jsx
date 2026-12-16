@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { FileSpreadsheet, FileUp, Globe, UserPlus, Webhook } from "lucide-react";
+import { CalendarCheck, FileSpreadsheet, FileUp, Globe, MessageSquare, UserPlus, Webhook } from "lucide-react";
 import api, { formatError } from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
 import SupportCard from "../../components/SupportCard";
@@ -15,6 +15,8 @@ import "./LeadSources.css";
 // The long set-ups and the two lead dialogs load only when their button is pressed.
 const SheetSetup = lazy(() => import("./LeadSourceSheet"));
 const FormsSetup = lazy(() => import("./LeadSourceForms"));
+const BookingSetup = lazy(() => import("./BookingPages"));
+const ChatSetup = lazy(() => import("./WebsiteChatSetup"));
 const AddLead = lazy(() => import("./Leads").then((module) => ({ default: module.AddLead })));
 const ImportCsv = lazy(() => import("./Leads").then((module) => ({ default: module.ImportCsv })));
 
@@ -95,16 +97,20 @@ export default function SettingsSources() {
   const [sheet, setSheet] = useState(null);
   const [sheetOn, setSheetOn] = useState(false);
   const [forms, setForms] = useState(null);
+  const [booking, setBooking] = useState(null);
+  const [chats, setChats] = useState(null);
   const [fields, setFields] = useState(null);
   const [people, setPeople] = useState([]);
   const [access, setAccess] = useState({ items: [], invitations: [] });
   const formsDirty = useRef(false);
-  const open = params.get("source") || "";   // sheet | forms | api | csv | add | invite | team
+  const open = params.get("source") || "";   // sheet | forms | booking | chat | api | csv | add | invite | team
 
   useEffect(() => { const to = OLD_HASHES[window.location.hash.slice(1)]; if (to) navigate(`${base}/${to}${window.location.hash}`, { replace: true }); }, [base, navigate]);
   const loadSources = useCallback(() => {
     api.get(`/google/workspaces/${ws.id}`).then(({ data }) => setSheet(data)).catch(() => setSheet({ connected: false }));
     api.get(`/workspaces/${ws.id}/lead-forms`).then(({ data }) => setForms(data.items || [])).catch(() => setForms([]));
+    api.get(`/workspaces/${ws.id}/booking-pages`).then(({ data }) => setBooking(data.items || [])).catch(() => setBooking([]));
+    api.get(`/workspaces/${ws.id}/website-chat`).then(({ data }) => setChats(data.items || [])).catch(() => setChats([]));
     api.get(`/workspaces/${ws.id}/workflows`).then(({ data }) => setSheetOn((data || []).some((flow) => flow.kind === "ads_to_crm" && flow.status === "published"))).catch(() => {});
   }, [ws.id]);
   useEffect(() => { loadSources(); }, [loadSources]);
@@ -144,6 +150,13 @@ export default function SettingsSources() {
     : sheet.connected ? `Google connected as ${sheet.google_email || "your account"} · no sheet chosen yet, so no leads arrive` : "";
   const formsPill = forms === null ? ["Checking…"] : liveForms ? [`${plural(liveForms, "form")} live`, "ok"] : forms.length ? ["No form live", "warn"] : ["Not set up"];
   const formsFacts = forms?.length ? [`${plural(forms.length, "form")}`, `${plural(formLeads, "lead")} received`, lastForm ? `last submission ${ago(lastForm)}` : "no submission yet"].join(" · ") : "";
+  const liveBooking = (booking || []).filter((page) => page.status === "active").length;
+  const bookings = (booking || []).reduce((sum, page) => sum + (page.stats?.bookings || 0), 0);
+  const bookingPill = booking === null ? ["Checking…"] : liveBooking ? [`${plural(liveBooking, "page")} live`, "ok"] : booking.length ? ["Paused", "warn"] : ["Not set up"];
+  const liveChats = (chats || []).filter((chat) => chat.status === "active").length;
+  const chatLeads = (chats || []).reduce((sum, chat) => sum + (chat.stats?.leads || 0), 0);
+  const chatTalks = (chats || []).reduce((sum, chat) => sum + (chat.stats?.conversations || 0), 0);
+  const chatPill = chats === null ? ["Checking…"] : liveChats ? ["On", "ok"] : chats.length ? ["Off", "warn"] : ["Not set up"];
   const canInvite = people.filter((person) => person.active && !access.items.some((item) => item.sales_person_id === person.id && item.active));
   const status = (person) => {
     if (!person.active) return ["Inactive", ""];
@@ -165,6 +178,12 @@ export default function SettingsSources() {
           <Source icon={Globe} name="Website form" pill={formsPill[0]} tone={formsPill[1]}
             text="A form for your website or landing page. Each submission becomes a lead, with the campaign (UTM) it came from."
             facts={formsFacts} action={forms?.length ? "Manage forms" : "Create form"} primary={forms !== null && !forms.length} onAction={() => show("forms")} />
+          <Source icon={CalendarCheck} name="Meeting booking" pill={bookingPill[0]} tone={bookingPill[1]}
+            text="A calendar for your website or a link to share. Visitors pick a free time; each booking becomes a lead with a confirmed meeting."
+            facts={booking?.length ? `${plural(booking.length, "booking page")} · ${plural(bookings, "booking")}` : ""} action={booking?.length ? "Manage" : "Create page"} onAction={() => show("booking")} />
+          <Source icon={MessageSquare} name="Website chat" pill={chatPill[0]} tone={chatPill[1]}
+            text="An AI chat bubble on your website. It answers visitors from your Business brain, books meetings and saves a lead when someone leaves a phone number or email."
+            facts={chats?.length ? `${plural(chatTalks, "conversation")} · ${plural(chatLeads, "lead")}` : ""} action={chats?.length ? "Manage" : "Create chat"} onAction={() => show("chat")} />
           <Source icon={FileSpreadsheet} name="Google Sheet (Meta lead ads or any sheet)" pill={sheetPill[0]} tone={sheetPill[1]}
             text="Meta writes each ad lead to a Google Sheet, or use any sheet where new leads land. SalesMars reads the new rows and creates the leads."
             facts={sheetFacts} action={bound ? "Manage" : sheet?.connected ? "Choose sheet" : "Connect"} primary={Boolean(sheet) && !bound} onAction={() => show("sheet")} />
@@ -196,6 +215,10 @@ export default function SettingsSources() {
       <Suspense fallback={loading}><SheetSetup /></Suspense></Modal>}
     {open === "forms" && <Modal title="Website forms" subtitle="Build a form, put it on your page, and every submission becomes a lead." size="full" data-wide="" onClose={close}>
       <Suspense fallback={loading}><FormsSetup onDirtyChange={setDirty} /></Suspense></Modal>}
+    {open === "booking" && <Modal title="Meeting booking" subtitle="Visitors pick a date and a free time on your website; each booking becomes a lead with a confirmed meeting." size="full" data-wide="" onClose={close}>
+      <Suspense fallback={loading}><BookingSetup /></Suspense></Modal>}
+    {open === "chat" && <Modal title="Website chat" subtitle="An AI chat on your website, answered by the Website chat agent of your AI crew. Leads and meetings land in SalesMars." size="full" data-wide="" onClose={close}>
+      <Suspense fallback={loading}><ChatSetup /></Suspense></Modal>}
     {open === "api" && forms && <ApiAccess forms={forms} onClose={close} onForms={() => show("forms")} />}
     {(open === "csv" || open === "add") && (fields === null ? <Modal title={open === "csv" ? "Import leads from a CSV file" : "Add lead"} onClose={close}>{loading}</Modal>
       : <Suspense fallback={null}>{open === "csv"

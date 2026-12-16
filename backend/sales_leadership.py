@@ -51,7 +51,6 @@ class SalesProfile(BaseModel):
     customer_feedback: str = Field(default="", max_length=20000)
     constraints: str = Field(default="", max_length=20000)
     notes: str = Field(default="", max_length=50000)                    # anything else the owner wants the strategist to know
-    voice_setup: str = Field(default="skipped", pattern="^(skipped|configured)$")
     timezone: str = Field(default="UTC", max_length=100)
     morning_hour: int = Field(default=8, ge=0, le=23)
     stale_days: int = Field(default=7, ge=1, le=180)

@@ -15,6 +15,8 @@ jest.mock("react-router-dom", () => {
 }, { virtual: true });
 jest.mock("./LeadSourceSheet", () => ({ __esModule: true, default: () => <div data-testid="sheet-setup" />, ago: () => "" }));
 jest.mock("./LeadSourceForms", () => ({ __esModule: true, default: () => <div data-testid="forms-setup" /> }));
+jest.mock("./BookingPages", () => ({ __esModule: true, default: () => <div data-testid="booking-setup" /> }));
+jest.mock("./WebsiteChatSetup", () => ({ __esModule: true, default: () => <div data-testid="chat-setup" /> }));
 jest.mock("./Leads", () => ({ __esModule: true, AddLead: () => null, ImportCsv: () => null }));
 jest.mock("../../components/landingForms/InstallPanel", () => ({ __esModule: true, apiBase: () => "https://api.test" }));
 jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), post: jest.fn() } }));
@@ -27,6 +29,8 @@ let DATA;
 const fresh = () => ({
   "/google/workspaces/w1": { connected: true, spreadsheet_id: "s1", spreadsheet_name: "Spring campaign", column_map: { full_name: "Name", phone: "Phone", email: "", city: "City" } },
   "/workspaces/w1/workflows": [{ kind: "ads_to_crm", status: "published" }],
+  "/workspaces/w1/booking-pages": { items: [{ id: "b1", name: "Intro call", page_key: "bk_1", status: "active", stats: { bookings: 3 } }] },
+  "/workspaces/w1/website-chat": { items: [{ id: "c1", name: "Site chat", widget_key: "wc_1", status: "active", stats: { conversations: 5, leads: 2 } }] },
   "/workspaces/w1/lead-forms": { items: [{ id: "f1", name: "Diwali page", form_key: "key1", status: "active", stats: { leads: 4 } }, { id: "f2", name: "Old page", form_key: "key2", status: "paused", stats: { leads: 0 } }] },
   "/workspaces/w1/crm/sales-team": { items: [{ id: "p1", name: "Ravi Menon", role: "sales_agent", active: true }, { id: "p2", name: "Kavya Iyer", role: "channel_partner", active: true }, { id: "p3", name: "Old Hand", role: "sales_agent", active: false }] },
   "/workspaces/w1/members": { items: [{ id: "m1", sales_person_id: "p1", active: true }], invitations: [{ id: "i1", sales_person_id: "p2" }] },
@@ -46,11 +50,13 @@ test("lists every way leads come in, with real state, and the team with who sees
   await flush();
   expect(container.querySelector('[aria-label="Settings sections"] [aria-current="page"]').textContent).toBe("Lead sources & team");
   const rows = [...container.querySelectorAll(".ls-src")];
-  expect(rows.map((row) => row.querySelector(".ls-src-name").textContent)).toEqual(["Website form1 form live", "Google Sheet (Meta lead ads or any sheet)Connected", "Your own system (API or webhook)Ready", "Import a CSV file", "Add one lead"]);
-  expect(rows.map((row) => row.querySelector("button").textContent)).toEqual(["Manage forms", "Manage", "Get address and key", "Import CSV", "Add lead"]);
+  expect(rows.map((row) => row.querySelector(".ls-src-name").textContent)).toEqual(["Website form1 form live", "Meeting booking1 page live", "Website chatOn", "Google Sheet (Meta lead ads or any sheet)Connected", "Your own system (API or webhook)Ready", "Import a CSV file", "Add one lead"]);
+  expect(rows.map((row) => row.querySelector("button").textContent)).toEqual(["Manage forms", "Manage", "Manage", "Manage", "Get address and key", "Import CSV", "Add lead"]);
   expect(rows[0].querySelector(".ls-src-facts").textContent).toBe("2 forms · 4 leads received · no submission yet");
   // Meta lead ads and any other sheet are one source with one state, so there is one row for it.
-  expect(rows[1].querySelector(".ls-src-facts").textContent).toBe("Spring campaign · 3 fields mapped · no lead yet");
+  expect(rows[1].querySelector(".ls-src-facts").textContent).toBe("1 booking page · 3 bookings");
+  expect(rows[2].querySelector(".ls-src-facts").textContent).toBe("5 conversations · 2 leads");
+  expect(rows[3].querySelector(".ls-src-facts").textContent).toBe("Spring campaign · 3 fields mapped · no lead yet");
   expect(container.querySelector('a[href*="settings/sources"]')).toBeNull();   // no second page
   expect(container.querySelector(".sn-actions a").getAttribute("href")).toContain("mailto:");
   expect(container.textContent).toContain("2 of 3 seats used");
@@ -62,15 +68,17 @@ test("a sheet that is chosen but switched off shows as paused; nothing connected
   DATA["/workspaces/w1/workflows"] = [];
   await act(async () => root.render(<SettingsSources />));
   await flush();
-  expect(container.querySelectorAll(".ls-src")[1].querySelector(".st-pill").textContent).toBe("Paused");
+  expect(container.querySelectorAll(".ls-src")[3].querySelector(".st-pill").textContent).toBe("Paused");
   DATA["/google/workspaces/w1"] = { connected: false };
   DATA["/workspaces/w1/lead-forms"] = { items: [] };
+  DATA["/workspaces/w1/booking-pages"] = { items: [] };
+  DATA["/workspaces/w1/website-chat"] = { items: [] };
   act(() => root.unmount()); root = createRoot(container);
   await act(async () => root.render(<SettingsSources />));
   await flush();
   const rows = [...container.querySelectorAll(".ls-src")];
-  expect(rows.slice(0, 3).map((row) => row.querySelector(".st-pill").textContent)).toEqual(["Not set up", "Not connected", "Needs a form"]);
-  expect(rows.slice(0, 2).map((row) => row.querySelector("button").textContent)).toEqual(["Create form", "Connect"]);
+  expect(rows.slice(0, 5).map((row) => row.querySelector(".st-pill").textContent)).toEqual(["Not set up", "Not set up", "Not set up", "Not connected", "Needs a form"]);
+  expect(rows.slice(0, 3).map((row) => row.querySelector("button").textContent)).toEqual(["Create form", "Create page", "Create chat"]);
 });
 
 test("each action opens in a dialog on the same page", async () => {
@@ -89,6 +97,18 @@ test("each action opens in a dialog on the same page", async () => {
   expect(dialog.querySelector('[data-testid="team-manager"]')).not.toBeNull();
   await act(async () => dialog.querySelector(".md-close").click());
   await act(async () => button("Manage").click());
+  await flush();
+  dialog = document.querySelector('[role="dialog"]');
+  expect(dialog.getAttribute("aria-label")).toBe("Meeting booking");
+  expect(dialog.querySelector('[data-testid="booking-setup"]')).not.toBeNull();
+  await act(async () => dialog.querySelector(".md-close").click());
+  await act(async () => container.querySelectorAll(".ls-src")[2].querySelector("button").click());
+  await flush();
+  dialog = document.querySelector('[role="dialog"]');
+  expect(dialog.getAttribute("aria-label")).toBe("Website chat");
+  expect(dialog.querySelector('[data-testid="chat-setup"]')).not.toBeNull();
+  await act(async () => dialog.querySelector(".md-close").click());
+  await act(async () => container.querySelectorAll(".ls-src")[3].querySelector("button").click());
   await flush();
   dialog = document.querySelector('[role="dialog"]');
   expect(dialog.getAttribute("aria-label")).toBe("Google Sheet (Meta lead ads or any sheet)");

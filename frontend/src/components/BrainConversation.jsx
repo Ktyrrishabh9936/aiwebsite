@@ -12,10 +12,9 @@ const topics = {
   brand_identity: "How should your brand sound? Describe its personality, tone and preferred wording.",
   audience: "Who are your ideal customers, and what are their problems, motivations and objections?",
   goals_constraints: "What are your priorities, success measures, limits and rules?",
-  evidence: "What real customer feedback, testimonials or proof makes your business different?",
-  decision_memory: "What decisions have you approved or rejected, and what should the agent remember?",
+  decision_memory: "Anything every agent should always remember, do, or avoid?",
 };
-const OPTIONAL = ["organization", "brand_identity", "evidence", "decision_memory"];
+const OPTIONAL = ["organization", "brand_identity", "decision_memory"];
 function describe(value) {
   if (Array.isArray(value)) return value.map(describe).filter(Boolean).join("; ");
   if (value && typeof value === "object") return Object.entries(value).map(([key, item]) => {

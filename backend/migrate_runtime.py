@@ -80,6 +80,12 @@ async def migrate():
         (db.lead_form_submissions, [("form_id", 1), ("created_at", -1)], {}),
         (db.lead_form_submissions, "expires_at", {"expireAfterSeconds": 0}),
         (db.lead_form_rate, "expires_at", {"expireAfterSeconds": 0}),
+        (db.booking_pages, "page_key", {"unique": True}),
+        (db.website_chat_widgets, "widget_key", {"unique": True}),
+        (db.website_chat_widgets, [("workspace_id", 1), ("created_at", 1)], {}),
+        (db.website_chat_sessions, [("workspace_id", 1), ("widget_id", 1), ("updated_at", -1)], {}),
+        (db.booking_pages, [("workspace_id", 1), ("created_at", 1)], {}),
+        (db.ai_ops_meetings, [("workspace_id", 1), ("booking_page_id", 1), ("created_at", -1)], {}),
         (db.crm_leads, [("workspace_id", 1), ("phone", 1)], {}),
         (db.crm_leads, [("workspace_id", 1), ("email", 1)], {}),
         (db.sarvam_inbound_routes, "agent_phone_number", {"unique": True}),
@@ -109,6 +115,7 @@ async def migrate():
         (db.workflows, [("kind", 1), ("status", 1)], {}),                                            # sheet poller
         (db.crm_sales_people, [("workspace_id", 1), ("active", 1)], {}),                             # team lists
         (db.automations, [("workspace_id", 1), ("enabled", 1)], {}),                                 # Automations
+        (db.workspace_mcp_servers, [("workspace_id", 1), ("created_at", 1)], {}),                    # AI crew connectors
         (db.activity_events, [("workspace_id", 1), ("user_id", 1), ("kind", 1), ("hour", 1)], {}),   # hourly activity upsert
     ]
     for collection, keys, options in indexes:

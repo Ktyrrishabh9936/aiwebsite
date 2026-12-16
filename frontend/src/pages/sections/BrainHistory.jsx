@@ -5,7 +5,7 @@ import api, { formatError } from "../../lib/api";
 import "../../styles/salesmars.css";
 import "./Brain.css";
 
-const SECTIONS = { business_profile: "Organisation", organization: "Company details", brand_identity: "Brand", audience: "Audience", goals_constraints: "Goals", evidence: "Evidence", decision_memory: "Decision memory" };
+const SECTIONS = { business_profile: "Organisation", organization: "Company details", brand_identity: "Brand", audience: "Audience", goals_constraints: "Goals", evidence: "Evidence", decision_memory: "Rules and lessons" };
 const TRIALS = [7, 15, 30];
 const JUDGES = [["won", "Proposal → won rate"], ["qualified", "Qualified rate"]];
 const MODES = [["suggest", "Suggest a switch, I decide"], ["auto", "Switch to the best version automatically"]];

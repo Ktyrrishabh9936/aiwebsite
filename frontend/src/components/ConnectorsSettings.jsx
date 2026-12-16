@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { CheckCircle2, Loader2, MessageSquare, PhoneCall } from "lucide-react";
+import { CheckCircle2, Loader2, MessageSquare, PhoneCall, Plug } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatError } from "../lib/api";
 import Modal from "./Modal";
@@ -20,7 +20,7 @@ function Mark({ kind }) {
   if (kind === "email") return <span className="sp-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><rect x="2" y="5" width="20" height="14" rx="2.5" fill="#fff" stroke="#EA4335" strokeWidth="1.6" /><path d="M3.5 7.5 12 13.5l8.5-6" fill="none" stroke="#EA4335" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></span>;
   if (kind === "google-calendar") return <span className="sp-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><rect x="3" y="4" width="18" height="17" rx="3" fill="#fff" stroke="#4285F4" strokeWidth="1.6" /><rect x="3" y="4" width="18" height="5" rx="2" fill="#4285F4" /><text x="12" y="18" textAnchor="middle" fontSize="8" fontWeight="700" fill="#4285F4" fontFamily="Arial, sans-serif">31</text></svg></span>;
   if (kind === "calendly") return <span className="sp-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="9" fill="#fff" stroke="#006BFF" strokeWidth="1.8" /><path d="M15.5 9.2a4.2 4.2 0 1 0 0 5.6" fill="none" stroke="#006BFF" strokeWidth="2" strokeLinecap="round" /></svg></span>;
-  const Icon = kind === "voice" ? PhoneCall : MessageSquare;
+  const Icon = kind === "voice" ? PhoneCall : kind === "mcp" ? Plug : MessageSquare;
   return <span className="sp-mark" aria-hidden="true"><Icon size={20} /></span>;
 }
 
@@ -37,6 +37,55 @@ function Row({ mark, name, status, connected, children, action }) {
       </div>
       {children}
     </li>
+  );
+}
+
+/** Remote MCP servers (another app's tools). Each one can then be given to agents on AI crew › Tools & connectors. */
+function McpServers({ wsId }) {
+  const [servers, setServers] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState({ name: "", url: "", header_name: "", key: "" });
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => { api.get(`/workspaces/${wsId}/connectors/mcp`).then(({ data }) => setServers(data.servers)).catch(() => setServers([])); }, [wsId]);
+  const act = async (key, work, success) => {
+    setBusy(key); setError("");
+    try { const { data } = await work(); setServers(data.servers); if (success) toast.success(success); return true; }
+    catch (failure) { const detail = formatError(failure.response?.data?.detail); if (key === "add") setError(detail); else toast.error(detail); return false; }
+    finally { setBusy(""); }
+  };
+  const add = async (event) => {
+    event.preventDefault();
+    if (await act("add", () => api.post(`/workspaces/${wsId}/connectors/mcp`, draft), "Server connected")) { setAdding(false); setDraft({ name: "", url: "", header_name: "", key: "" }); }
+  };
+  const connected = (servers || []).filter((server) => server.status === "connected");
+  return (
+    <Row mark="mcp" name="MCP servers" connected={connected.length > 0}
+      status={servers === null ? "Checking…" : connected.length ? `${connected.length} connected. Give their tools to an agent on AI crew › Tools & connectors.` : "Connect another app’s MCP server with its address and key, then give its tools to your AI crew."}
+      action={<button type="button" className="sp-btn" data-kind={connected.length ? undefined : "primary"} onClick={() => setAdding(true)} aria-haspopup="dialog" disabled={(servers || []).length >= 10}>Add server</button>}>
+      {(servers || []).length > 0 && <ul className="sp-sublist" aria-label="MCP servers">{servers.map((server) => (
+        <li key={server.id} className="sp-subrow">
+          <div><p>{server.name} <span className="sp-pill" data-tone={server.status === "connected" ? "ok" : "warn"}>{server.status === "connected" ? `${server.tools.length} tool${server.tools.length === 1 ? "" : "s"}` : "Not reachable"}</span></p>
+            <p className="sp-small">{server.status === "connected" ? server.tools.slice(0, 6).map((tool) => tool.name).join(", ") + (server.tools.length > 6 ? "…" : "") : server.error}</p></div>
+          <div className="sp-actions">
+            <button type="button" className="sp-btn" disabled={busy === `test-${server.id}`} onClick={() => act(`test-${server.id}`, () => api.post(`/workspaces/${wsId}/connectors/mcp/${server.id}/test`), "Checked")}>{busy === `test-${server.id}` && <Loader2 size={16} className="sp-spin" aria-hidden="true" />}Test</button>
+            <button type="button" className="sp-btn" disabled={busy === `del-${server.id}`} onClick={() => window.confirm(`Remove ${server.name}? Agents lose its tools.`) && act(`del-${server.id}`, () => api.delete(`/workspaces/${wsId}/connectors/mcp/${server.id}`), "Server removed")}>Remove</button>
+          </div>
+        </li>))}</ul>}
+      {adding && (
+        <Modal as="form" title="Add an MCP server" subtitle="Servers that use an address and a key. Servers that need a sign-in are not supported yet." bodyClassName="sp" onClose={() => setAdding(false)} locked={busy === "add"} onSubmit={add}
+          footer={<><button type="button" className="sp-btn" onClick={() => setAdding(false)}>Cancel</button><button disabled={busy === "add"} className="sp-btn" data-kind="primary">{busy === "add" && <Loader2 size={16} className="sp-spin" aria-hidden="true" />}Connect</button></>}>
+          <label className="sp-field">Name<input required maxLength={60} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="e.g. Shopify store" className="sp-input" /></label>
+          <label className="sp-field">Server address<input required type="url" value={draft.url} onChange={(e) => setDraft({ ...draft, url: e.target.value })} placeholder="https://example.com/mcp" className="sp-input" /></label>
+          <div className="sp-grid2">
+            <label className="sp-field">Key header<input value={draft.header_name} onChange={(e) => setDraft({ ...draft, header_name: e.target.value })} placeholder="Authorization" className="sp-input" /><span>Leave empty for “Authorization: Bearer …”.</span></label>
+            <label className="sp-field">Key<input type="password" autoComplete="new-password" value={draft.key} onChange={(e) => setDraft({ ...draft, key: e.target.value })} className="sp-input" /><span>Stored encrypted.</span></label>
+          </div>
+          <p className="sp-small">We connect right away and read the server’s tools. Tools that change something always ask you first before an agent uses them.</p>
+          {error && <p role="alert" className="sp-warn">{error}</p>}
+        </Modal>
+      )}
+    </Row>
   );
 }
 
@@ -142,6 +191,8 @@ export default function ConnectorsSettings({ wsId, onOpenVoice }) {
           : <Link to={`/app/w/${wsId}/agents/voice`} className="sp-btn" data-kind={voiceReady ? undefined : "primary"}>{voiceReady ? "Open" : "Set up"}</Link>} />
 
       <Row mark="sms" name="SMS" status="Text leads from the CRM with your Twilio number." action={<Link to={`/app/w/${wsId}/settings/voice#sms`} className="sp-btn">Open</Link>} />
+
+      <McpServers wsId={wsId} />
     </ul>
   );
 }

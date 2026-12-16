@@ -349,7 +349,6 @@ const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).p
 
 function CallStep({ wsId, user, zone, onBack, onDone }) {
   const [agent, setAgent] = useState(null);
-  const [draft, setDraft] = useState(null);
   const [agentName, setAgentName] = useState("");
   const [business, setBusiness] = useState("");
   const [iso, setIso] = useState(TZ_ISO[TZ_COUNTRY[zone]] || "IN");
@@ -369,7 +368,7 @@ function CallStep({ wsId, user, zone, onBack, onDone }) {
     setLoadFailed(false);
     Promise.all([api.get(`/workspaces/${wsId}/voice-agent`).catch(() => ({ data: null })), api.get(`/workspaces/${wsId}/onboarding/quick-start`).catch(() => ({ data: null }))]).then(([voice, quick]) => {
       if (!live) return;
-      setAgent(voice.data); setDraft(quick.data); setLoadFailed(!voice.data);
+      setAgent(voice.data); setLoadFailed(!voice.data);
       // The agent's saved name, else the suggested one: an empty box behind a placeholder looked filled and kept the button off.
       setAgentName((current) => current || voice.data?.profile?.agent_name || voice.data?.defaults?.agent_name || "Priya");
       setBusiness((current) => current || quick.data?.company || voice.data?.profile?.business_name || voice.data?.defaults?.business_name || "");
@@ -405,11 +404,12 @@ function CallStep({ wsId, user, zone, onBack, onDone }) {
   const start = async () => {
     setError(""); setCall((current) => ({ status: "starting", seconds: 0, verified: current.verified }));
     try {
-      const questions = (draft?.questions || []).map((question, index) => `${index + 1}. ${question}`).join("\n");
+      // What the business sells and the owner's call questions reach every call on their own (from the Business brain
+      // and quick start), so they are not copied into the agent here.
       const profile = {
         agent_name: agentName.trim(), business_name: business.trim(),
-        business_details: agent?.profile?.business_details || [draft?.offer && `We sell: ${draft.offer}`, draft?.ideal_customer && `Our ideal customer: ${draft.ideal_customer}`].filter(Boolean).join("\n"),
-        behaviour: agent?.profile?.behaviour || (questions ? `Be warm, brief and helpful. Ask these questions, one at a time:\n${questions}\nThen agree a next step with the lead.` : ""),
+        business_details: agent?.profile?.business_details || "",
+        behaviour: agent?.profile?.behaviour || "Be warm, brief and helpful. Ask the business's questions one at a time, then agree a next step with the lead.",
       };
       const base = `/workspaces/${wsId}/voice-agent`;
       let state = agent;

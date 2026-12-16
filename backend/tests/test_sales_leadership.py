@@ -231,7 +231,7 @@ def test_morning_review_is_once_per_local_day():
 
 
 def test_profile_and_outcome_validation():
-    assert sales.SalesProfile(**PROFILE).voice_setup == "skipped"
+    assert "voice_setup" not in sales.SalesProfile(**PROFILE).model_dump()
     with pytest.raises(ValidationError): sales.SalesProfile(**{**PROFILE, "timezone": "invalid"})
     with pytest.raises(ValidationError): sales.SalesProfile(**{**PROFILE, "stage_stale_days": {"proposal": 0}})
     with pytest.raises(ValidationError): sales.Outcome(outcome="   ")

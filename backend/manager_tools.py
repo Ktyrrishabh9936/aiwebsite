@@ -61,8 +61,15 @@ PROPOSE = tool(
         "items": {"type": "array", "maxItems": 25, "items": {"type": "object", "additionalProperties": False, "required": ["name"],
                   "properties": {"name": SHORT_TEXT, "detail": SHORT_TEXT, "change": SHORT_TEXT}}}}}}},
     ["groups"])
+ASK_AGENT = tool(
+    "ask_agent", "Handing work to a crew specialist", "AI crew",
+    "Hand a task to one specialist from your AI crew (listed as crew in the Session context) and get its answer. The specialist works with its "
+    "own training and tools; its steps appear in the activity feed. Give a complete, self-contained task: who or what it is about, what the "
+    "owner wants and any facts it needs. Its changes follow the same confirmation rules.",
+    {"agent_id": {"type": "string", "pattern": "^[a-fA-F0-9]{24}$", "description": "agent_id from the crew list"},
+     "task": {"type": "string", "minLength": 5, "maxLength": 3000}}, ["agent_id", "task"], page="agents")
 from automations import MANAGER_TOOL_NAMES as AUTOMATION_TOOL_NAMES, manager_tools as automation_tools, run_manager_tool as run_automation_tool
-TOOLS = CORE_TOOLS + [PROPOSE] + PAGE_TOOLS + automation_tools()
+TOOLS = CORE_TOOLS + [PROPOSE, ASK_AGENT] + PAGE_TOOLS + automation_tools()
 REGISTRY = {item["name"]: item for item in TOOLS}
 
 
@@ -176,8 +183,12 @@ class ManagerTools(PageTools):
                 result["opportunity_kind"] = lead.get("opportunity_kind") or "initial"
             return result
         if name == "get_business_context":
-            return {"name": self.workspace.get("name"), "business": self.workspace.get("brain", {}).get("business_profile", {}),
-                    "goals_constraints": self.workspace.get("brain", {}).get("goals_constraints", {}),
+            # The same Business brain summary calls and plans read (offer, ideal customers with objections, rules, lessons,
+            # owner notes and uploaded context), plus the raw profile and the plan.
+            from business_facts import business_facts, facts
+            brain = self.workspace.get("brain") or {}
+            return {"name": self.workspace.get("name"), "summary": business_facts(self.workspace, limit=5000), "facts": facts(self.workspace),
+                    "business": brain.get("business_profile") or {}, "goals_constraints": brain.get("goals_constraints") or {},
                     "sales_profile": self.workspace.get("sales_profile", {}), "strategy": self.workspace.get("strategy_summary", ""), "roadmap": self.workspace.get("roadmap", []), "now_utc": datetime.now(timezone.utc).isoformat()}
         if name == "get_crm_configuration":
             settings = await ensure_crm_settings(self.db, self.ws_id)
@@ -279,6 +290,9 @@ class ManagerTools(PageTools):
             lead = await self.lead(args["lead_id"])
             session = await self.db.plivo_call_sessions.find_one({"workspace_id": self.ws_id, "lead_id": args["lead_id"]}, sort=[("created_at", -1)])
             return {"qualification": lead.get("qualification_call", {}), "session": {key: (session or {}).get(key) for key in ("status", "created_at", "updated_at", "provider")}}
+        if name == "ask_agent":
+            from agent_chat import delegate
+            return await delegate(self, args["agent_id"], args["task"])
         if name in AUTOMATION_TOOL_NAMES:
             return await run_automation_tool(self, name, args)
         result, handled = await self.run_page_tool(name, args)

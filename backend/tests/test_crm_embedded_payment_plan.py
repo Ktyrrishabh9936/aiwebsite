@@ -368,14 +368,14 @@ def test_default_receipt_and_invoice_html_include_snapshots():
     assert invoice_pdf(invoice).startswith(b"%PDF-1.4")
 
 
-def test_brain_organization_overrides_crm_settings_for_documents():
+def test_crm_settings_win_and_brain_fills_empty_document_fields():
     settings = {"organization": {"company_name": "CRM Co", "logo_url": "https://example.com/crm.png", "receipt_prefix": "CRM", "document_accent_color": "#000000"}}
     workspace = {"brain": {"organization": {"company_name": "Brain Co", "logo_url": "https://example.com/brain.png", "invoice_prefix": "BINV", "document_accent_color": "#ffcc00"}}}
 
     org = effective_organization(settings, workspace)
 
-    assert org["company_name"] == "Brain Co"
-    assert org["logo_url"] == "https://example.com/brain.png"
+    assert org["company_name"] == "CRM Co"
+    assert org["logo_url"] == "https://example.com/crm.png"
     assert org["receipt_prefix"] == "CRM"
     assert org["invoice_prefix"] == "BINV"
     assert org["document_accent_color"] == "#ffcc00"
@@ -394,6 +394,8 @@ def test_brain_business_profile_fills_legacy_organization_fields():
 
     org = effective_organization(settings, workspace)
 
-    assert org["company_name"] == "Brain Profile Co"
-    assert org["website"] == "https://brain.example"
+    assert org["company_name"] == "CRM Co"
+    assert org["website"] == "https://crm.example"
+    assert effective_organization({}, workspace)["company_name"] == "Brain Profile Co"
+    assert effective_organization({}, workspace)["website"] == "https://brain.example"
     assert org["receipt_prefix"] == "CRM"

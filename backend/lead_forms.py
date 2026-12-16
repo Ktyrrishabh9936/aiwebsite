@@ -518,6 +518,9 @@ async def process_submission(db, form, payload, request, test=False):
         return {"ok": True, "lead_id": str(existing["_id"]) if existing else None, "duplicate": True}
     lead_id = str(lead["_id"])
     clean["lead_id"] = lead_id
+    if not test:  # automations that start when a lead is added, as for leads created in the app
+        from automations import on_lead_event
+        await on_lead_event(db, ws_id, lead_id, "created")
     call_status = None
     if trigger:
         try:

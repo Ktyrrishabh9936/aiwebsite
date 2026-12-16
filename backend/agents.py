@@ -61,12 +61,11 @@ CRAWLED CONTENT (from {crawl['page_count']} pages):
 
 Return JSON with EXACTLY this shape:
 {{
-  "business_profile": {{"company_name": "", "industry": "", "description": "", "offers": ["..."], "pricing_summary": "", "locations": ["..."], "founders": ["..."]}},
+  "business_profile": {{"company_name": "", "industry": "", "description": "", "offers": ["..."], "pricing_summary": "", "locations": ["..."]}},
   "organization": {{"company_name": "", "logo_url": "", "address": "", "phone": "", "email": "", "website": "", "tax_number": "", "bank_details": "", "authorized_signatory": "", "receipt_prefix": "", "invoice_prefix": "", "document_accent_color": "", "document_text_color": "", "document_muted_color": "", "document_table_header_color": ""}},
   "brand_identity": {{"voice": "", "personality": "", "tone_words": ["..."], "approved_wording": ["..."]}},
   "audience": {{"icps": [{{"name": "", "pains": ["..."], "motivations": ["..."], "objections": ["..."]}}], "buying_triggers": ["..."]}},
-  "goals_constraints": {{"kpis": ["..."], "priorities": ["..."], "restrictions": ["..."], "publishing_cadence": "e.g. 2 blogs/week"}},
-  "evidence": {{"summary": "", "testimonials": ["..."], "differentiators": ["..."]}},
+  "goals_constraints": {{"kpis": ["..."], "priorities": ["..."], "restrictions": ["..."]}},
   "decision_memory": {{"approved": [], "rejected": [], "notes": []}}
 }}
 

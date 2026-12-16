@@ -27,6 +27,7 @@ PROCESS_LABELS = {
     "lead_qualification": "Lead qualification",
     "lead_context": "Lead context preparation",
     "voice_agent_setup": "Voice agent setup",
+    "website_chat": "Website chat",
 }
 
 

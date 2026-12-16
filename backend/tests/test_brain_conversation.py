@@ -62,11 +62,11 @@ def test_completion_preserves_metadata_and_document_settings(monkeypatch):
     asyncio.run(run())
 
 
-def test_skipping_evidence_does_not_invent_testimonials(monkeypatch):
+def test_skipping_an_optional_topic_invents_nothing(monkeypatch):
     async def run():
         ws=workspace();db=SimpleNamespace(workspaces=AsyncMock());db.workspaces.update_one.return_value=SimpleNamespace(matched_count=1)
         monkeypatch.setattr(chat,'access',AsyncMock(return_value=(db,ws)))
-        result=await chat.answer_conversation(str(WS),None,chat.Answer(field='evidence',answer='skip',revision=0))
-        assert result['draft']['evidence']=={}
-        assert 'evidence' in db.workspaces.update_one.call_args.args[1]['$set']['brain_conversation']['acknowledged']
+        result=await chat.answer_conversation(str(WS),None,chat.Answer(field='brand_identity',answer='skip',revision=0))
+        assert result['draft']['brand_identity']=={}
+        assert 'brand_identity' in db.workspaces.update_one.call_args.args[1]['$set']['brain_conversation']['acknowledged']
     asyncio.run(run())

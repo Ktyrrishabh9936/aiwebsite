@@ -46,7 +46,7 @@ test("the brain shows every section with its status, and saves edits without los
   await act(async () => root.render(<Brain />));
   await flush();
   expect(container.querySelector("h1").textContent).toBe("Business brain");
-  expect([...container.querySelectorAll('[aria-label="Brain sections"] a')].map((node) => node.textContent)).toEqual(["Organisation✓", "Brand identity✓", "Audience & ICPs1", "Goals & constraintsAdd", "EvidenceAdd", "Decision memory2"]);
+  expect([...container.querySelectorAll('[aria-label="Brain sections"] a')].map((node) => node.textContent)).toEqual(["Organisation✓", "Brand identity✓", "Audience & ICPs1", "Goals & constraintsAdd", "Rules and lessons2"]);
   expect(field("Offers").value).toBe("Website redesign · Brand identity");
   expect(container.querySelector('[aria-label="ICP name"]').value).toBe("Funded startup founders");
   const text = container.textContent;
@@ -61,7 +61,11 @@ test("the brain shows every section with its status, and saves edits without los
   expect(container.querySelector('[data-testid="brain-domain-organization"]').textContent).toContain("Bank detailsHDFC 1234");
   expect(container.querySelector('[data-testid="brain-domain-organization"] input, [data-testid="brain-domain-organization"] textarea')).toBeNull();
   expect(container.querySelector('[data-testid="brain-domain-organization"] a').getAttribute("href")).toBe("/app/w/w1/settings/crm/organisation");
-  expect(text).toContain("Proposals before 11 AMNoteRemove");
+  expect(text).toContain("Proposals before 11 AMRememberRemove");
+  expect(text).not.toContain("Evidence");
+  expect(text).not.toContain("Founders");
+  expect(text).not.toContain("Brand colours");
+  expect(text).toContain("Rova reads Organisation");
   expect(text).toContain("Version history (v3)");
   expect(container.querySelector('a[href="/app/w/w1/brain/history"]')).toBeTruthy();
   expect(container.querySelector('a[href="/app/w/w1/brain/strategy"]').textContent).toBe("Build sales strategy");

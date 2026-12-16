@@ -69,6 +69,8 @@ const ProductsServices = lazy(() => import("./pages/sections/ProductsServices"))
 const DailyPlan = lazy(() => import("./pages/sections/DailyPlan"));
 const PlanApproval = lazy(() => import("./pages/PlanApproval"));
 const OwnerApproval = lazy(() => import("./pages/OwnerApproval"));
+const BookMeeting = lazy(() => import("./pages/BookMeeting"));
+const WebsiteChat = lazy(() => import("./pages/WebsiteChat"));
 
 // Old CRM links open the new page that replaced each tab.
 function CrmRoute() {
@@ -124,6 +126,8 @@ function App() {
               <Route path="/blog/:slug" element={<PublicBlog />} />
               <Route path="/plan" element={<PlanApproval />} />
               <Route path="/approve" element={<OwnerApproval />} />
+              <Route path="/book/:key" element={<BookMeeting />} />
+              <Route path="/chat/:key" element={<WebsiteChat />} />
               <Route element={<Protected />}>
                 <Route path="/welcome" element={<Onboarding />} />
                 <Route path="/app" element={<Dashboard />} />
@@ -167,6 +171,8 @@ function App() {
                   <Route path="settings/sources/add" element={<Navigate to="../settings" replace />} />
                   <Route path="settings/sources/meta-sheet" element={<Navigate to="../settings?source=sheet" replace />} />
                   <Route path="settings/sources/forms" element={<Navigate to="../settings?source=forms" replace />} />
+                  <Route path="settings/sources/booking" element={<Navigate to="../settings?source=booking" replace />} />
+                  <Route path="settings/sources/chat" element={<Navigate to="../settings?source=chat" replace />} />
                   <Route path="workflows" element={<Navigate to="../settings" replace />} />
                   <Route path="workflows/ads-to-crm" element={<Navigate to="../settings?source=sheet" replace />} />
                   <Route path="workflows/landing-forms" element={<Navigate to="../settings?source=forms" replace />} />

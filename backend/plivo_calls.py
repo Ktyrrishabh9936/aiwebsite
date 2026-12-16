@@ -2362,12 +2362,12 @@ async def _start_qualification_call(db, ws_id, lead_id, request: Request, auto=F
         from lead_context import prepare_lead_context
         settings = await ensure_crm_settings(db, ws_id)
         context, context_source = await prepare_lead_context(
-            lead, profile, settings, ws_id, workspace.get("model_id")
+            lead, profile, settings, ws_id, workspace.get("model_id"), workspace=workspace
         )
         context = context_with_brief(context, call_brief, questions)
         base_payload.update({"lead_name": base_payload["customer_name"], "lead_context": context})
         if agent_config.get("payload_mode") == "managed_v1":
-            base_payload["voice_agent_variables"] = call_variables(voice_agent or {}, call_brief, questions)
+            base_payload["voice_agent_variables"] = call_variables(voice_agent or {}, call_brief, questions, workspace)
         await update_call_session(db, ws_id, session_id, {
             "lead_context": context,
             "lead_context_source": context_source,

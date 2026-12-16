@@ -671,7 +671,7 @@ async def caller_context(db, ws_id, lead, leads=None):
         facts.update({k: v for k, v in (other.get("qualification_data") or {}).items() if v not in (None, "", [], {}, [""])})
     if facts:
         lines.append("Already known from earlier calls (do not ask again): " + json.dumps(facts, ensure_ascii=False, default=str)[:900])
-    text = "\n".join(lines) + "\n" + deterministic_lead_context(lead, profile, settings)
+    text = "\n".join(lines) + "\n" + deterministic_lead_context(lead, profile, settings, workspace)
     return text[:CONTEXT_LIMIT]
 
 

@@ -24,8 +24,12 @@ def _text(value, limit=800):
     return value[:limit]
 
 
-def deterministic_lead_context(lead, profile, settings):
-    """Render dynamic CRM fields with their configured labels and no schema assumptions."""
+def deterministic_lead_context(lead, profile, settings, workspace=None):
+    """Render dynamic CRM fields with their configured labels and no schema assumptions.
+
+    The offer and target customer come from the qualification profile; when it leaves them empty they come from the
+    Business brain (read live), so a call never goes out without knowing what the business sells.
+    """
     profile = profile.model_dump(mode="json") if hasattr(profile, "model_dump") else dict(profile or {})
     values = dict(lead.get("field_values") or {})
     labels = {field["key"]: field.get("label") or field["key"].replace("_", " ").title()
@@ -36,12 +40,26 @@ def deterministic_lead_context(lead, profile, settings):
     product = _text(profile.get("product_name"), 200)
     description = _text(profile.get("product_description"), 900)
     target = _text(profile.get("target_customer"), 400)
+    objections, rules = [], []
+    if workspace:
+        from business_facts import facts
+        known = facts(workspace)
+        product = product or _text(known.get("company"), 200)
+        description = description or _text("; ".join(filter(None, [known.get("what_they_do"), "; ".join(known.get("offers") or []),
+                                                                  known.get("pricing")])), 900)
+        target = target or _text("; ".join(icp.get("name") or "" for icp in known.get("ideal_customers") or []), 400)
+        objections = [item for icp in known.get("ideal_customers") or [] for item in icp.get("objections") or []][:5]
+        rules = [*(known.get("rules") or []), *(known.get("sales_rules") or []), *(known.get("remember") or []), *(known.get("learned") or [])]
     if product:
         lines.append(f"Offer: {product}")
     if description:
         lines.append(f"Offer details: {description}")
     if target:
         lines.append(f"Target customer: {target}")
+    if objections:
+        lines.append(f"Common objections to be ready for: {_text('; '.join(objections), 400)}")
+    if rules:
+        lines.append(f"Business rules and lessons to follow: {_text('; '.join(rules), 700)}")
 
     attribution = [
         ("Campaign", lead.get("meta_campaign_name") or lead.get("campaign_name")),
@@ -86,9 +104,9 @@ def deterministic_lead_context(lead, profile, settings):
     return "\n".join(lines)[:MAX_CONTEXT_CHARS]
 
 
-async def prepare_lead_context(lead, profile, settings, workspace_id=None, model_id=None):
+async def prepare_lead_context(lead, profile, settings, workspace_id=None, model_id=None, workspace=None):
     """Use the workspace model when configured, with a complete deterministic fallback."""
-    fallback = deterministic_lead_context(lead, profile, settings)
+    fallback = deterministic_lead_context(lead, profile, settings, workspace)
     if not model_id:
         return fallback, "deterministic"
     try:

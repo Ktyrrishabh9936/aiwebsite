@@ -4,10 +4,12 @@ import Crew from "./Crew";
 import Autonomy from "./Autonomy";
 import VoiceAgent from "./VoiceAgent";
 import api from "../../lib/api";
+import { streamAgentChat } from "../../lib/managerAgent";
 
 const WS = { id: "w1", name: "Website leads", model_id: "m" };
 jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: WS, setWs: jest.fn() }), Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
 jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), post: jest.fn(), put: jest.fn(), patch: jest.fn(), delete: jest.fn() } }));
+jest.mock("../../lib/managerAgent", () => ({ streamAgentChat: jest.fn() }));
 jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
 jest.mock("../../components/AiStatus", () => ({ useAiStatus: () => ({ state: "untested", model: { label: "Claude Sonnet 5.5" }, run: jest.fn(() => Promise.resolve()) }) }));
 jest.mock("../../components/VoiceAgentSetup", () => ({ __esModule: true, default: ({ accountTarget }) => <div data-testid="voice-setup" data-slot={accountTarget ? "yes" : "no"} />, canCall: (state) => Boolean(state?.active_type && state.calling_enabled) }));
@@ -18,11 +20,16 @@ jest.mock("../../components/DailyAiSettings", () => {
 });
 
 const agent = (extra) => ({ builtin: true, description: "Makes first contact with every new lead.", enabled: true, stages: [{ key: "new", label: "New" }], actions: ["call", "email"], capabilities: [], status: "ready", instructions: "",
-  activity: { planned: 2, done: 5, failed: 0 }, ...extra });
-const TEAM = { agents: [agent({ id: "a1", name: "First Call Agent", role: "first_call", activity: { planned: 0, done: 0, failed: 0 } }),
-  agent({ id: "a2", name: "Follow-up Agent", role: "follow_up", status: "limited", stages: [{ key: "meeting", label: "Meeting" }], capabilities: [{ action: "call", available: false, note: "Calling is paused." }],
+  activity: { planned: 2, done: 5, failed: 0 }, kind: "custom", kind_label: "Your agent", colour: "#888", memory: [], tools: ["search_leads"], connectors: [], setup_needed: false, ...extra });
+const TEAM = { agents: [agent({ id: "a0", name: "Sales Strategist", role: "strategist", kind: "strategist", kind_label: "Strategy", stages: [], actions: [], description: "Plans the selling.",
+    memory: [{ id: "m1", text: "Prioritise referral leads.", source: "chat", at: "2026-12-08T06:00:00+00:00" }] }),
+  agent({ id: "a1", name: "Calling agent", role: "first_call", kind: "calling", kind_label: "Calls", activity: { planned: 0, done: 0, failed: 0 } }),
+  agent({ id: "a2", name: "Follow-up Agent", role: "follow_up", kind: "follow_up", kind_label: "Follow-ups", status: "limited", stages: [{ key: "meeting", label: "Meeting" }], capabilities: [{ action: "call", available: false, note: "Calling is paused." }],
     activity: { planned: 2, done: 5, failed: 0, skipped: 3, skipped_by_reason: { do_not_call: 2, outside_hours: 1 }, last_at: "2026-12-08T06:00:00+00:00" } }),
-  agent({ id: "a3", name: "Proposal Chaser", role: "custom", builtin: false, description: "", instructions: "Follow up 2 days after a proposal.", stages: [{ key: "proposal", label: "Proposal" }] })],
+  agent({ id: "a3", name: "Proposal Chaser", role: "custom", builtin: false, description: "", instructions: "Follow up 2 days after a proposal.", stages: [{ key: "proposal", label: "Proposal" }] }),
+  agent({ id: "a4", name: "New agent", role: "custom", builtin: false, description: "", instructions: "", stages: [], actions: [], setup_needed: true })],
+  tool_catalogue: [{ name: "search_leads", label: "Finding leads", section: "CRM", writes: false }, { name: "create_followup", label: "Scheduling a human follow-up", section: "CRM", writes: true }],
+  mcp_servers: [{ id: "s1", name: "Shop", status: "connected", tool_count: 3 }],
   stages: [{ key: "new", label: "New" }, { key: "meeting", label: "Meeting" }, { key: "proposal", label: "Proposal" }], unassigned_stages: [{ key: "won", label: "Won" }],
   channels: { calendar: { connected: true, provider: "google" }, voice: { connected: true, agent_name: "Rova", provider: "Built-in voice agent (free trial)", number: "+911234567890", detail: "9 days of the free trial left", reason: "" },
     calling: { enabled: true, window: { start: "09:00", end: "20:00" }, call_mode: "automatic", initial_delay_seconds: 300, max_attempts: 3 } },
@@ -42,6 +49,7 @@ const DETAILS = { available: true, type: "own", name: "Priya", business: "Northl
 let root, container;
 const flush = () => act(async () => { for (let i = 0; i < 5; i += 1) await Promise.resolve(); });
 const button = (text) => [...container.querySelectorAll("button")].find((node) => node.textContent.trim() === text);
+const dialogButton = (text) => [...document.querySelectorAll(".md-box button")].find((node) => node.textContent.trim() === text);
 beforeEach(() => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
@@ -50,73 +58,90 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMocks(); });
 
-test("AI crew shows two agents, Rova's roles and the real journey, and nothing is sent on load", async () => {
+test("AI crew lists the agents, each with its chat, instructions, memory, tools and real numbers, and nothing is sent on load", async () => {
   api.patch.mockResolvedValue({ data: { ...TEAM, agents: TEAM.agents.map((item) => (item.id === "a2" ? { ...item, enabled: false } : item)) } });
-  api.post.mockResolvedValue({ data: TEAM });
+  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-agents") ? TEAM : url.endsWith("/chat") ? { log: [], active_run: null } : {} }));
   await act(async () => root.render(<Crew />));
   await flush();
   expect([api.post, api.put, api.patch, api.delete].every((call) => call.mock.calls.length === 0)).toBe(true);
   expect(container.querySelector("h1").textContent).toBe("AI crew");
-  expect([...container.querySelectorAll(".cw-who h2")].map((node) => node.textContent)).toEqual(["Orbit · Strategist Daily run on", "Rova · Calling agent Voice agent connected"]);
+  expect([...container.querySelectorAll(".cr-list .cr-name")].map((node) => node.textContent)).toEqual(["Sales Strategist", "Calling agent", "Follow-up Agent", "Proposal Chaser", "New agent"]);
+  expect(container.querySelector('[data-testid="agent-follow_up"]').textContent).toContain("Limited");
+  expect(container.querySelectorAll('[data-testid="agent-custom"]')[1].textContent).toContain("Needs set-up");
   for (const gone of ["Pulse", "Lead Context Agent", "Always on", "Meet the crew", "Coming soon", "Call instantly", "Qualification profiles"]) expect(container.textContent).not.toContain(gone);
 
+  // The first agent's chat opens with ways to start; examples send a message.
+  expect(container.querySelector(".cr-intro").textContent).toContain("Teach Sales Strategist how you want things done");
+  streamAgentChat.mockImplementation(async (wsId, agentId, message, onEvent) => { onEvent({ type: "learned", text: "Prioritise referral leads." }); onEvent({ type: "answer", content: "Noted." }); return { status: "completed" }; });
+  await act(async () => button("From now on, always prioritise leads from referrals.").click());
+  await flush();
+  expect(streamAgentChat).toHaveBeenCalledWith("w1", "a0", "From now on, always prioritise leads from referrals.", expect.any(Function));
+
+  const tab = (name) => [...container.querySelectorAll('[role="tab"]')].find((node) => node.textContent.startsWith(name));
+  await act(async () => tab("Performance").click());
   const orbit = container.querySelector('[data-testid="agent-manager"]').textContent;
   expect(orbit).toContain("PLANS6written in 7 days");
   expect(orbit).toContain("APPROVED41 automatically · 1 rejected by you");
   expect(orbit).toContain("WAITING2on Home now");
   expect(orbit).toContain("Lead plans wait for your approval.");
   expect(orbit).toContain("Last morning plan: 2026-12-08, 4 calls and 1 email planned");
-  expect(orbit).toContain("1 plan in these 7 days was a template");
-  expect(orbit).toContain("Orbit thinks with Claude Sonnet 5.5.");
-  expect(button("Test connection")).toBeTruthy();
+  expect(orbit).toContain("Thinks with Claude Sonnet 5.5.");
 
+  await act(async () => tab("Memory").click());
+  expect(container.querySelector(".cr-memory").textContent).toContain("Prioritise referral leads.Learned in chat");
+  api.delete.mockResolvedValue({ data: TEAM });
+  await act(async () => container.querySelector('[aria-label="Forget: Prioritise referral leads."]').click());
+  await flush();
+  expect(api.delete).toHaveBeenCalledWith("/workspaces/w1/ai-agents/a0/memory/m1");
+
+  await act(async () => container.querySelector('[data-testid="agent-first_call"]').click());
+  await act(async () => tab("Performance").click());
   const rova = container.querySelector('[data-testid="agent-voice"]').textContent;
   expect(rova).toContain("CALLS10placed in 7 days");
   expect(rova).toContain("ANSWERED770% of calls");
-  expect(rova).toContain("PLAN CALLS TODAY3of 40 a day");
+  expect(rova).toContain("6 first calls placed when leads arrived, 4 answered.");
   expect(rova).toContain("Rova · Built-in voice agent (free trial) · calls from +911234567890");
   expect(rova).toContain("Last call: Meera Iyer");
   expect(rova).toContain("answered, 4m 02s");
-  expect(rova).toContain("For 2 calls the lead’s context was not prepared by AI");
+  const hrefs = [...container.querySelectorAll(".cw-links a")].map((node) => node.getAttribute("href"));
+  expect(hrefs.some((href) => href.endsWith("/settings/crm/qualification"))).toBe(true);
 
-  const first = container.querySelector('[data-testid="role-first_call"]').textContent;
-  expect(first).toContain("First call");
-  expect(first).toContain("6 first calls placed when leads arrived, 4 answered.");
+  await act(async () => container.querySelector('[data-testid="agent-follow_up"]').click());
+  await act(async () => tab("Performance").click());
   const follow = container.querySelector('[data-testid="role-follow_up"]').textContent;
-  expect(follow).toContain("2 · 5 · 0");
   expect(follow).toContain("3 not carried out: 2 do-not-call, 1 outside calling hours.");
   expect(follow).toContain("Call cannot run: Calling is paused.");
-  expect(container.querySelector('[data-testid="role-custom"]').textContent).toContain("Proposal Chaser · yoursYour instructions: “Follow up 2 days after a proposal.”");
-  expect(container.textContent).toContain("No role works on Won leads");
-
-  const steps = [...container.querySelectorAll(".cw-flow li")].map((node) => node.textContent);
-  expect(steps).toHaveLength(7);
-  expect(steps[1]).toContain("Rova · 5 minutes after the lead arrivesAutomatic · Up to 3 tries · inside 09:00 to 20:00");
-  expect(steps[3]).toContain("You, on Home or from the approval emailWaits for you");
-  expect(steps[4]).toContain("Automatic once approved · Up to 40 calls and 60 emails a day");
-  expect(steps[5]).toContain("the first free one is booked and emailed, with a reminder before");
-  expect(steps[6]).toContain("Customer care is off");
-  expect(container.querySelector('[data-testid="flow-mode"]').textContent).toContain("Lead plans wait for you. Step 4 waits for your decision.");
-
   await act(async () => container.querySelector('[aria-label="Follow-up Agent is on"]').click());
   await flush();
   expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/ai-agents/a2", { enabled: false });
-  expect(container.querySelector('[aria-label="Follow-up Agent is on"]').checked).toBe(false);
 
-  await act(async () => container.querySelector('[aria-label="Edit Proposal Chaser"]').click());
-  expect(container.querySelector('[role="dialog"]').textContent).toContain("Last 7 days: 2 planned · 5 done · 0 failed");
-  expect(button("Delete role")).toBeTruthy();
-  await act(async () => button("Cancel").click());
+  await act(async () => tab("Tools").click());
+  expect(container.querySelector(".cr-toollist").textContent).toContain("Finding leads");
+  await act(async () => button("Change tools").click());
+  expect(document.querySelector(".md-box h2").textContent).toBe("Follow-up Agent · tools");
+  expect(document.querySelector(".md-box").textContent).toContain("Shop · 3 tools");
+  await act(async () => dialogButton("Cancel").click());
 
-  // Qualification (questions, rules) and calling live in Settings › CRM settings now.
-  const hrefs = [...container.querySelectorAll(".cw-links a")].map((node) => node.getAttribute("href"));
-  expect(hrefs.some((href) => href.endsWith("/settings/crm/qualification"))).toBe(true);
-  expect(hrefs.some((href) => href.endsWith("/settings/crm/calling"))).toBe(true);
-  expect(button("Qualification questions")).toBeUndefined();
+  await act(async () => container.querySelectorAll('[data-testid="agent-custom"]')[0].click());
+  await act(async () => tab("Instructions").click());
+  expect(container.querySelector(".cr-instructions").textContent).toBe("Follow up 2 days after a proposal.");
+  expect(button("Delete agent")).toBeTruthy();
+  await act(async () => button("Edit instructions").click());
+  expect(document.querySelector(".md-box h2").textContent).toBe("Proposal Chaser · instructions");
+  await act(async () => dialogButton("Cancel").click());
 
-  await act(async () => button("+ Add a role").click());
-  expect(document.querySelector(".md-box h2").textContent).toBe("Add a role");
-  expect(api.post).not.toHaveBeenCalled();
+  const steps = [...container.querySelectorAll(".cw-flow li")].map((node) => node.textContent);
+  expect(steps).toHaveLength(7);
+  expect(steps[1]).toContain("Calling agent · 5 minutes after the lead arrivesAutomatic · Up to 3 tries · inside 09:00 to 20:00");
+  expect(steps[3]).toContain("You, on Home or from the approval emailWaits for you");
+  expect(steps[6]).toContain("Customer care is off");
+  expect(container.querySelector('[data-testid="flow-mode"]').textContent).toContain("Lead plans wait for you. Step 4 waits for your decision.");
+
+  api.post.mockResolvedValue({ data: { ...TEAM, created_id: "a4" } });
+  await act(async () => button("+ New agent").click());
+  await flush();
+  expect(api.post).toHaveBeenCalledWith("/workspaces/w1/ai-agents/new");
+  expect(container.querySelector(".cr-intro").textContent).toContain("Tell this agent what it should do");
 });
 
 test("autonomy loads the daily run settings and saves them only when asked", async () => {
@@ -145,18 +170,21 @@ test("with the daily run off and nothing done, the page says so and shows no num
   const idle = { ...TEAM, manager: { ...TEAM.manager, enabled: false, configured: false, lead_plans: "auto", meeting_mode: "owner_call", next_run_at: null, last_plan: null }, performance: { days: 7, roles: {}, strategist: { plans_written: 0, waiting: 0, insights: 0 }, calling: { calls_placed: 0 } },
     channels: { ...TEAM.channels, voice: { connected: false, reason: "No voice agent is set up yet." } },
     agents: TEAM.agents.map((item) => ({ ...item, activity: { planned: 0, done: 0, failed: 0, last_at: null } })) };
-  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-agents") ? idle : {} }));
+  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-agents") ? idle : url.endsWith("/chat") ? { log: [] } : {} }));
   await act(async () => root.render(<Crew />));
   await flush();
+  const tab = (name) => [...container.querySelectorAll('[role="tab"]')].find((node) => node.textContent.startsWith(name));
+  await act(async () => tab("Performance").click());
   expect(container.querySelector('[data-testid="agent-manager"] .cw-chip').textContent).toBe("Daily run off");
   expect(container.querySelector('[data-testid="agent-manager"]').textContent).toContain("The daily plan is not prepared while the daily run is off.");
   expect(container.querySelector('[data-testid="orbit-idle"]').textContent).toBe("No activity in the last 7 days.");
-  expect(container.querySelector('[data-testid="rova-idle"]').textContent).toBe("No calls in the last 7 days.");
   expect(container.querySelector(".cw-tiles")).toBeNull();
-  expect([...container.querySelectorAll(".cw-table .cw-idle")]).toHaveLength(3);
+  await act(async () => container.querySelector('[data-testid="agent-first_call"]').click());
+  await act(async () => tab("Performance").click());
+  expect(container.querySelector('[data-testid="rova-idle"]').textContent).toBe("No calls in the last 7 days.");
   expect(container.querySelector('[data-testid="agent-voice"] .cw-chip').textContent).toBe("Not set up");
-  expect(container.querySelector('[data-testid="step-2"]').textContent).toContain("Rova cannot call yetNo voice agent is set up yet.");
-  expect(container.querySelector('[data-testid="step-6"]').textContent).toContain("Rova asks the lead’s times, then phones youYour yes on the call books it");
+  expect(container.querySelector('[data-testid="step-2"]').textContent).toContain("Calling agent cannot call yetNo voice agent is set up yet.");
+  expect(container.querySelector('[data-testid="step-6"]').textContent).toContain("then you get a phone callYour yes on the call books it");
   expect(container.querySelector('[data-testid="flow-mode"]').textContent).toContain("Lead plans run on their own.");
 });
 

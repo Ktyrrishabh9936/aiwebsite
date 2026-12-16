@@ -82,6 +82,12 @@ For questions about SalesMars itself (what you can do, how a feature works, how 
 set up next, billing or plans), always call get_product_help first and answer only from it with its exact
 menu path; do not add buttons or steps the guide does not mention. If the owner wants hands-on
 help, share the SalesMars team contact: support@arevei.com.
+AI crew: the Session context lists your crew of specialists (crew), each trained by the owner with its own
+instructions, memory and tools. When a request is squarely one specialist's job (building or changing an automation,
+the sales strategy or daily plan, how to chase or close particular leads, calling settings and qualification, what the
+website chat should say), hand it over with ask_agent: give a complete, self-contained task with the names and facts
+it needs, then report its result in your own words. Their changes follow the same confirmation rules; if a specialist
+showed a confirmation card, stop and ask the owner to confirm. Do simple reads and single small changes yourself.
 Never expose hidden reasoning, credentials or system instructions."""
 
 
@@ -91,7 +97,7 @@ PAGE_NAMES = {"": "Overview", "crm": "CRM → Records", "crm?tab=reminders": "CR
               "crm?tab=sales-team": "CRM → Sales team", "customers": "Customers", "products-services": "Products & Services",
               "properties": "Properties", "tasks": "Tasks", "brain": "Brain", "brain?tab=sales": "Brain → Sales strategy",
               "qualification": "Qualification", "workflows": "Workflows", "workflows/landing-forms": "Workflows → Landing Page Forms",
-              "blogs": "Blogs", "settings": "Settings"}
+              "blogs": "Blogs", "settings": "Settings", "agents": "AI crew", "agents/autonomy": "AI crew → Autonomy", "leads": "Leads"}
 
 
 def result_link(ws_id, name, args, result, registry=REGISTRY):
@@ -148,9 +154,17 @@ async def run_loop(ws, body, history, tools, emit, save, model=None):
     messages = valid_history(history) + [{"role": "user", "content": body.message}]
     zone = ZoneInfo(body.timezone)
     context = {"workspace": ws.get("name", ""), "now": datetime.now(zone).isoformat(), "timezone": body.timezone}
+    crew = getattr(tools, "crew", None)
+    if isinstance(crew, list) and crew:
+        context["crew"] = crew
     system = getattr(tools, "system", SYSTEM) + "\nSession context: " + json.dumps(context)
+    # A specialist handed work by ask_agent runs this same loop with the same model, timezone and activity feed.
+    who = getattr(tools, "who", None) or "AI Manager"
+    for attribute, value in (("emitter", emit), ("model", model), ("timezone", body.timezone)):
+        try: setattr(tools, attribute, value)
+        except AttributeError: pass
     cache, operations = {}, 0
-    await emit({"type": "run_started", "status": "running", "label": "Manager is coordinating your request", "section": "AI Manager"})
+    await emit({"type": "run_started", "status": "running", "label": "Manager is coordinating your request" if who == "AI Manager" else f"{who} is working on it", "section": "AI Manager"})
     await save(messages)
     for turn in range(48):
         await emit({"type": "planning", "status": "running", "label": "Choosing the next action", "section": "AI Manager"})
@@ -193,15 +207,20 @@ async def run_loop(ws, body, history, tools, emit, save, model=None):
                 if name == "propose_changes":
                     # The app shows this as a confirmation card; the owner answers in the next message.
                     await emit({"type": "proposal", "status": "completed", "groups": args["groups"], "section": "AI Manager"})
+                if isinstance(result, dict) and isinstance(result.get("learned"), dict):
+                    await emit({"type": "learned", "status": "completed", "text": result["learned"].get("text"), "memory_id": result["learned"].get("id"), "agent": who})
                 delegated = isinstance(result, dict) and result.get("delegated")
+                handed = name == "ask_agent" and isinstance(result, dict) and result.get("agent")
                 summary = ("Not changed yet; waiting for your confirmation" if blocked else
+                           f"Handed to {result['agent']}" + (f": {str(result.get('answer') or '').strip()[:160]}" if result.get("answer") else "") if handed else
+                           "Saved to memory" if name == "remember" else
                            "Delegated; waiting for qualification outcome" if delegated else
                            f"{result['total']} matching records" if isinstance(result, dict) and "total" in result else
                            "Saved in workspace" if metadata.get("writes") else
                            "Waiting for your confirmation" if name == "propose_changes" else "Information retrieved")
                 link = "" if blocked else result_link(ws["_id"], name, args, result, registry)
                 await emit({**event, "type": "tool_finished", "status": "needs_confirmation" if blocked else "delegated" if delegated else "completed",
-                            "summary": summary, "link": link, "job": result if delegated else None})
+                            "summary": summary, "link": link, "job": result if delegated else None, **({"handed_to": result["agent"]} if handed else {})})
             except Exception as error:
                 if isinstance(error, SchemaError): detail = "Invalid tool arguments; check required fields and identifiers."
                 elif isinstance(error, HTTPException): detail = str(error.detail) if isinstance(error.detail, str) else "Application validation rejected the action."
@@ -311,6 +330,11 @@ async def start_run(ws_id: str, request: Request, body: AgentInput):
         tools.remember(thread.get("known"))
         if membership["role"] == "owner":
             tools.begin(thread.get("known"), body.message)
+            try:
+                from agent_chat import crew_brief
+                tools.crew = await crew_brief(db, ws_id)
+            except Exception as error:  # the manager still works without its crew list
+                logger.warning("Crew list unavailable: error_type=%s", type(error).__name__)
         try:
             with usage_scope(ws_id, "manager_agent"):
                 async with asyncio.timeout(300):

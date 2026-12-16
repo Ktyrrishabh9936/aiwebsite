@@ -971,15 +971,21 @@ def clean_organization_values(values):
 
 
 def effective_organization(settings, workspace=None):
+    """Document details: what the owner saved in Settings › CRM › Organisation wins; the brain only fills empty ones.
+
+    Saved values equal to the placeholder defaults ("Your company name", black colours...) count as empty, so a real
+    company name from the brain is used until the owner types one in Settings.
+    """
     brain = (workspace or {}).get("brain") or {}
     business_profile = brain.get("business_profile") or {}
-    crm_org = clean_organization_values((settings or {}).get("organization") or {})
+    crm_org = {key: value for key, value in clean_organization_values((settings or {}).get("organization") or {}).items()
+               if value != DEFAULT_ORGANIZATION.get(key)}
     brain_org = clean_organization_values({
         "company_name": business_profile.get("company_name", ""),
         "website": brain.get("_source_url") or (workspace or {}).get("website_url", ""),
         **(brain.get("organization") or {}),
     })
-    return {**deepcopy(DEFAULT_ORGANIZATION), **crm_org, **brain_org}
+    return {**deepcopy(DEFAULT_ORGANIZATION), **brain_org, **crm_org}
 
 
 async def current_document_organization(db, ws_id):

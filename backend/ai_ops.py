@@ -26,6 +26,7 @@ from pymongo import ReturnDocument
 import jwt
 
 from auth import get_current_user_and_workspace, get_jwt_secret
+from business_facts import business_facts
 from connectors import send_workspace_email, valid_email
 
 logger = logging.getLogger("ai_ops")
@@ -581,19 +582,20 @@ def strategy_prompt(ws, settings, stats, candidates, now, agents=None, channels=
     if agents:
         from ai_agents import capabilities
         for agent in agents:
-            if agent.get("enabled"):
+            if agent.get("enabled") and agent.get("actions"):   # specialists without actions are never handed a lead here
+                from ai_agents import memory_lines
                 able = [item["action"] for item in capabilities(agent, channels) if item["available"]] if channels else agent.get("actions") or []
                 team.append({key: value for key, value in {
                     "id": str(agent["_id"]), "name": agent["name"], "does": clean(agent.get("description"), 240),
                     "handles_stages": agent.get("stages") or agent.get("categories") or [], "can_do_now": able,
-                    "instructions": clean(agent.get("instructions"), 500)}.items() if value})
+                    "instructions": clean(agent.get("instructions"), 500),
+                    "taught_by_owner": clean("; ".join(memory_lines(agent, 8, 120)), 500)}.items() if value})
     profile = ws.get("sales_profile") or {}
     local = now.astimezone(zone_of(settings))
-    business = {"name": ws.get("name"), "about": clean(json.dumps(brain.get("business_profile") or {}, ensure_ascii=False, default=str), 1500),
-                "offer": clean(profile.get("offerings"), 600), "ideal_customer": clean(profile.get("ideal_customer"), 400),
+    # What the business sells, to whom, its rules, lessons and the owner's notes: one summary from the Business brain.
+    business = {"name": ws.get("name"), "about": business_facts(ws, limit=3500),
                 "team": clean(profile.get("team_capacity"), 300), "monthly_revenue_target": profile.get("monthly_revenue_target"),
-                "constraints": clean(profile.get("constraints"), 300), "current_sales_strategy": clean(ws.get("strategy_summary"), 600),
-                "owner_notes": clean(" ".join(filter(None, [profile.get("notes"), ws.get("brain_context_digest")])), 1500)}
+                "current_sales_strategy": clean(ws.get("strategy_summary"), 600)}
     return json.dumps({
         "today": local.strftime("%A %d %B %Y, %H:%M"), "timezone": settings["timezone"],
         "business": {key: value for key, value in business.items() if value},

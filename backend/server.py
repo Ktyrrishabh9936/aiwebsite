@@ -1358,6 +1358,12 @@ from lead_forms import router as lead_forms_router, public_router as lead_forms_
 api.include_router(onboarding_router)
 api.include_router(lead_forms_router)
 api.include_router(lead_forms_public_router)
+from meeting_booking import router as booking_router, public_router as booking_public_router  # meeting booking pages and embed
+api.include_router(booking_router)
+api.include_router(booking_public_router)
+from website_chat import router as website_chat_router, public_router as website_chat_public_router  # website chat widget and embed
+api.include_router(website_chat_router)
+api.include_router(website_chat_public_router)
 from site_api import router as site_router  # public landing site: live demo, setup requests
 api.include_router(site_router)
 from connectors import router as connectors_router
@@ -1371,6 +1377,10 @@ from lead_plans import router as lead_plans_router, public_router as lead_plans_
 api.include_router(lead_plans_router)
 api.include_router(lead_plans_public_router)
 api.include_router(ai_agents_router)
+from agent_chat import router as agent_chat_router  # each crew agent's own chat (training, memory, work)
+api.include_router(agent_chat_router)
+from mcp_connectors import router as mcp_connectors_router  # remote MCP servers given to crew agents
+api.include_router(mcp_connectors_router)
 api.include_router(ai_ops_meetings_router)
 from home_summary import router as home_summary_router
 api.include_router(home_summary_router)

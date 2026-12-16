@@ -31,6 +31,7 @@ from pymongo import ReturnDocument
 from ai_ops import (ACTIVE_CALL, OPEN, PLANNED, PURPOSES, access, add_lead_note, clean, default_template, email_hours, email_template, lead_contact, out,
                     owner_email, parse, settings_of, stable_id, stage_category, utcnow, zone_of)
 from auth import get_jwt_secret
+from business_facts import business_facts
 from connectors import send_workspace_email
 
 logger = logging.getLogger("lead_plans")
@@ -140,6 +141,10 @@ def call_brief_for(agent, purpose, reason, lead=None, plan=None, talking_points=
         lines.append("Objections raised before: " + "; ".join(objections))
     if clean(agent.get("instructions"), 700):
         lines.append(f"Guidance from the business for this agent: {clean(agent.get('instructions'), 700)}")
+    from ai_agents import memory_lines
+    taught = memory_lines(agent, 6, 160)
+    if taught:
+        lines.append("The business taught this agent:\n" + "\n".join(f"- {item}" for item in taught))
     if not first:
         lines.append("Open by referring to the earlier conversation. Do not repeat questions that are already answered. End by agreeing one clear next step.")
     text = "\n".join(line for line in lines if line)
@@ -394,17 +399,20 @@ async def write_plan(db, ws, lead, now, timeout=30, trigger="call"):
 async def draft_plan(ws, lead_id, facts, now, timeout):
     """(plan, source). ``source`` is "ai" when the model wrote it and "rules" when it did not answer and the template was used."""
     ws_id = str(ws["_id"])
+    from ai_agents import memory_lines
     result, source = None, "rules"
     if timeout >= 8:
         prompt = json.dumps({
-            "business": ws.get("name"), "business_profile": clean(json.dumps((ws.get("brain") or {}).get("business_profile") or {}, ensure_ascii=False), 1200),
+            "business": ws.get("name"), "business_profile": business_facts(ws, limit=1800),
             "current_time": now.astimezone(zone_of(settings_of(ws))).strftime("%A %Y-%m-%d %H:%M"),
             "lead": {key: facts[key] for key in ("name", "stage_label", "category", "can_call", "can_email", "proposal", "meeting_in_progress", "meeting_at", "callback_in_hours",
                                                  "last_conversation", "answers", "still_to_discuss", "objections", "score", "temperature", "suggested_next_action",
                                                  "call_outcome", "call_attempts", "unreached", "last_call_local_hour")},
             "transcript_tail": facts["transcript_tail"],
             "agents": [{"id": str(agent["_id"]), "name": agent["name"], "role": agent.get("role"), "channels": agent.get("actions") or [],
-                        "owner_instructions": clean(agent.get("instructions"), 300)} for agent in facts["agents"] if agent.get("enabled")],
+                        "owner_instructions": clean(agent.get("instructions"), 300),
+                        "taught_by_owner": clean("; ".join(memory_lines(agent, 6, 100)), 300)}
+                       for agent in facts["agents"] if agent.get("enabled") and agent.get("actions")],
         }, ensure_ascii=False)
         try:
             import llm_service

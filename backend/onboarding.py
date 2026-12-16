@@ -266,15 +266,43 @@ def prefill(ws, key):
     if key == "organisation":
         return profile.get("one_liner") or profile.get("summary") or profile.get("description") or ""
     if key == "offerings":
-        offers = profile.get("offerings") or profile.get("products") or profile.get("services") or ""
+        offers = profile.get("offers") or profile.get("offerings") or profile.get("products") or profile.get("services") or ""
         if isinstance(offers, list):
-            offers = ", ".join(str(o.get("name") if isinstance(o, dict) else o) for o in offers[:8])
-        return str(offers or "")
+            offers = ", ".join(str(o.get("name") if isinstance(o, dict) else o).strip() for o in offers[:8] if str(o or "").strip())
+        return str(offers or profile.get("description") or "")
     if key == "ideal_customer":
         audience = (ws.get("brain") or {}).get("audience") or {}
         if isinstance(audience, dict):
-            return str(audience.get("primary") or audience.get("summary") or audience.get("segments") or "")[:600]
+            names = [str(icp.get("name") or "").strip() for icp in audience.get("icps") or [] if isinstance(icp, dict)]
+            return ("; ".join(name for name in names if name) or str(audience.get("primary") or audience.get("summary") or audience.get("segments") or ""))[:600]
     return ""
+
+
+def brain_from_quick_start(ws, company=None, offer=None, ideal_customer=None):
+    """The Business brain with what the owner confirmed on quick start written into it (its one home), or None if unchanged.
+
+    The offer becomes the brain's offers list and the customer the first ICP's name, but only when the owner typed
+    something other than what quick start showed them from the brain, so a richer brain is never flattened.
+    """
+    brain = dict(ws.get("brain") or {})
+    profile = dict(brain.get("business_profile") or {})
+    changed = False
+    if company and company.strip() and profile.get("company_name") != company.strip():
+        profile["company_name"], changed = company.strip(), True
+    if offer and offer.strip() and offer.strip() != prefill(ws, "offerings").strip():
+        items = [part.strip() for part in re.split(r"[\n;]|, ", offer.strip()) if part.strip()]
+        profile["offers"], changed = items[:12], True
+    if changed:
+        brain["business_profile"] = profile
+    if ideal_customer and ideal_customer.strip() and ideal_customer.strip() != prefill(ws, "ideal_customer").strip():
+        audience = dict(brain.get("audience") or {})
+        icps = [dict(icp) for icp in audience.get("icps") or [] if isinstance(icp, dict)]
+        if icps:
+            icps[0]["name"] = ideal_customer.strip()[:300]
+        else:
+            icps = [{"name": ideal_customer.strip()[:300]}]
+        brain["audience"], changed = {**audience, "icps": icps}, True
+    return brain if changed else None
 
 
 def public_question(ws, q):
@@ -456,7 +484,7 @@ def starter_brain(ws, profile):
                              "source": "onboarding_interview"},
         "audience": {"primary": profile.get("ideal_customer", "")},
         "goals_constraints": {"monthly_revenue_target": profile.get("monthly_revenue_target"), "constraints": profile.get("constraints", "")},
-        "organization": {}, "brand_identity": {}, "evidence": [], "decision_memory": [],
+        "organization": {}, "brand_identity": {}, "decision_memory": {},
     }
 
 
@@ -633,13 +661,15 @@ async def save_quick_start(ws_id: str, request: Request, body: QuickStartInput):
         if not body.company.strip():
             raise HTTPException(422, "Add your company name")
         updates.update({"name": body.company.strip(), "quick_start.confirmed_at": now_iso()})
-        # The strategy interview starts from what was confirmed here.
-        if body.offer and body.offer.strip():
-            updates["onboarding_interview.answers.offerings"] = body.offer.strip()
-        if body.ideal_customer and body.ideal_customer.strip():
-            updates["onboarding_interview.answers.ideal_customer"] = body.ideal_customer.strip()
+    # The Business brain is the one home every agent reads: what was confirmed here goes into it.
+    brain = brain_from_quick_start(ws, body.company, body.offer, body.ideal_customer)
+    if brain is not None and ws.get("brain_status") != "building":
+        updates["brain"] = brain
     if updates:
         await db.workspaces.update_one({"_id": ws["_id"]}, {"$set": updates})
+        if "brain" in updates:
+            from brain_versions import record
+            await record(db, ws["_id"], updates["brain"], "start", previous=ws.get("brain"), note="confirmed on quick start")
         ws = await db.workspaces.find_one({"_id": ws["_id"]})
     return quick_start_out(ws, ws.get("quick_start") or {})
 

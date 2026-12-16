@@ -121,13 +121,23 @@ def is_first_call(call_brief):
     return not brief_text(call_brief) or bool(isinstance(call_brief, dict) and call_brief.get("first_call"))
 
 
-def agent_brief(profile, call_brief=None, questions=None):
+def business_text(profile, business=""):
+    """Business details for a call: the Business brain read live, plus the voice agent's own extra details if any."""
+    extra = str((profile or {}).get("business_details") or "").strip()
+    business = str(business or "").strip()
+    if business and extra:
+        return f"{business}\n\nMORE FROM THE BUSINESS\n{extra}"[:MAX_DETAILS]
+    return (business or extra)[:MAX_DETAILS] or "No additional business details."
+
+
+def agent_brief(profile, call_brief=None, questions=None, business=""):
     """What the trial (master) agent is told for this call.
 
-    A first call gets the business's own calling behaviour plus the owner's questions. Any later call gets its own
-    purpose first, and the business's behaviour only as tone and rules, so the first-call script is not repeated.
+    `business` is the Business brain summary (business_facts), read when the call starts, so brain edits reach the
+    next call. A first call gets the business's own calling behaviour plus the owner's questions. Any later call gets
+    its own purpose first, and the business's behaviour only as tone and rules, so the first-call script is not repeated.
     """
-    details = str(profile.get("business_details") or "").strip()[:MAX_DETAILS] or "No additional business details."
+    details = business_text(profile, business)
     behaviour = str(profile.get("behaviour") or "").strip()[:MAX_BEHAVIOUR] or "No additional instructions."
     text = brief_text(call_brief)
     asked = questions_text(questions) if is_first_call(call_brief) else ""
@@ -141,10 +151,14 @@ def agent_brief(profile, call_brief=None, questions=None):
     return f"BUSINESS DETAILS\n{details}\n\nCALLING BEHAVIOUR SET BY THE BUSINESS\n{behaviour}\n\n{MEETING_RULE}"
 
 
-def call_variables(profile, call_brief=None, questions=None):
+def call_variables(profile, call_brief=None, questions=None, workspace=None):
     """Agent variables the master agent needs for this workspace and this call."""
-    return {"agent_name": clean(profile.get("agent_name"), 50), "business_name": clean(profile.get("business_name"), 120),
-            "agent_brief": agent_brief(profile, call_brief, questions)}
+    from business_facts import business_facts
+    business = business_facts(workspace, limit=MAX_DETAILS) if workspace else ""
+    name = clean(profile.get("business_name"), 120) or clean((((workspace or {}).get("brain") or {}).get("business_profile") or {}).get("company_name")
+                                                            or (workspace or {}).get("name"), 120)
+    return {"agent_name": clean(profile.get("agent_name"), 50), "business_name": name,
+            "agent_brief": agent_brief(profile, call_brief, questions, business)}
 
 
 def context_with_brief(context, call_brief=None, questions=None, limit=6000):

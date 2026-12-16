@@ -93,3 +93,48 @@ export async function streamManagerAgent(wsId, message, options, onText) {
     if (reader) { reader.cancel().catch(() => {}); reader.releaseLock(); }
   }
 }
+
+/** One message to a crew agent's own chat (AI crew). Streams the same events as the manager, plus "learned". */
+export async function streamAgentChat(wsId, agentId, message, onEvent) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 330000);
+  let reader, buffer = "", finished = null;
+  try {
+    const response = await fetch(`${API}/workspaces/${wsId}/ai-agents/${agentId}/chat`, {
+      method: "POST", signal: controller.signal,
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("arevei_token")}` },
+      body: JSON.stringify({ message, request_id: newManagerId().replace(/[^a-zA-Z0-9_-]/g, ""), timezone: getAppTimezone() }),
+    });
+    if (!response.ok) {
+      const failure = await response.json().catch(() => ({}));
+      throw new Error(typeof failure.detail === "string" ? failure.detail : `HTTP ${response.status}`);
+    }
+    reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    while (true) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done });
+      let split;
+      while ((split = buffer.indexOf("\n\n")) !== -1) {
+        const frame = buffer.slice(0, split);
+        buffer = buffer.slice(split + 2);
+        const data = frame.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).join("\n");
+        if (!data) continue;
+        const event = JSON.parse(data);
+        onEvent?.(event);
+        if (event.type === "tool_finished" && event.writes && event.status === "completed")
+          window.dispatchEvent(new CustomEvent("arevei:manager-changed", { detail: { page: event.page || "", tool: event.tool } }));
+        if (event.type === "run_finished") finished = event;
+      }
+      if (done) break;
+    }
+    if (!finished) throw new Error("Connection ended before the agent finished. Its saved work stays saved.");
+    return finished;
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error("The agent took too long; completed changes remain saved.");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    if (reader) { reader.cancel().catch(() => {}); reader.releaseLock(); }
+  }
+}

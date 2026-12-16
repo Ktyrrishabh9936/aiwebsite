@@ -213,6 +213,8 @@ def meeting_lead_text(business_name, lead_name, meeting, zone_name, change):
         body = f"Hi {first},\n\nOur meeting planned for {when} has been cancelled. We will be in touch to arrange a new time.\n\nReply to this email if you have any questions."
     elif change == "rescheduled":
         body = f"Hi {first},\n\nWe need to move our meeting. The new time is {when} ({meeting['duration_minutes']} minutes).\n\nIf this does not work for you, reply to this email with a time that suits you."
+    elif change == "booked":  # the lead picked the time themselves on a booking page or in a chat
+        body = f"Hi {first},\n\nThank you for booking a meeting with us. It is confirmed for {when} ({meeting['duration_minutes']} minutes).\n\nIf you need a different time, reply to this email and we will rearrange it."
     elif change == "changed":  # the owner cannot make the time the lead asked for
         asked = when_text(meeting["requested_start"], zone_name) if meeting.get("requested_start") else "the time you asked for"
         body = (f"Hi {first},\n\nThank you for speaking with us. Unfortunately we are not available on {asked}. Could we meet on {when} "

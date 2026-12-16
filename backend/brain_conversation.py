@@ -14,16 +14,14 @@ TOPICS = {
     "brand_identity": ("How should your brand sound? Describe its personality, tone and wording you prefer.", True),
     "audience": ("Who are your ideal customers? What problems, motivations and objections do they have?", False),
     "goals_constraints": ("What are your priorities and success measures, and what limits or rules should the agent respect?", False),
-    "evidence": ("What real customer feedback, testimonials or proof makes your business different?", True),
-    "decision_memory": ("What decisions have you approved or rejected, and what should the agent remember?", True),
+    "decision_memory": ("Anything every agent should always remember, do, or avoid?", True),
 }
 SCHEMAS = {
-    "business_profile": {"company_name": "", "industry": "", "description": "", "offers": [""], "pricing_summary": "", "locations": [""], "founders": [""]},
+    "business_profile": {"company_name": "", "industry": "", "description": "", "offers": [""], "pricing_summary": "", "locations": [""]},
     "organization": {"company_name": "", "website": "", "address": "", "phone": "", "email": ""},
     "brand_identity": {"voice": "", "personality": "", "tone_words": [""], "approved_wording": [""]},
     "audience": {"icps": [{"name": "", "pains": [""], "motivations": [""], "objections": [""], "buying_triggers": [""]}], "buying_triggers": [""]},
-    "goals_constraints": {"kpis": [""], "priorities": [""], "restrictions": [""], "publishing_cadence": ""},
-    "evidence": {"summary": "", "testimonials": [""], "differentiators": [""]},
+    "goals_constraints": {"kpis": [""], "priorities": [""], "restrictions": [""]},
     "decision_memory": {"approved": [""], "rejected": [""], "notes": [""]},
 }
 

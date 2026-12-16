@@ -267,13 +267,14 @@ export function AgentWorkspace({ ws, active }) {
               const done = operation.status === "completed" || waiting && operation.job_status === "completed";
               const state = failed ? "failed" : done ? "completed" : operation.status;
               const asking = operation.status === "needs_confirmation";
-              const tag = failed ? "FAILED" : asking ? "WAITING" : waiting ? (done ? "HANDED OVER" : "WAITING") : done ? (operation.writes ? "SAVED" : "READ") : "WORKING";
+              // ask_agent: the manager handed the task to a crew specialist, whose own steps carry delegated_to.
+              const tag = failed ? "FAILED" : asking ? "WAITING" : waiting ? (done ? "HANDED OVER" : "WAITING") : operation.handed_to && done ? "HANDED OVER" : done ? (operation.writes ? "SAVED" : "READ") : "WORKING";
               const place = sections.find((section) => section.name === operation.section)?.label || operation.section;
               return <li key={`${operation.run_id}:${operation.operation_id}`} data-status={state} data-tag={tag}>
                 <i />
                 <div><p className="am-activity-head"><span>{tag}</span><span>{(waiting && !done && !failed) || asking ? "pending" : age(operation.at)}</span></p>
                   <p className="am-activity-title">{operation.label}</p>
-                  <p className="am-activity-sub">{[place, operation.agent && operation.agent !== "AI Manager" ? `Specialist · ${operation.agent}` : ""].filter(Boolean).join(" · ")}{operation.link && <> · <a href={operation.link}>Open saved record</a></>}</p>
+                  <p className="am-activity-sub">{[place, operation.delegated_to ? `Handed to ${operation.delegated_to}` : operation.agent && operation.agent !== "AI Manager" ? `Specialist · ${operation.agent}` : ""].filter(Boolean).join(" · ")}{operation.link && <> · <a href={operation.link}>Open saved record</a></>}</p>
                   {(waiting || failed || operation.summary) && <p className="am-activity-sub">{waiting ? `Qualification: ${operation.job_status || operation.job?.state || "pending"}` : operation.summary}</p>}</div>
               </li>;
             })}</ul>}

@@ -28,7 +28,7 @@ const row = (name) => [...document.querySelectorAll("li")].find((item) => item.q
 
 test("lists every connector with its state and one button each", async () => {
   await act(async () => root.render(<ConnectorsSettings wsId="ws" />));
-  expect([...document.querySelectorAll("li")].map((item) => item.querySelector("p").textContent.replace("Connected", ""))).toEqual(["Email", "Google Calendar", "Calendly", "Voice agent", "SMS"]);
+  expect([...document.querySelectorAll("li")].map((item) => item.querySelector("p").textContent.replace("Connected", ""))).toEqual(["Email", "Google Calendar", "Calendly", "Voice agent", "SMS", "MCP servers"]);
   expect(row("Email").textContent).toContain("Working now from hello@arevei.test. Nothing to set up.");
   expect(button("Connect", row("Google Calendar"))).toBeTruthy();
   expect(row("Voice agent").querySelector("a").getAttribute("href")).toBe("/app/w/ws/agents/voice");
