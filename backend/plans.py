@@ -881,6 +881,23 @@ async def sync_subscription(request: Request, body: SyncBody):
     return await plan_state(db, request, user)
 
 
+async def handle_dodo_event(db, kind, data):
+    if kind.startswith("subscription.") and data.get("subscription_id"):
+        user_id = await apply_subscription(db, data, kind)
+        # Read the account's payments as well, so the charge, its tax and the invoice appear even when the
+        # Dodo webhook is not subscribed to payment events (or one of them is lost).
+        if user_id:
+            await sync_account(db, user_id, force=True)
+    elif kind.startswith("payment.") and data.get("payment_id"):
+        await record_payment(db, data)
+    elif (kind.startswith("refund.") or kind.startswith("dispute.")) and data.get("payment_id"):
+        # A refund or dispute changes what was paid: read the payment again with its refunds.
+        try:
+            await record_payment(db, (await dodo("GET", f"/payments/{data['payment_id']}")).json(), notify=False)
+        except HTTPException:
+            pass
+
+
 @router.post("/dodo/webhook")
 async def dodo_webhook(request: Request):
     """Dodo tells us when a subscription starts, renews, changes or stops. Each event is applied once."""
@@ -896,17 +913,12 @@ async def dodo_webhook(request: Request):
         event = json.loads(raw)
     except ValueError:
         raise HTTPException(400, "Invalid body")
-    kind, data = str(event.get("type") or ""), event.get("data") or {}
-    if kind.startswith("subscription.") and data.get("subscription_id"):
-        await apply_subscription(db, data, kind)
-    elif kind.startswith("payment.") and data.get("payment_id"):
-        await record_payment(db, data)
-    elif (kind.startswith("refund.") or kind.startswith("dispute.")) and data.get("payment_id"):
-        # A refund or dispute changes what was paid: read the payment again with its refunds.
-        try:
-            await record_payment(db, (await dodo("GET", f"/payments/{data['payment_id']}")).json(), notify=False)
-        except HTTPException:
-            pass
+    try:
+        await handle_dodo_event(db, str(event.get("type") or ""), event.get("data") or {})
+    except Exception:
+        # Forget the event so Dodo's retry is processed instead of being skipped as a duplicate.
+        await db.dodo_events.delete_one({"_id": request.headers["webhook-id"]})
+        raise
     return {"ok": True}
 
 

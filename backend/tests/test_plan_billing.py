@@ -214,3 +214,27 @@ def test_fixed_amount_coupons_are_refused_while_online_payment_is_on(environment
         response = await client.put("/api/plans/admin/coupons", json={"code": "FLAT500", "kind": "fixed", "value": 500})
         assert response.status_code == 422
     run(scenario)
+
+
+def test_subscription_event_alone_brings_in_the_payment_and_invoice(environment, monkeypatch):
+    # On 2026-12-16 a live test payment arrived as subscription events only; its payment row was missing.
+    monkeypatch.setattr(plans, "utcnow", lambda: datetime.now(timezone.utc))
+    async def scenario(db, client):
+        raw, headers = signed({"type": "subscription.active", "data": SUBSCRIPTION}, "msg_only_sub")
+        assert (await client.post("/api/plans/dodo/webhook", content=raw, headers=headers)).status_code == 200
+        row = await db.plan_payments.find_one({"payment_id": "pay_A1"})
+        assert (row["total"], row["tax"], row["status"]) == (17700, 2700, "paid")
+    run(scenario)
+
+
+def test_a_failed_webhook_can_be_retried(environment, monkeypatch):
+    monkeypatch.setattr(plans, "utcnow", lambda: datetime.now(timezone.utc))
+    async def scenario(db, client):
+        async def broken(*args, **kwargs):
+            raise RuntimeError("database hiccup")
+        monkeypatch.setattr(plans, "record_payment", broken)
+        raw, headers = signed({"type": "payment.succeeded", "data": PAYMENT}, "msg_retry")
+        with pytest.raises(RuntimeError):
+            await client.post("/api/plans/dodo/webhook", content=raw, headers=headers)
+        assert await db.dodo_events.count_documents({"_id": "msg_retry"}) == 0   # the retry is not skipped
+    run(scenario)
