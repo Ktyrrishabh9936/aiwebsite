@@ -179,20 +179,10 @@
 .sm .cw-table .cw-row-end { text-align: right; white-space: nowrap; padding-right: 0; }
 .sm td.cw-row-end > * { vertical-align: middle; }
 .sm td.cw-row-end .cw-switch { margin-left: 10px; min-height: 36px; }
-.sm .cw-flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
-.sm .cw-flow li { min-width: 0; padding: 12px; border-radius: 14px; background: var(--sm-bg-secondary); border: 1px solid var(--sm-border); }
-.sm .cw-flow p { margin: 0; font-size: 12px; line-height: 17px; }
-.sm .cw-flow p:first-child { color: var(--sm-text-secondary); }
-.sm .cw-flow p:nth-child(2) { margin: 2px 0 4px; font-size: 14px; line-height: 19px; font-weight: 600; }
-.sm .cw-flow p:last-child { margin-top: 2px; color: var(--sm-text-secondary); }
-.sm .cw-flow p[data-tone="wait"] { color: var(--sm-solar-amber); }
-.sm .cw-flow p[data-tone="warn"] { color: var(--sm-warning); }
 .sm .cw-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--sm-surface-hover); border: 1px solid var(--sm-solar-amber); }
 .sm .cw-banner p { flex: 1 1 360px; margin: 0; font-size: 13px; line-height: 19px; }
 .sm .md-body .cw-questions { margin: 0; }
-@media (max-width: 1180px) { .sm .cw-flow { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .sm .cw-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sm .cw-tile { flex-basis: 40%; } }
-@media (max-width: 420px) { .sm .cw-flow { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .sm .cw-tile { flex-basis: 40%; } }
 
 /* Phone widths (360-414px): headings, banners and model rows wrap instead of pushing the page sideways. */
 @media (max-width: 760px) {
@@ -232,3 +222,22 @@
 .sm .cw-table td.cw-num, .sm .cw-table td.cw-when { padding-top: 15px; }
 .sm .cw-table td.cw-row-end .cw-switch { min-height: 36px; }
 .sm .cw-table th.cw-row-end { padding-right: 9px; }
+
+/* How a lead moves: a vertical list of steps joined by a line; each step's status sits on the right. */
+.sm .cw-flow { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; }
+.sm .cw-flow li { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr) minmax(160px, 260px); gap: 16px; align-items: start; padding: 14px 0; border-bottom: 1px solid var(--sm-border); }
+.sm .cw-flow li:last-child { border-bottom: 0; }
+.sm .cw-flow li:not(:last-child)::before { content: ""; position: absolute; left: 15px; top: 46px; bottom: -14px; width: 2px; background: var(--sm-border); }
+.sm .cw-step-no { width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; background: var(--sm-surface-hover); color: var(--sm-warm-ivory); border: 1px solid var(--sm-border); position: relative; z-index: 1; }
+.sm .cw-flow li[data-tone="wait"] .cw-step-no { border-color: var(--sm-solar-amber); color: var(--sm-solar-amber); }
+.sm .cw-flow li[data-tone="warn"] .cw-step-no { border-color: var(--sm-warning); color: var(--sm-warning); }
+.sm .cw-step-body p { margin: 0; }
+.sm .cw-step-title { font-size: 15px; line-height: 21px; font-weight: 600; color: var(--sm-warm-ivory); }
+.sm .cw-step-what { margin-top: 2px !important; font-size: 13px; line-height: 19px; color: var(--sm-text-secondary); }
+.sm .cw-step-how { margin: 0; justify-self: end; text-align: right; font-size: 13px; line-height: 19px; color: var(--sm-text-secondary); }
+.sm .cw-step-how[data-tone="wait"] { color: var(--sm-solar-amber); }
+.sm .cw-step-how[data-tone="warn"] { color: var(--sm-warning); }
+@media (max-width: 760px) {
+  .sm .cw-flow li { grid-template-columns: 32px minmax(0, 1fr); }
+  .sm .cw-step-how { grid-column: 2; justify-self: start; text-align: left; }
+}

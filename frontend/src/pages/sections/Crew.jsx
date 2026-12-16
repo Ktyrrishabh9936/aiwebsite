@@ -218,7 +218,10 @@ export default function Crew() {
 
     <section className="cw-card" aria-labelledby="cw-flow">
       <div className="cw-card-head" style={{ alignItems: "center", marginBottom: 8 }}><h2 id="cw-flow">How a lead moves</h2><Link to={`${base}/agents/automations`} style={{ fontSize: 13 }}>Automations</Link></div>
-      <ol className="cw-flow">{flow.list.map(([title, what, how, tone], index) => <li key={title} data-testid={`step-${index + 1}`}><p>{index + 1}</p><p>{title}</p><p>{what}</p><p data-tone={tone || undefined}>{how}</p></li>)}</ol>
+      <ol className="cw-flow">{flow.list.map(([title, what, how, tone], index) => <li key={title} data-testid={`step-${index + 1}`} data-tone={tone || undefined}>
+        <span className="cw-step-no" aria-hidden="true">{index + 1}</span>
+        <div className="cw-step-body"><p className="cw-step-title">{title}</p><p className="cw-step-what">{what}</p></div>
+        <p className="cw-step-how" data-tone={tone || undefined}>{how}</p></li>)}</ol>
       <div className="cw-banner" data-testid="flow-mode"><p>{flow.mode === "auto" ? <><b>Lead plans run on their own.</b> Calls and emails in a plan go out without a click, inside your limits and calling hours.{flow.waits.length ? ` Step${flow.waits.length > 1 ? "s" : ""} ${flow.waits.join(" and ")} still wait${flow.waits.length > 1 ? "" : "s"} for you.` : ""}</>
         : flow.mode === "off" ? <><b>Lead plans are off.</b> Orbit writes no plan after a call, so nothing follows the first call by itself.</>
         : <><b>Lead plans wait for you.</b> Step{flow.waits.length > 1 ? "s" : ""} {flow.waits.join(" and ")} wait{flow.waits.length > 1 ? "" : "s"} for your decision. Switch plans to run on their own and approved kinds of steps go out without a click.</>}

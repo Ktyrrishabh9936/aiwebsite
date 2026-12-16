@@ -539,10 +539,23 @@ class QuickStartInput(BaseModel):
     lead_source: str | None = None
 
 
+def question_text(value):
+    """The words of one question. The AI sometimes returns {"type": ..., "question": ...}; older saves kept that as text."""
+    if isinstance(value, str) and value.strip().startswith("{") and "question" in value:
+        import ast
+        try:
+            value = ast.literal_eval(value.strip())
+        except (ValueError, SyntaxError):
+            pass
+    if isinstance(value, dict):
+        value = value.get("question") or value.get("text") or ""
+    return re.sub(r"\s+", " ", str(value or "")).strip()[:200]
+
+
 def _clean_questions(values):
     out = []
     for value in values or []:
-        text = re.sub(r"\s+", " ", str(value or "")).strip()[:200]
+        text = question_text(value)
         if text and text not in out:
             out.append(text)
     return out[:8]
@@ -584,7 +597,7 @@ def quick_start_out(ws, saved):
             "company": saved.get("company") or _company_name(ws),
             "offer": saved.get("offer") or prefill(ws, "offerings")[:600],
             "ideal_customer": saved.get("ideal_customer") or prefill(ws, "ideal_customer")[:600],
-            "questions": saved.get("questions") or [], "lead_source": saved.get("lead_source") or "",
+            "questions": _clean_questions(saved.get("questions")), "lead_source": saved.get("lead_source") or "",
             "confirmed": bool(saved.get("confirmed_at"))}
 
 

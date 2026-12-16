@@ -232,3 +232,16 @@
   .qs-callcard { padding: 20px 16px; }
   .qs-callcard svg { max-width: 100%; height: auto; }
 }
+
+/* Step 5: one calm column. The agent's opening line, then the owner's number; no call card, no banner. */
+.qs-agent { display: flex; flex-direction: column; gap: 18px; max-width: 640px; padding: 24px; border-radius: var(--sm-radius-card); border: 1px solid var(--sm-border); background: var(--sm-surface); }
+.qs-two-plain > .sm-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: var(--sm-text-secondary); }
+.qs-intro { margin: -4px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--sm-bg-secondary); font-size: 14px; line-height: 21px; color: var(--sm-text-secondary); }
+.qs-intro b { color: var(--sm-warm-ivory); font-weight: 600; }
+.qs-agent > .sm-field { display: flex; flex-direction: column; gap: 6px; }
+.qs-agent > .sm-field > label { font-size: 13px; font-weight: 500; color: var(--sm-text-secondary); }
+.qs-phone-row { display: flex; gap: 10px; align-items: stretch; }
+.qs-phone-row .qs-phone { flex: 1; min-width: 0; }
+.qs-phone-row .qs-phone .sm-input { flex: 1; min-width: 0; }
+.qs-phone-row .qs-callbtn { flex: none; white-space: nowrap; }
+@media (max-width: 640px) { .qs-agent { padding: 16px; } .qs-phone-row { flex-direction: column; } }

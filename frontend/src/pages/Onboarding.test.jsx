@@ -68,3 +68,25 @@ test("the done screen words the call timing from the workspace's own calling set
   expect(callTiming({ call_mode: "manual" })).toBe("");   // no automatic call: the screen says so instead of promising one
   expect(callTiming(null)).toBe("");
 });
+
+test("with no voice agent able to call, step 5 has no call card or banner and Enter saves the agent and the owner's number", async () => {
+  api.get.mockImplementation((url) => Promise.resolve({ data:
+    url === "/onboarding/state" || url.startsWith("/onboarding") ? { step: "call", role: "founder", completed: false, workspace_id: "w1" }
+      : url === "/workspaces/w1/voice-agent" ? { active_type: null, trial: { status: "expired" }, profile: { agent_name: "Priya", business_name: "Arevei" } }
+        : url === "/workspaces/w1/onboarding/quick-start" ? { company: "Arevei", questions: [] } : { id: "w1" } }));
+  api.put.mockResolvedValue({ data: { step: "done" } });
+  await act(async () => root.render(<Onboarding />));
+  await flush(); await flush();
+  expect(container.textContent).toContain("Your AI agent and your number");
+  expect(container.textContent).not.toContain("isn’t switched on");
+  expect(container.querySelector(".qs-callcard")).toBeNull();
+  expect(button("Call me")).toBeUndefined();
+  expect(container.querySelector(".qs-intro").textContent).toContain("Priya");
+  const input = container.querySelector("#qs-phone");
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+  await act(async () => { setter.call(input, "98765 43210"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+  await act(async () => input.form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  await flush();
+  expect(api.put).toHaveBeenCalledWith("/workspaces/w1/voice-agent", expect.objectContaining({ agent_name: "Priya", business_name: "Arevei" }));
+  expect(api.put).toHaveBeenCalledWith("/workspaces/w1/lead-plans/settings", { owner_phone: "+919876543210" });
+});

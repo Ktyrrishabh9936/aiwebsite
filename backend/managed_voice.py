@@ -94,7 +94,10 @@ MAX_CALL_BRIEF, MAX_QUESTIONS = 1800, 8
 def first_call_questions(workspace):
     """The questions the owner wrote on the AI crew page (saved by quick start). Asked on a first conversation."""
     questions = ((workspace or {}).get("quick_start") or {}).get("questions") or []
-    return [clean(item, 200) for item in questions if clean(item, 200)][:MAX_QUESTIONS] if isinstance(questions, list) else []
+    if not isinstance(questions, list):
+        return []
+    from onboarding import question_text   # older saves can hold {"type", "question"} as text; the agent must hear only the words
+    return [clean(question_text(item), 200) for item in questions if clean(question_text(item), 200)][:MAX_QUESTIONS]
 
 
 def questions_text(questions):
