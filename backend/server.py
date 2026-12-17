@@ -1379,6 +1379,8 @@ api.include_router(lead_plans_public_router)
 api.include_router(ai_agents_router)
 from agent_chat import router as agent_chat_router  # each crew agent's own chat (training, memory, work)
 api.include_router(agent_chat_router)
+from agent_knowledge import router as agent_knowledge_router  # files, links, notes and Drive docs each agent knows
+api.include_router(agent_knowledge_router)
 from mcp_connectors import router as mcp_connectors_router  # remote MCP servers given to crew agents
 api.include_router(mcp_connectors_router)
 api.include_router(ai_ops_meetings_router)

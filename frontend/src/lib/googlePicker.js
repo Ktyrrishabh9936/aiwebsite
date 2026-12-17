@@ -17,15 +17,15 @@ function loadPickerLibrary() {
   return loading;
 }
 
-/** Opens Google Picker for spreadsheets. Resolves {id, name} or null when the owner closes it. */
-export async function pickSpreadsheet({ accessToken, apiKey, appId }) {
-  await loadPickerLibrary();
+const DOC_TYPES = ["application/vnd.google-apps.document", "application/vnd.google-apps.spreadsheet", "application/vnd.google-apps.presentation",
+  "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain", "text/csv", "text/markdown"].join(",");
+
+function openPicker({ accessToken, apiKey, appId, title, view }) {
   const { picker } = window.google;
   return new Promise((resolve) => {
-    const view = new picker.DocsView(picker.ViewId.SPREADSHEETS).setIncludeFolders(true).setSelectFolderEnabled(false).setMode(picker.DocsViewMode.LIST);
     new picker.PickerBuilder()
-      .setTitle("Choose the sheet with your leads")
-      .addView(view)
+      .setTitle(title)
+      .addView(view(picker))
       .setOAuthToken(accessToken)
       .setDeveloperKey(apiKey)
       .setAppId(appId)
@@ -33,7 +33,7 @@ export async function pickSpreadsheet({ accessToken, apiKey, appId }) {
       .setCallback((data) => {
         if (data.action === picker.Action.PICKED) {
           const doc = data.docs?.[0];
-          resolve(doc ? { id: doc.id, name: doc.name } : null);
+          resolve(doc ? { id: doc.id, name: doc.name, mimeType: doc.mimeType } : null);
         } else if (data.action === picker.Action.CANCEL) {
           resolve(null);
         }
@@ -41,4 +41,18 @@ export async function pickSpreadsheet({ accessToken, apiKey, appId }) {
       .build()
       .setVisible(true);
   });
+}
+
+/** Opens Google Picker for spreadsheets. Resolves {id, name} or null when the owner closes it. */
+export async function pickSpreadsheet(keys) {
+  await loadPickerLibrary();
+  return openPicker({ ...keys, title: "Choose the sheet with your leads",
+    view: (picker) => new picker.DocsView(picker.ViewId.SPREADSHEETS).setIncludeFolders(true).setSelectFolderEnabled(false).setMode(picker.DocsViewMode.LIST) });
+}
+
+/** Opens Google Picker for a document an agent should learn from (Docs, Sheets, Slides, PDF, Word, text). */
+export async function pickDriveFile(keys) {
+  await loadPickerLibrary();
+  return openPicker({ ...keys, title: "Choose a document for your agent",
+    view: (picker) => new picker.DocsView(picker.ViewId.DOCS).setMimeTypes(DOC_TYPES).setIncludeFolders(true).setSelectFolderEnabled(false).setMode(picker.DocsViewMode.LIST) });
 }

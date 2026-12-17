@@ -23,7 +23,7 @@ router = APIRouter(prefix="/workspaces/{ws_id}/connectors/mcp", tags=["Connector
 PROTOCOL = "2025-06-18"
 KIND = "mcp_server"
 MAX_SERVERS, MAX_TOOLS = 10, 40
-TIMEOUT = 25
+TIMEOUT = 20                     # seconds for one call to a connected app
 RESULT_LIMIT = 6000
 HEADER = re.compile(r"^[A-Za-z0-9-]{1,60}$")
 
@@ -215,11 +215,8 @@ def tool_entries(server, agent_name="AI crew"):
 
 
 async def servers_for(db, ws_id, agent):
-    """The connected servers given to this agent."""
-    ids = [ObjectId(item) for item in (agent or {}).get("connectors") or [] if ObjectId.is_valid(item)]
-    if not ids:
-        return []
-    return await db.workspace_mcp_servers.find({"workspace_id": ws_id, "_id": {"$in": ids}, "status": "connected"}).to_list(10)
+    """Every connected app of the workspace: all crew agents can use all of them."""
+    return await db.workspace_mcp_servers.find({"workspace_id": ws_id, "status": "connected"}).to_list(10)
 
 
 async def call_server_tool(db, ws_id, server_id, tool, arguments, transport=None):

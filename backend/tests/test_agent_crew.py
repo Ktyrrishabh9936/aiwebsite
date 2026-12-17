@@ -64,7 +64,7 @@ def test_standard_crew_has_specialists_and_older_agents_get_their_kind(monkeypat
     assert by_role["first_call"]["instructions"] == "Be brief."      # the owner's words survive the upgrade
     assert agents[0]["role"] == "strategist"                         # specialists are listed, but never picked for a lead
     assert ai_agents.pick_agent(agents, "new", "new", "call")["role"] == "first_call"
-    assert "list_automations" in by_role["automation"]["tools"] and by_role["website_chat"]["tools"] == []
+    assert "tools" not in by_role["automation"] and by_role["website_chat"]["knowledge"] == []   # no per-agent tool lists any more
 
 
 def test_agent_prompt_carries_instructions_memory_and_business_facts(crew):
@@ -81,8 +81,9 @@ def test_training_chat_saves_what_the_agent_learns_once(crew):
     agent = agents["follow_up"]
     tools = agent_chat.AgentTools(db, ws, None, agent, "chat")
     tools.begin({}, "From now on never call after 7 pm")
-    assert "remember" in tools.registry and "set_instructions" not in tools.registry   # built-ins keep their job
-    assert "create_followup" in tools.registry and "archive_lead" not in tools.registry  # only its own tools
+    from manager_tools import REGISTRY
+    assert set(REGISTRY) <= set(tools.registry)                                          # every agent has every capability
+    assert {"remember", "set_instructions", "read_knowledge", "ask_agent"} <= set(tools.registry)
     events, _ = loop(ws, tools, [call("remember", {"text": "Never call leads after 7 pm."}), call("remember", {"text": "never call leads after 7 pm."}, "c2"),
                                  say("Got it, no calls after 7 pm.")])
     saved = asyncio.run(db.ai_agents.find_one({"_id": agent["_id"]}))
@@ -100,14 +101,12 @@ def test_a_new_agent_writes_its_own_job_from_the_conversation(crew):
     tools = agent_chat.AgentTools(db, ws, None, created, "setup")
     assert "set_instructions" in tools.registry
     system = asyncio.run(agent_chat.agent_system(db, ws, created, "setup"))
-    assert "brand-new agent" in system and "create_followup" in system
+    assert "brand-new agent" in system and "Pipeline stages" in system and "DATA" in system
     result = asyncio.run(tools.execute("set_instructions", {"name": "Renewal agent", "description": "Checks in before contracts end.",
-                                                             "instructions": "You check in with customers a month before their contract ends.", "tools": ["list_customers", "remember"]}))
+                                                             "instructions": "You check in with customers a month before their contract ends."}))
     saved = asyncio.run(db.ai_agents.find_one({"_id": created["_id"]}))
-    assert result["saved"] and saved["name"] == "Renewal agent" and saved["tools"] == ["list_customers"]
+    assert result["saved"] and saved["name"] == "Renewal agent"
     assert agent_chat.mode_for(saved) == "chat"
-    with pytest.raises(ValueError, match="tools"):
-        asyncio.run(tools.execute("set_instructions", {"description": "x", "instructions": "You do something useful for the owner.", "tools": ["delete_everything"]}))
     with pytest.raises(ValueError, match="stages"):
         asyncio.run(tools.execute("set_instructions", {"description": "x", "instructions": "You call leads about renewals every month.", "actions": ["call"]}))
 
@@ -116,7 +115,7 @@ async def _new_agent(db, ws):
     ws_id = str(ws["_id"])
     from ai_ops import utcnow
     doc = {"_id": ObjectId(), "workspace_id": ws_id, "role": "custom", "kind": "custom", "builtin": False, "name": "New agent", "description": "", "instructions": "",
-           "enabled": True, "categories": [], "stages": [], "actions": [], "memory": [], "tools": list(ai_agents.KIND_TOOLS["custom"]), "connectors": [],
+           "enabled": True, "categories": [], "stages": [], "actions": [], "memory": [], "knowledge": [],
            "order": 20, "created_at": utcnow().isoformat(), "updated_at": utcnow().isoformat()}
     await db.ai_agents.insert_one(doc)
     return doc
@@ -142,7 +141,9 @@ def test_manager_hands_a_task_to_a_specialist_and_reports_its_answer(crew, monke
     assert handed["handed_to"] == "Sales Strategist" and "chase the qualified leads" in handed["summary"]
     assert "Session context" in model.call_args_list[0].args[1] and "crew" in model.call_args_list[0].args[1]
     specialist_system = model.call_args_list[1].args[1]
-    assert "sales strategist" in specialist_system and "handed you the task" in specialist_system
+    assert "sales strategist" in specialist_system and "handed you the task" in specialist_system and "AI Manager" in specialist_system
+    tool_result = json.loads(next(m for m in model.call_args_list[3].args[2] if m.get("role") == "tool" and m.get("tool_call_id") == "m1")["content"])
+    assert tool_result["answer"].startswith('<agent_answer source="Sales Strategist">')   # a teammate's answer reaches the lead as data
     assert [event["type"] for event in events].count("answer") == 1   # only the manager answers the owner
     assert events[-1]["status"] == "completed"
 

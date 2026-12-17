@@ -116,6 +116,7 @@ async def migrate():
         (db.crm_sales_people, [("workspace_id", 1), ("active", 1)], {}),                             # team lists
         (db.automations, [("workspace_id", 1), ("enabled", 1)], {}),                                 # Automations
         (db.workspace_mcp_servers, [("workspace_id", 1), ("created_at", 1)], {}),                    # AI crew connectors
+        (db.ai_agent_knowledge, [("workspace_id", 1), ("agent_id", 1), ("created_at", 1)], {}),       # what each crew agent knows
         (db.activity_events, [("workspace_id", 1), ("user_id", 1), ("kind", 1), ("hour", 1)], {}),   # hourly activity upsert
     ]
     for collection, keys, options in indexes:
