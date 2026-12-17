@@ -6,7 +6,7 @@ import { Nav } from "../components/Nav";
 import { LiveDemo } from "../components/LiveDemo";
 import { Pricing } from "../components/Pricing";
 import { SetupModal } from "../components/SetupModal";
-import { Crew, Features, FaqSection, FinalCta, Footer, Hero, HowItWorks, Industries, Problem, Superintelligence } from "../components/Sections";
+import { Crew, Features, FaqSection, FinalCta, Footer, Hero, HowItWorks, Industries, Problem, ProductVideo, Superintelligence } from "../components/Sections";
 
 /** The SalesMars home page (app/page.tsx of the original site). */
 export default function Home() {
@@ -16,6 +16,7 @@ export default function Home() {
       <Nav />
       <main>
         <Hero />
+        <ProductVideo />
         <Superintelligence />
         <Problem />
         <Calculator country={country}/>

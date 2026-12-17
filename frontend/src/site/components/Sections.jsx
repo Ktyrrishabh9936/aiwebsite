@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { SignupLink, SetupButton } from "./Links";
 import { Reveal } from "./Reveal";
 import { Faq } from "./Faq";
@@ -20,6 +21,27 @@ function Head({ eyebrow, title, id, wide = false }) {
       <p className="eyebrow">{eyebrow}</p>
       <h2 id={id} className={`h2 mb-12 ${wide ? "" : "max-w-[760px]"}`}>{title}</h2>
     </Reveal>);
+}
+/* PRODUCT VIDEO: a light thumbnail until the visitor presses play, so the page stays fast and nothing shifts. */
+const VIDEO_ID = "H9GL1IqewFU";
+export function ProductVideo() {
+    const [playing, setPlaying] = useState(false);
+    return (<Band id="watch" label="watchh">
+      <Head id="watchh" eyebrow="SEE IT IN ACTION" title="Watch SalesMars work a lead from start to finish."/>
+      <Reveal>
+        <div className="relative mx-auto aspect-video w-full max-w-[960px] overflow-hidden rounded-[22px] border border-site-line bg-site-surface shadow-[0_30px_80px_rgba(255,90,31,0.12)]">
+          {playing
+            ? <iframe className="absolute inset-0 h-full w-full" src={`https://www.youtube-nocookie.com/embed/${VIDEO_ID}?autoplay=1&rel=0&modestbranding=1`} title="SalesMars product video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen/>
+            : <button type="button" onClick={() => setPlaying(true)} aria-label="Play the SalesMars product video" className="group absolute inset-0 h-full w-full cursor-pointer">
+                <img src={`https://i.ytimg.com/vi/${VIDEO_ID}/maxresdefault.jpg`} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover opacity-90 transition-opacity group-hover:opacity-100"/>
+                <span aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(16,8,6,0)_30%,rgba(16,8,6,0.55)_100%)]"/>
+                <span aria-hidden="true" className="absolute left-1/2 top-1/2 flex h-20 w-20 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-site-mars shadow-[0_0_0_10px_rgba(255,90,31,0.18)] transition-transform group-hover:scale-105">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="#100806" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+                </span>
+              </button>}
+        </div>
+      </Reveal>
+    </Band>);
 }
 /* 01 HERO */
 export function Hero() {
