@@ -6,7 +6,8 @@ import api, { formatError } from "../lib/api";
 import { SalesMarsLogo } from "../components/AuthLayout";
 import { useAuth } from "../context/AuthContext";
 import "../styles/salesmars.css";
-import "./Dashboard.css";
+import "./Dashboard.css";
+import { Bone, Card } from "../components/Skeleton";
 
 const ROLES = { sales_agent: "Sales agent", channel_partner: "Channel partner" };
 const mark = (name) => (name || "W").trim().charAt(0).toUpperCase();
@@ -48,7 +49,7 @@ export default function Dashboard() {
     }
   };
 
-  if (!workspaces) return <div className="sm wp wp-center"><Loader2 size={20} className="sm-spin" /></div>;
+  if (!workspaces) return <div className="sm wp"><div className="wp-wait" role="status" aria-label="Loading workspaces"><Bone w={240} h={28} r={6} /><Card height={110} lines={2} /><Card height={110} lines={2} /><Card height={110} lines={2} /></div></div>;
 
   const own = workspaces.filter((item) => item.access_role === "owner");
   const shared = workspaces.filter((item) => item.access_role !== "owner");

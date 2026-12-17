@@ -159,3 +159,8 @@
 .sp-subrow .sp-small { overflow-wrap: anywhere; }
 .sp-pill[data-tone="warn"] { border-color: var(--sm-warning); color: var(--sm-warning); }
 @media (max-width: 640px) { .sp-subrow { flex-direction: column; align-items: flex-start; } }
+
+/* AI Manager widget: a caret blinks after the last word while the reply streams in. */
+.sp-streaming > :first-child > :last-child::after, .sp-streaming > :first-child:not(:has(> *))::after { content: ""; display: inline-block; width: 6px; height: 1em; margin-left: 2px; vertical-align: -2px; border-radius: 1px; background: var(--sm-solar-amber, #FF9A30); animation: sp-caret 1s steps(1) infinite; }
+@keyframes sp-caret { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sp-streaming *::after { animation: none; } }

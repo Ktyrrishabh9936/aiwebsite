@@ -4,7 +4,8 @@ import api from "../../lib/api";
 import { cachedGet } from "../../lib/cache";
 import "../../styles/salesmars.css";
 import "./Leads.css";
-import "./FollowUps.css";
+import "./FollowUps.css";
+import { Bone } from "../../components/Skeleton";
 
 const searchIcon = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B9A99C" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></svg>;
 const SYMBOLS = { INR: "₹", USD: "$", GBP: "£", EUR: "€", AED: "AED " };
@@ -75,7 +76,7 @@ export default function Customers() {
           <td><div className="cu-row-actions"><button type="button" className="ld-mini" onClick={() => open(customer)}>{customer.archived ? "View lifecycle" : "Lifecycle and upsell"}</button></div></td>
         </tr>)}
         {data && items.length === 0 && <tr><td colSpan={5} className="ld-none">{search ? "No customers match." : "No customers yet. A lead becomes a customer when you mark it Won."}</td></tr>}
-        {!data && !error && <tr><td colSpan={5} className="ld-none">Loading customers…</td></tr>}
+        {!data && !error && Array.from({ length: 6 }, (_, i) => <tr key={`wait${i}`} className="ld-row-wait" aria-hidden="true"><td><Bone w={`${60 - (i % 3) * 10}%`} h={13} /><Bone w="40%" h={11} style={{ marginTop: 6 }} /></td><td><Bone w="60%" h={12} /></td><td><Bone w="50%" h={12} /></td><td><Bone w="45%" h={12} /></td><td><Bone w={72} h={28} r={8} /></td></tr>)}
       </tbody></table></div></section>
     {data && data.total > (data.limit || 25) && <nav className="ld-pager" aria-label="Pages"><button type="button" className="ld-mini" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><span>Page {page}</span><button type="button" className="ld-mini" disabled={page * (data.limit || 25) >= data.total} onClick={() => setPage(page + 1)}>Next</button></nav>}
 

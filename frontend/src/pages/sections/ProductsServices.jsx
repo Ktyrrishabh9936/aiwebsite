@@ -5,7 +5,8 @@ import api, { formatError } from "../../lib/api";
 import { cachedGet } from "../../lib/cache";
 import { formatMoney } from "../../lib/currency";
 import "../../styles/salesmars.css";
-import "./Catalog.css";
+import "./Catalog.css";
+import { Rows } from "../../components/Skeleton";
 
 const EMPTY = { kind: "service", name: "", description: "", sku: "", price: "", price_max: "", price_period: "", stock_quantity: 0, status: "active", timeline: "" };
 const PERIODS = [["", "One-time"], ["month", "Per month"], ["quarter", "Per quarter"], ["year", "Per year"], ["hour", "Per hour"], ["day", "Per day"]];
@@ -99,7 +100,7 @@ export default function ProductsServices() {
     <header className="ct-head"><div><h1>{title}</h1><p>{agency ? "Your services, linked to the leads who want them." : "Your products and services, linked to the leads who want them."}</p></div>
       <div className="ct-head-actions"><button type="button" className="ct-btn" data-kind="primary" data-size="lg" onClick={() => setOpen(true)}>+ Add {noun}</button></div></header>
     <p className="ct-intro">What you sell. You link these to leads, the AI Manager chat can read and update them, and the sales strategy is built from them. The calling agent does not read this list: it speaks from your business brain and qualification profile. Real estate workspaces see <b>Properties</b> here; other businesses see <b>Products & services</b>.</p>
-    {loading ? <p className="ct-muted">Loading…</p> : !items.length ? <div className="ct-empty"><h2>Nothing listed yet</h2><p>Add the first product or service your team can attach to a lead.</p>
+    {loading ? <div className="sk-stack" role="status" aria-label="Loading"><div className="sk-card"><Rows count={4} rowHeight={60} avatar={false} /></div></div> : !items.length ? <div className="ct-empty"><h2>Nothing listed yet</h2><p>Add the first product or service your team can attach to a lead.</p>
       <button type="button" className="ct-btn" data-kind="primary" data-size="lg" onClick={() => setOpen(true)}>+ Add {noun}</button></div>
       : <div className="ct-grid">{items.map((item) => { const count = linked[item.id] || 0; return <article key={item.id} className="ct-card">
         <div className="ct-card-head"><h2>{item.name}</h2>{item.status !== "active" && <span className="ct-pill" data-tone="warn">{STATUS[item.status] || item.status}</span>}</div>

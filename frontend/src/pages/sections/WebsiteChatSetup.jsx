@@ -6,6 +6,7 @@ import { formatDateTime } from "../../lib/timezone";
 import Modal from "../../components/Modal";
 import { apiBase } from "../../components/landingForms/InstallPanel";
 import "./LeadSources.css";
+import { Rows, Card } from "../../components/Skeleton";
 
 const ACCENTS = ["#FF5A1F", "#4f46e5", "#0057a8", "#0ea5e9", "#059669", "#d97706", "#db2777", "#111827"];
 export const chatUrl = (key) => `${window.location.origin}/chat/${key}`;
@@ -111,7 +112,7 @@ function Conversations({ wsId, widget, onClose }) {
     </Modal>;
   }
   return <Modal title={`Conversations · ${widget.name}`} size="lg" onClose={onClose} footer={<button type="button" className="st-btn" onClick={onClose}>Close</button>}>
-    {!rows ? <p className="st-muted" role="status">Loading…</p> : !rows.length ? <div className="ls-empty">No conversations yet. Put the chat on your website, or open it from “Get code” to try it.</div>
+    {!rows ? <div className="sk-stack" role="status" aria-label="Loading"><Rows count={3} rowHeight={52} avatar={false} /></div> : !rows.length ? <div className="ls-empty">No conversations yet. Put the chat on your website, or open it from “Get code” to try it.</div>
       : <div className="st-scroll"><table className="ls-table">
         <thead><tr><th scope="col">Visitor</th><th scope="col">Last message</th><th scope="col">Result</th><th scope="col"><span className="sr-only">Open</span></th></tr></thead>
         <tbody>{rows.map((row) => <tr key={row.id}>
@@ -150,7 +151,7 @@ export default function WebsiteChatSetup() {
     catch (err) { toast.error(formatError(err.response?.data?.detail)); }
   };
 
-  if (!data) return <p className="st-muted" role="status">Loading…</p>;
+  if (!data) return <div className="sk-stack" role="status" aria-label="Loading"><Card height={120} lines={2} /><Card height={220} lines={4} /></div>;
   const pageName = (id) => data.booking_pages.find((page) => page.id === id)?.name;
   return <div>
     <p className="ls-notice" data-tone="ok">Answered by the <Link to={`/app/w/${ws.id}/agents`}>Website chat agent</Link> of your AI crew, from your Business brain and what you teach it. AI replies count towards your AI credits.</p>

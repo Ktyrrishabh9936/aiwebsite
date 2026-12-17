@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import api, { formatError } from "../../../lib/api";
+import { Lines } from "../../../components/Skeleton";
 
 const MODES = [
   ["automatic", "Automatic", "Call every new lead after the delay you choose."],
@@ -54,7 +55,7 @@ export default function CrmCalling({ base }) {
   }, [base]);
   const zoneList = useMemo(() => zones(form?.timezone), [form?.timezone]);
   if (error && !form) return <section className="st-card"><p role="alert" className="sm-alert">{error}</p></section>;
-  if (!form) return <section className="st-card"><p className="st-muted">Loading calling settings…</p></section>;
+  if (!form) return <section className="st-card" role="status" aria-label="Loading calling settings"><Lines count={6} /></section>;
 
   const set = (key, value) => setForm({ ...form, [key]: value });
   const setHours = (key, value) => setForm({ ...form, calling_window: { ...form.calling_window, [key]: value } });

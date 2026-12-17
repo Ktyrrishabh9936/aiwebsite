@@ -1,7 +1,6 @@
-import { useEffect, useState, useCallback, useRef, Suspense } from "react";
+import { useEffect, useState, useCallback, useRef, Suspense, lazy } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Outlet, useParams, useNavigate, Link, useLocation } from "react-router-dom";
-import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
@@ -15,7 +14,9 @@ import { startCheckout } from "../lib/checkout";
 import useReminderNotifications from "../hooks/useReminderNotifications";
 import useDrawer from "../hooks/useDrawer";
 import useLiveRefresh from "../hooks/useLiveRefresh";
-import SalesPortal from "./SalesPortal";
+import { Bone, PageSkeleton } from "../components/Skeleton";
+// Only shared team members see the sales portal, so owners never download it.
+const SalesPortal = lazy(() => import("./SalesPortal"));
 import "../styles/salesmars.css";
 import "./WorkspaceLayout.css";
 import { supportLink } from "../components/SupportCard";
@@ -125,7 +126,8 @@ function CreditLine({ credits }) {
 
 /** Trial or plan summary at the foot of the sidebar; opens Plans. */
 function PlanCard({ plan, wsId }) {
-  if (!plan) return null;
+  // Same box while the plan loads, so the sidebar does not grow when it arrives.
+  if (!plan) return <div className="sh-plan sh-plan-wait" aria-hidden="true"><Bone w="40%" h={9} /><Bone w="80%" h={11} /><Bone w="100%" h={4} r={999} /></div>;
   const { trial, current, usage, limits } = plan;
   const to = `/app/plans?ws=${wsId}`;
   const credits = <CreditLine credits={plan.ai_credits} />;
@@ -138,6 +140,19 @@ function PlanCard({ plan, wsId }) {
   if (trial.status === "expired") return <Link className="sh-plan" to={to}><span className="sh-plan-label">FREE PLAN</span><span className="sh-plan-text">Trial ended · choose a plan to keep calling</span>{credits}</Link>;
   return <Link className="sh-plan" to={to}><span className="sh-plan-label">FREE TRIAL</span><span className="sh-plan-text">{trial.calls_left} of {trial.calls_total} AI calls left</span>
     <span className="sh-pips" role="img" aria-label={`${trial.calls_used} of ${trial.calls_total} calls used`}>{Array.from({ length: trial.calls_total }, (_, i) => <span key={i} data-used={i < trial.calls_used || undefined} />)}</span>{credits}</Link>;
+}
+
+/** The shell's outline (sidebar, top bar, page) while the workspace loads: the real one appears in the same places. */
+function ShellSkeleton() {
+  return <div className="app-shell sh" role="status" aria-label="Loading workspace">
+    <aside className="sm sh-side sh-side-wait" aria-hidden="true">
+      <div className="sh-logo"><SalesMarsLogo /></div>
+      <Bone h={48} r={12} />
+      <div className="sh-nav-wait">{Array.from({ length: 7 }, (_, i) => <Bone key={i} h={14} w={`${50 + (i % 3) * 12}%`} />)}</div>
+    </aside>
+    <div className="sh-body"><header className="sm sh-top" aria-hidden="true"><div className="sh-top-title"><Bone w={180} h={20} r={6} /></div><div className="sh-top-actions"><Bone w={200} h={34} r={10} /><Bone w={34} h={34} r={999} /></div></header>
+      <main className="sh-main"><PageSkeleton /></main></div>
+  </div>;
 }
 
 export default function WorkspaceLayout() {
@@ -259,8 +274,8 @@ export default function WorkspaceLayout() {
   const isBlogEditor = /\/blogs\/[^/]+$/.test(location.pathname);
 
   if (notFound) return <div className="min-h-screen grid place-items-center text-muted-foreground">Workspace not found. <Link to="/app" className="text-primary ml-1">Back</Link></div>;
-  if (!ws || ws.id !== wsId) return <div className="min-h-screen grid place-items-center text-muted-foreground"><Loader2 className="w-5 h-5 animate-spin" /></div>;
-  if (["sales_agent", "channel_partner"].includes(ws.access_role)) return <SalesPortal key={wsId} workspace={ws} workspaces={workspaces} />;
+  if (!ws || ws.id !== wsId) return <ShellSkeleton />;
+  if (["sales_agent", "channel_partner"].includes(ws.access_role)) return <Suspense fallback={<ShellSkeleton />}><SalesPortal key={wsId} workspace={ws} workspaces={workspaces} /></Suspense>;
 
   const base = `/app/w/${wsId}`;
   const items = mainNavigation(ws.modules);
@@ -341,7 +356,7 @@ export default function WorkspaceLayout() {
 
       <div className="sh-body">
         {agentMode && <header className="sm sh-aitop">
-          <div className="sh-aitop-brand"><SalesMarsLogo to={base} /><span>{ws.name}</span><span className="sh-aitop-note">AI asks before changes that matter</span></div>
+          <div className="sh-aitop-brand"><SalesMarsLogo to={base} /><span>{ws.name}</span></div>
           {/* The same switch and controls, in the same places, as the Human mode top bar. */}
           <div className="sh-top-actions sh-aitop-end">
             <div role="group" aria-label="Mode" className="sh-mode sh-mode-ai">
@@ -367,7 +382,7 @@ export default function WorkspaceLayout() {
 
         <main id="workspace-content" tabIndex={-1} hidden={agentMode} className={`sh-main ${agentMode ? "hidden" : ""} ${isBlogEditor ? "sh-main-fixed" : ""}`}>
           {/* A page file that is still downloading shows a spinner here; the sidebar and top bar stay on screen. */}
-          <Suspense fallback={<div className="sh-page-wait" role="status" aria-label="Loading page"><Loader2 size={20} className="sm-spin" /></div>}>
+          <Suspense fallback={<PageSkeleton />}>
             <Outlet key={dataVersion} context={{ ws, setWs, refresh, loadNotes, shell: { analytics, plan, zone, reloadCounts: loadCounts, openAi: () => { setAgentVisited(true); setAgentMode(true); } } }} />
           </Suspense>
         </main>

@@ -1407,8 +1407,12 @@ if os.environ.get("AWS_LAMBDA_FUNCTION_NAME"):
 # Lambda Function URLs add CORS headers themselves.  Do not also add them in
 # FastAPI there: duplicate Access-Control-Allow-Origin values are rejected by
 # browsers.  Local/Uvicorn deployments keep the application-level middleware.
+# JSON answers over 1 KB go out gzipped (lead lists, analytics, bootstrap); event streams are never touched.
+from http_gzip import OneShotGZip
+app.add_middleware(OneShotGZip, minimum_size=1024)
+
 if not os.environ.get("AWS_LAMBDA_FUNCTION_NAME"):
-    cors_origins = [origin.strip().rstrip("/") for origin in os.environ.get("CORS_ORIGINS", "*").split(",") if origin.strip()]
+    cors_origins =[origin.strip().rstrip("/") for origin in os.environ.get("CORS_ORIGINS", "*").split(",") if origin.strip()]
     app.add_middleware(
         CORSMiddleware,
         allow_credentials=False,

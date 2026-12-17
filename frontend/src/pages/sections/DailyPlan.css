@@ -139,3 +139,5 @@ select.dp-input, input.dp-input { height: 42px; padding-top: 0; padding-bottom: 
   .dp-meeting, .dp-add-lead { flex-wrap: wrap; }
   .dp-meeting > *, .dp-results button > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 }
+
+.dp-wait { display: flex; flex-direction: column; gap: 14px; }

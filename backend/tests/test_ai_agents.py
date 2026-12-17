@@ -37,11 +37,11 @@ def test_each_stage_goes_to_the_agent_responsible_for_it():
     quoting = lead("ai_qualified", last_call_at=iso(days=4), last_call_outcome="CONNECTED", next_action="SEND_QUOTATION")
     customer = lead("won", customer_status="customer", converted_at=iso(days=5))
     by_lead = {a["lead_id"]: (a["agent_name"], a["purpose"]) for a in plan([fresh, contacted, qualified, quoting, customer])}
-    assert by_lead[str(fresh["_id"])] == ("Calling agent", "first_call")
-    assert by_lead[str(contacted["_id"])] == ("Follow-up Agent", "follow_up_call")
-    assert by_lead[str(qualified["_id"])] == ("Follow-up Agent", "follow_up_call")
-    assert by_lead[str(quoting["_id"])] == ("Proposal Agent", "proposal_call")
-    assert by_lead[str(customer["_id"])] == ("Customer Care Agent", "check_in")
+    assert by_lead[str(fresh["_id"])] == ("Rova", "first_call")
+    assert by_lead[str(contacted["_id"])] == ("Ping", "follow_up_call")
+    assert by_lead[str(qualified["_id"])] == ("Ping", "follow_up_call")
+    assert by_lead[str(quoting["_id"])] == ("Pitch", "proposal_call")
+    assert by_lead[str(customer["_id"])] == ("Halo", "check_in")
 
 
 def test_the_model_may_pick_an_agent_only_if_it_handles_the_stage():
@@ -52,8 +52,8 @@ def test_the_model_may_pick_an_agent_only_if_it_handles_the_stage():
         choice = {"lead_id": str(quoting["_id"]), "kind": "call", "agent": str(agent["_id"]), "purpose": "follow_up_call", "reason": "Check in first."}
         return plan([quoting], agents, choices=[choice])[0]
 
-    assert (choose(agents[1])["agent_name"], choose(agents[1])["purpose"]) == ("Follow-up Agent", "follow_up_call")
-    assert choose(agents[0])["agent_name"] == "Proposal Agent"  # the First Call Agent does not handle qualified leads
+    assert (choose(agents[1])["agent_name"], choose(agents[1])["purpose"]) == ("Ping", "follow_up_call")
+    assert choose(agents[0])["agent_name"] == "Pitch"  # the First Call Agent does not handle qualified leads
 
 
 def test_work_without_an_active_connected_agent_goes_to_a_person_or_another_channel():
@@ -68,7 +68,7 @@ def test_work_without_an_active_connected_agent_goes_to_a_person_or_another_chan
     assert by_lead[str(phone_only["_id"])]["kind"] == "task" and by_lead[str(phone_only["_id"])]["status"] == "suggested"
 
     reassigned = plan([fresh], team(follow_up={"stages": ["new", "contacted"]}, first_call={"enabled": False}))[0]
-    assert reassigned["kind"] == "call" and reassigned["agent_name"] == "Follow-up Agent"  # the owner moved the New stage
+    assert reassigned["kind"] == "call" and reassigned["agent_name"] == "Ping"  # the owner moved the New stage
 
 
 def test_agent_panel_reports_what_each_agent_can_do_right_now():
@@ -102,14 +102,16 @@ def test_team_view_and_agent_editing(world, monkeypatch):
         return listed, edited, created, bad_stage.value.status_code, builtin.value.status_code, removed
 
     listed, edited, created, bad_stage, builtin, removed = asyncio.run(scenario())
-    assert [a["name"] for a in listed["agents"]] == ["Sales Strategist", "Calling agent", "Follow-up Agent", "Proposal Agent", "Customer Care Agent",
-                                                     "Automation builder", "Website chat"]
+    assert [a["name"] for a in listed["agents"]] == ["Orbit", "Rova", "Ping", "Pitch", "Halo",
+                                                     "Bolt", "Echo"]
     assert listed["channels"]["voice"]["connected"] and listed["channels"]["voice"]["provider"] == "Plivo voice provider"
     assert listed["channels"]["email"] == {"connected": True, "mode": "platform", "sending_from": "hello@platform.test"}
     assert listed["unassigned_stages"] == [] and all(a["status"] == "ready" for a in listed["agents"])
     changed = next(a for a in edited["agents"] if a["role"] == "follow_up")
     assert [stage["key"] for stage in changed["stages"]] == ["contacted"] and changed["instructions"] == "Always offer a site visit."
     assert len(created["agents"]) == 8 and (bad_stage, builtin) == (422, 409) and len(removed["agents"]) == 7
+    assert [a["character"] for a in listed["agents"]] == ["orbit", "rova", "ping", "pitch", "halo", "bolt", "echo"]
+    assert next(a for a in listed["agents"] if a["role"] == "first_call")["title"] == "Calling agent"
 
 
 # ------------------------------------------------------------ context: a run does not start from zero
@@ -124,7 +126,7 @@ def test_leads_that_declined_or_were_chased_enough_are_left_alone():
     chased = lead("contacted", created_at=iso(days=20), last_call_at=iso(days=3), last_call_outcome="NO_ANSWER")
 
     def touches(count):
-        return {str(chased["_id"]): [{"at": iso(days=day + 3), "kind": "call", "purpose": "follow_up_call", "agent": "Follow-up Agent", "result": "No answer"}
+        return {str(chased["_id"]): [{"at": iso(days=day + 3), "kind": "call", "purpose": "follow_up_call", "agent": "Ping", "result": "No answer"}
                                      for day in range(count)]}
 
     assert ai_ops.assess(chased, context(history=touches(3))) is not None
@@ -155,7 +157,7 @@ def test_each_plan_builds_on_the_previous_ones(world):
     ws, first_prompt, second_prompt, after = asyncio.run(scenario())
     memory = ws["ai_ops"]["memory"]
     assert [day["day"] for day in memory] == ["2026-11-17"] and memory[0]["planned"] == {"calls": 2, "emails": 1, "for_people": 0}
-    assert '"previous_days": []' in first_prompt and "Calling agent" in first_prompt and '"can_do_now": ["call", "email", "meeting"]' in first_prompt
+    assert '"previous_days": []' in first_prompt and "Rova" in first_prompt and '"can_do_now": ["call", "email", "meeting"]' in first_prompt
     assert '"headline": "Day plan"' in second_prompt and "already_done_by_ai" in second_prompt  # yesterday's plan and each lead's history
     assert [day["day"] for day in after["ai_ops"]["memory"]] == ["2026-11-17", "2026-11-18", "2026-11-21"]
 
@@ -193,7 +195,7 @@ def test_nothing_runs_until_the_owner_approves_the_plan(world):
     assert idle["actions"] == 0 and idle["calls_placed"] == 0  # thirty minutes on, nothing has gone out
     brief = world.sent[0]
     assert brief["subject"].startswith("Approve today’s plan") and "Review and approve the plan" in brief["html"]
-    assert "Calling agent" in brief["html"] and "Follow-up Agent" in brief["html"]  # the plan is laid out by agent
+    assert "Rova" in brief["html"] and "Ping" in brief["html"]  # the plan is laid out by agent
     assert shown["approval"] == "pending" and len(shown["actions"]) == 3 and not shown["replaced"] and forged == 410
     assert result == {"approved": 2, "removed": 1} and again == {"approved": 0, "removed": 0}
     assert sorted((a["kind"], a["status"]) for a in released) == [("call", "scheduled"), ("call", "scheduled"), ("email", "cancelled")]
@@ -227,9 +229,9 @@ def test_owner_can_change_and_add_actions_before_approving(world, monkeypatch):
 
     as_email, timed, wrong_agent, added, twice = asyncio.run(scenario())
     assert as_email["kind"] == "email" and as_email["status"] == "awaiting_approval" and as_email["purpose"] == "intro_email"
-    assert as_email["agent_name"] == "Calling agent" and "Thanks for your interest" in as_email["payload"]["subject"]
+    assert as_email["agent_name"] == "Rova" and "Thanks for your interest" in as_email["payload"]["subject"]
     assert timed["payload"]["subject"] == "A quick hello" and ai_ops.parse(timed["scheduled_for"]) == NOW + timedelta(hours=3)
-    assert added["status"] == "awaiting_approval" and added["agent_name"] == "Follow-up Agent" and added["reason"] == "Met at the expo."
+    assert added["status"] == "awaiting_approval" and added["agent_name"] == "Ping" and added["reason"] == "Met at the expo."
     assert (wrong_agent, twice) == (409, 409)
 
 
@@ -252,18 +254,18 @@ def test_follow_up_calls_brief_the_voice_agent_and_leave_the_lead_record_clean(w
         await world.db.crm_leads.update_one({"_id": target["_id"]}, {"$set": {"communication_summary": {"pending_discussion": ["Budget"]}}})
         base = {"workspace_id": world.ws_id, "kind": "call", "segment": "pipeline", "created_at": NOW.isoformat(), "attempts": 1}
         followed = await ai_ops.perform(world.db, {**base, "lead_id": str(target["_id"]), "purpose": "follow_up_call", "reason": "Spoke 3 days ago, no next step.",
-                                                   "agent_id": str(follow_up["_id"]), "agent_name": "Follow-up Agent"}, NOW)
+                                                   "agent_id": str(follow_up["_id"]), "agent_name": "Ping"}, NOW)
         plain = await ai_ops.perform(world.db, {**base, "lead_id": str(world.leads["new"]["_id"]), "purpose": "first_call", "reason": "New lead.",
-                                                "agent_id": str(first["_id"]), "agent_name": "Calling agent"}, NOW)
+                                                "agent_id": str(first["_id"]), "agent_name": "Rova"}, NOW)
         await world.db.ai_agents.update_one({"_id": follow_up["_id"]}, {"$set": {"enabled": False}})
         off = await ai_ops.perform(world.db, {**base, "lead_id": str(world.leads["qualified"]["_id"]), "purpose": "follow_up_call",
-                                              "agent_id": str(follow_up["_id"]), "agent_name": "Follow-up Agent"}, NOW)
+                                              "agent_id": str(follow_up["_id"]), "agent_name": "Ping"}, NOW)
         return followed, plain, off, await world.db.crm_leads.find_one({"_id": target["_id"]})
 
     followed, plain, off, saved = asyncio.run(scenario())
     assert followed[0] == "in_progress" and plain[0] == "in_progress" and len(seen) == 2
     text = seen[0]["text"]
-    assert "You are calling as the Follow-up Agent" in text and "Purpose of this call: Follow-up call. Spoke 3 days ago, no next step." in text
+    assert "You are calling as Ping, the follow-up agent" in text and "Purpose of this call: Follow-up call. Spoke 3 days ago, no next step." in text
     assert "Offer a site visit this week." in text and "Do not repeat questions" in text and seen[0]["first_call"] is False
     assert seen[1] is None                                                     # a plain first call is placed exactly as before
     assert saved["communication_summary"]["pending_discussion"] == ["Budget"]  # the brief never touches the lead record

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useOutletContext, useSearchParams } from "react-router-dom";
-import { Loader2 } from "lucide-react";
+
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
 import { cachedGet } from "../../lib/cache";
@@ -11,6 +11,7 @@ import { ActionEditor } from "./DailyPlan";
 import "../../styles/salesmars.css";
 import "./Leads.css";
 import "./FollowUps.css";
+import { Rows } from "../../components/Skeleton";
 
 const clock = (value) => new Date(value).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 /** Pill colour of a person's follow-up: won and onboarding work is green, the rest are tasks. */
@@ -255,7 +256,7 @@ export default function FollowUps() {
         {view === "list" && tab === "done" && <div className="fu-done-bar"><div role="tablist" aria-label="Finished" className="ld-tabs">{[["done", "Done"], ["cancelled", "Cancelled"]].map(([key, label]) => <button key={key} role="tab" type="button" aria-selected={finished === key} onClick={() => setFinished(key)}>{label}</button>)}</div>{monthBar}</div>}
         {!loadingList && waitingShown.length > 0 && <div className="fu-waiting"><span>{waitingShown.length === 1 ? "1 AI action is" : `${waitingShown.length} AI actions are`} waiting for your approval.</span>
           <button type="button" className="ld-btn" data-kind="primary" disabled={Boolean(working)} onClick={approveAll}>{working === "all" ? "Approving…" : "Approve all waiting"}</button></div>}
-        {loadingList ? <p className="fu-empty"><Loader2 size={16} className="sm-spin" /> Loading follow-ups…</p> : shown.length === 0 ? <p className="fu-empty">{emptyText}</p> : <ol>
+        {loadingList ? <div role="status" aria-label="Loading follow-ups"><Rows count={5} rowHeight={64} pill={false} /></div> : shown.length === 0 ? <p className="fu-empty">{emptyText}</p> : <ol>
           {shown.map((row) => <li key={row.key}>
             <span className="fu-time" data-late={(view === "list" && tab === "overdue") || undefined}>{view === "calendar" || tab === "today" ? clock(row.at) : dayLabel(row.at, true)}</span>
             <span>{row.open ? <Link to={leadLink(row.leadId)}>{row.lead}</Link> : <b>{row.lead}</b>}<span>{row.status === "cancelled" ? `${row.text} · Cancelled` : row.text}</span></span>

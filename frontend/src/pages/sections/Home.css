@@ -346,3 +346,8 @@
   .hm-hero h2 { font-size: 22px; line-height: 28px; }
   .hm-stat-value { font-size: 26px; line-height: 32px; }
 }
+
+/* Loading: cards keep the space they had last time (lib/layoutMemory.js), rows show as bars. */
+.hm-held { display: block; }
+.hm-held-rows { display: flex; flex-direction: column; gap: 14px; padding: 6px 0; }
+.hm-held-rows > div { display: flex; flex-direction: column; gap: 8px; }

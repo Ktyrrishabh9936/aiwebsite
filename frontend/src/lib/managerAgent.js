@@ -37,6 +37,9 @@ export async function streamManagerAgent(wsId, message, options, onText) {
   let reader, answer = "", finished = false, buffer = "";
   const receive = (event) => {
     options.onEvent?.(event);
+    // The reply streams in as answer_delta pieces; answer_reset withdraws a preamble that turned into an action.
+    if (event.type === "answer_delta") { answer += event.delta || ""; onText(answer); }
+    if (event.type === "answer_reset") { answer = ""; onText(""); }
     if (event.type === "answer") { answer = event.content; onText(answer); }
     if (event.type === "tool_finished" && event.writes && event.status === "completed")
       window.dispatchEvent(new CustomEvent("arevei:manager-changed", { detail: { page: event.page || "", tool: event.tool } }));
@@ -92,6 +95,14 @@ export async function streamManagerAgent(wsId, message, options, onText) {
     clearTimeout(timer);
     if (reader) { reader.cancel().catch(() => {}); reader.releaseLock(); }
   }
+}
+
+/** Folds one streamed event into the reply text so far: answer_delta appends, answer_reset clears, answer replaces. */
+export function foldAnswer(text, event) {
+  if (event.type === "answer_delta") return (text || "") + (event.delta || "");
+  if (event.type === "answer_reset") return "";
+  if (event.type === "answer") return event.content || "";
+  return text;
 }
 
 /** One message to a crew agent's own chat (AI crew). Streams the same events as the manager, plus "learned". */

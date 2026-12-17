@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, BadgeIndianRupee, Brain, Building2, CheckCircle2, Circle, Clock, PackageOpen, RefreshCw, Rocket, Users, WalletCards, X } from "lucide-react";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { cachedGet } from "../../../lib/cache";
 import { formatDateTime } from "../../../lib/timezone";
 import InstallAppButton from "../../../components/InstallAppButton";
 import useLiveRefresh from "../../../hooks/useLiveRefresh";
+import { Bone } from "../../../components/Skeleton";
+import { recallHeight, useRememberHeight } from "../../../lib/layoutMemory";
+
+/** While a card loads: the height it had last time (nothing if it was hidden), so the page below stays put. */
+function Held({ id, className = "" }) {
+  const height = recallHeight(id);
+  return height ? <div className={`hm-held ${className}`} style={{ height }} aria-hidden="true"><Bone h="100%" r={14} /></div> : null;
+}
 
 const number = (value) => Number(String(value ?? "0").replace(/,/g, "")) || 0;
 // Written out so every browser shows "Sep", not "Sept".
@@ -23,10 +30,12 @@ const readHidden = (wsId) => { try { return JSON.parse(sessionStorage.getItem(hi
  */
 export function HomeAlerts({ wsId, skip = [] }) {
   const [items, setItems] = useState([]);
+  const [loaded, setLoaded] = useState(false);
   const [hidden, setHidden] = useState(() => readHidden(wsId));
   const [all, setAll] = useState(false);
-  const load = useCallback(() => { cachedGet(`/workspaces/${wsId}/setup-status`, undefined, (data) => setItems(data.items || [])).catch(() => {}); }, [wsId]);
-  useEffect(() => { setItems([]); setHidden(readHidden(wsId)); load(); }, [wsId, load]);
+  const load = useCallback(() => { cachedGet(`/workspaces/${wsId}/setup-status`, undefined, (data) => { setItems(data.items || []); setLoaded(true); }).catch(() => setLoaded(true)); }, [wsId]);
+  useEffect(() => { setItems([]); setLoaded(false); setHidden(readHidden(wsId)); load(); }, [wsId, load]);
+  const held = useRememberHeight(`alerts_${wsId}`, loaded);
   // Set-up items change when something is connected (an AI Manager save or a settings change): refresh then, else every 10 minutes.
   useLiveRefresh(load, { idleMs: 600000, staleMs: 300000, events: ["arevei:manager-changed", "arevei:calling-changed", "arevei:sheet-synced"] });
   const hide = (key) => {
@@ -35,9 +44,10 @@ export function HomeAlerts({ wsId, skip = [] }) {
     try { sessionStorage.setItem(hiddenKey(wsId), JSON.stringify(next)); } catch { /* Hidden for this page view only. */ }
   };
   const shown = items.filter((item) => !skip.includes(item.key) && (!item.dismissible || !hidden.includes(item.key)));
+  if (!loaded) return <Held id={`alerts_${wsId}`} />;
   if (shown.length === 0) return null;
   const visible = all ? shown : shown.slice(0, 3);
-  return <section className="hm-alerts" aria-label="What is not set up" data-testid="home-alerts">
+  return <section ref={held} className="hm-alerts" aria-label="What is not set up" data-testid="home-alerts">
     {visible.map((item) => <div key={item.key} className="hm-alert" role="status" data-level={item.level}>
       <span className="hm-alert-dot" aria-hidden="true" />
       <p><span className="hm-alert-tag">{ALERT_TAG[item.level] || "Set up"}</span><b>{item.title}</b> {item.how}</p>
@@ -96,10 +106,12 @@ export function HomeSetup({ wsId, onOpenSteps, onFocus, name = "" }) {
   useLiveRefresh(load, { idleMs: 600000, staleMs: 60000, events: ["arevei:manager-changed", "arevei:calling-changed", "arevei:sheet-synced"] });
   const focus = setupFocus(data);
   const visible = Boolean(data?.items?.length) && (focus || (!hidden && data.done !== data.total));
+  const held = useRememberHeight(`setup_${wsId}${name ? "_focus" : ""}`, Boolean(data));
   const openKeys = visible ? data.items.filter((item) => !item.done).map((item) => item.key).join(",") : "";
   useEffect(() => { onOpenSteps?.(openKeys ? openKeys.split(",") : []); }, [openKeys, onOpenSteps]);
   // Reported only once the list has loaded, so a card that is still loading never flips the page back.
   useEffect(() => { if (data) onFocus?.(focus); }, [data, focus, onFocus]);
+  if (!data) return <Held id={`setup_${wsId}${name ? "_focus" : ""}`} />;
   if (!visible) return null;
   const hide = () => { try { localStorage.setItem(storageKey, "1"); } catch { /* Hidden for this visit only. */ } setHidden(true); };
   const to = (item) => (STEP_PAGE[item.key] !== undefined ? `/app/w/${wsId}/${STEP_PAGE[item.key]}` : item.href);
@@ -110,7 +122,7 @@ export function HomeSetup({ wsId, onOpenSteps, onFocus, name = "" }) {
   const requiredLeft = required.filter((item) => !item.done).length;
   const share = Math.round((data.done / data.total) * 100);
   const firstName = String(name || "").trim().split(" ")[0];
-  return <section className="hm-card hm-setup" data-focus={focus || undefined} aria-labelledby="hm-setup-title">
+  return <section ref={held} className="hm-card hm-setup" data-focus={focus || undefined} aria-labelledby="hm-setup-title">
     <div className="hm-card-head"><div className="hm-setup-title"><span className="hm-setup-icon" aria-hidden="true"><Rocket size={20} /></span>
       <div><h2 id="hm-setup-title">Get the most out of SalesMars</h2>
         <p className="hm-sub">{focus
@@ -156,7 +168,11 @@ export function HomeInsights({ wsId, stageLabel, money }) {
     <div className="hm-card-head"><div><h2 id="hm-insights-title"><Brain size={18} className="hm-accent" aria-hidden="true" />AI Manager Insights</h2><p className="hm-sub">Live sales priorities based on recorded CRM activity.</p></div>
       <button type="button" className="hm-icon-btn" aria-label="Refresh sales insights" disabled={busy} onClick={load}><RefreshCw size={15} className={busy ? "sm-spin" : undefined} /></button></div>
     {error && <p role="alert" className="sm-alert">{error}</p>}
-    {!report && !error && <p className="hm-empty">Reviewing your pipeline…</p>}
+    {!report && !error && <div role="status" aria-label="Reviewing your pipeline">
+      <ul className="hm-figures" data-cols="4" aria-hidden="true">{[0, 1, 2, 3].map((i) => <li key={i}><Bone w="60%" h={12} /><Bone w="40%" h={22} r={6} style={{ marginTop: 6 }} /></li>)}</ul>
+      <Bone w="45%" h={11} style={{ margin: "6px 0 14px" }} />
+      <div className="hm-held-rows" aria-hidden="true">{[0, 1, 2].map((i) => <div key={i}><Bone w={`${45 - i * 6}%`} h={13} /><Bone w="85%" h={11} /></div>)}</div>
+    </div>}
     {report && <>
       {!report.profile_ready && <p className="hm-text-row">Give your manager the business context first. <Link to={`${base}/brain/strategy`}>Complete sales setup</Link></p>}
       <ul className="hm-figures" data-cols="4">{tiles.map(([label, value]) => <li key={label}><p>{label}</p><p>{value}</p></li>)}</ul>
@@ -204,7 +220,10 @@ export function HomeBusiness({ base, analytics, money }) {
  */
 export function HomeCatalog({ wsId, base }) {
   const [data, setData] = useState(null);
-  useEffect(() => { setData(null); cachedGet(`/workspaces/${wsId}/crm/business-summary`, undefined, setData).catch(() => setData(null)); }, [wsId]);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => { setData(null); setLoaded(false); cachedGet(`/workspaces/${wsId}/crm/business-summary`, undefined, (value) => { setData(value); setLoaded(true); }).catch(() => { setData(null); setLoaded(true); }); }, [wsId]);
+  const held = useRememberHeight(`catalog_${wsId}`, loaded);
+  if (!loaded) return <Held id={`catalog_${wsId}`} />;
   if (!data) return null;
   const estate = data.real_estate, agency = data.agency;
   const interested = (count) => (count > 0 ? `${count} open lead${count === 1 ? " has" : "s have"} one linked to their deal.` : "No open lead has one linked to their deal yet.");
@@ -225,7 +244,7 @@ export function HomeCatalog({ wsId, base }) {
         : <p className="hm-empty">Nothing listed yet. <Link to={`${base}/products-services`}>Add what you sell</Link> to link it to leads’ deals.</p>}
     </section>,
   ].filter(Boolean);
-  return cards.length > 1 ? <div className="hm-two">{cards}</div> : cards[0] || null;
+  return cards.length ? <div ref={held} className={cards.length > 1 ? "hm-two" : undefined}>{cards}</div> : null;
 }
 
 /* ------------------------------------------------------------------ activity charts (old Overview) */
@@ -239,33 +258,12 @@ export function chartRows(buckets = [], mode = "day") {
   });
 }
 
-function Chart({ title, mode, analytics, money, empty }) {
-  const [show, setShow] = useState("leads");
-  const rows = chartRows(mode === "day" ? analytics.day_buckets : analytics.month_buckets, mode);
-  return <section className="hm-card hm-chart-card" aria-label={title}>
-    <div className="hm-card-head"><h2>{title}</h2>
-      <div role="group" aria-label={`${title} measure`} className="hm-switch">{[["leads", "Leads"], ["collected", "Collected"]].map(([key, label]) =>
-        <button key={key} type="button" aria-pressed={show === key} onClick={() => setShow(key)}>{label}</button>)}</div></div>
-    {rows.length === 0 ? <p className="hm-empty hm-chart-empty">{empty}</p>
-      : <div className="hm-chart">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={rows} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#3A2A23" />
-            <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#B9A99C" }} tickLine={false} axisLine={false} />
-            <YAxis width={show === "collected" ? 64 : 40} allowDecimals={show === "collected"} tickFormatter={show === "collected" ? (value) => money(value) : undefined} tick={{ fontSize: 11, fill: "#B9A99C" }} tickLine={false} axisLine={false} />
-            <Tooltip cursor={{ fill: "rgba(255,255,255,0.04)" }} contentStyle={{ background: "#1D1411", border: "1px solid #3A2A23", borderRadius: 10, color: "#F5F0E8" }} labelStyle={{ color: "#F5F0E8" }}
-              formatter={(value) => [show === "collected" ? money(value) : value, show === "collected" ? "Collected" : "Leads"]} />
-            <Bar dataKey={show} fill="#FF5A1F" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-          </BarChart>
-        </ResponsiveContainer>
-      </div>}
-  </section>;
+
+/** The two chart cards at their real size while the numbers load. */
+export function HomeChartsWaiting() {
+  const card = (key) => <section key={key} className="hm-card hm-chart-card" aria-hidden="true">
+    <div className="hm-card-head"><Bone w={150} h={18} r={6} /><Bone w={150} h={32} r={10} /></div>
+    <div className="hm-chart"><Bone h="100%" r={10} /></div></section>;
+  return <div className="hm-two" role="status" aria-label="Loading charts">{card("day")}{card("month")}</div>;
 }
 
-/** Daily and monthly activity, each with a Leads / Collected switch. */
-export function HomeCharts({ analytics, money }) {
-  return <div className="hm-two">
-    <Chart title="Daily activity" mode="day" analytics={analytics} money={money} empty="Add a lead or record a payment to see daily activity." />
-    <Chart title="Monthly activity" mode="month" analytics={analytics} money={money} empty="Your monthly trends will appear as you add leads and payments." />
-  </div>;
-}

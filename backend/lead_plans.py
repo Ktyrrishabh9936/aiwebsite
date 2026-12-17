@@ -124,7 +124,11 @@ def call_brief_for(agent, purpose, reason, lead=None, plan=None, talking_points=
     name = clean(agent.get("name") or "AI agent", 80)
     role = ROLE_TEXT.get(agent.get("role") or "custom", ROLE_TEXT["custom"])
     summary = (lead or {}).get("communication_summary") or {}
-    lines = [f"You are calling as the {name}, which {role}.", f"Purpose of this call: {PURPOSES.get(purpose, 'Call')}. {clean(reason, 400)}".strip()]
+    from ai_agents import ROLE_TITLES
+    title = ROLE_TITLES.get(agent.get("role") or "custom")
+    # A character name ("Ping") is said with its job ("the follow-up agent"); a plain role name reads as before.
+    who = f"the {name}" if not title or name.lower() == title.lower() or name.lower().endswith("agent") else f"{name}, the {title.lower()}"
+    lines = [f"You are calling as {who}, which {role}.", f"Purpose of this call: {PURPOSES.get(purpose, 'Call')}. {clean(reason, 400)}".strip()]
     points = [clean(item, 220) for item in talking_points or [] if clean(item, 220)][:5]
     if points:
         lines.append("Cover on this call:\n" + "\n".join(f"- {item}" for item in points))

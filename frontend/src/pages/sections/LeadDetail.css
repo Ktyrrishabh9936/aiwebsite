@@ -159,3 +159,5 @@ button.lx-tag { cursor: pointer; }
 .lx-labels-note > span { display: inline-flex; align-items: center; gap: 5px; }
 .lx-labels-note > span[data-ai]::before { content: "✦"; color: var(--sm-solar-amber); }
 .lx-ai-key { color: var(--sm-solar-amber); }
+
+.lx-wait { display: flex; flex-direction: column; gap: 14px; }

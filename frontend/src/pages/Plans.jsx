@@ -6,7 +6,8 @@ import { money, moneyIn, startCheckout, taxNote } from "../lib/checkout";
 import { SalesMarsLogo } from "../components/AuthLayout";
 import LimitPrompt from "../components/LimitPrompt";
 import "../styles/salesmars.css";
-import "./Plans.css";
+import "./Plans.css";
+import { Bone, Tiles } from "../components/Skeleton";
 
 const FEATURES = {
   free: [["AI Manager chat and daily plan"], ["CRM pipeline and lead records"], ["1 workspace (1 campaign)"], ["Phone app (PWA)"], ["No AI calls after the trial", "off"]],
@@ -193,7 +194,7 @@ export default function Plans() {
     finally { setBusy(""); }
   };
 
-  if (!data) return <div className="sm pl"><div className="pl-wrap"><p role={error ? "alert" : "status"} className={error ? "sm-alert" : "pl-loading"}>{error || "Loading plans…"}</p></div></div>;
+  if (!data) return <div className="sm pl"><div className="pl-wrap">{error ? <p role="alert" className="sm-alert">{error}</p> : <div className="sk-stack" role="status" aria-label="Loading plans"><Bone w={260} h={30} r={6} /><Tiles count={3} height={460} /></div>}</div></div>;
   const { region, addons } = data;
   const row = (id) => data.plans.find((plan) => plan.id === id) || {};
   const price = (id) => row(id).price;

@@ -219,3 +219,5 @@
 .bc-section-edit { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--sm-surface-hover); }
 @media (max-width: 640px) { .bc-bar { padding: 10px 14px; } .bc-hint { margin-left: 0; width: 100%; } }
 .bc-card-bar .bc-bar { padding: 0; border: 0; }
+
+.bn-wait { display: flex; flex-direction: column; gap: 12px; padding: 4px 0; }

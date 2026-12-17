@@ -129,12 +129,24 @@ def lead_insight(lead, tasks, profile, now=None):
             "generated_at": now.isoformat()}
 
 
+# Only what lead_insight and the report read: call transcripts, timelines and plans stay in the database
+# (Home asks for this report on every visit; full lead documents made it slow on large workspaces).
+SNAPSHOT_FIELDS = {
+    "workspace_id": 1, "status": 1, "created_at": 1, "updated_at": 1, "deleted_at": 1, "customer_id": 1, "customer_status": 1,
+    "field_values": 1, "full_name": 1, "email": 1, "source": 1, "assigned_salesperson": 1, "sales_assignment": 1,
+    "opportunity_kind": 1, "repeat_request": 1, "qualification_status": 1, "communication_summary": 1,
+    "lead_notes": {"$slice": -3},
+    "qualification_call.status": 1, "qualification_call.qualification_category": 1, "qualification_call.qualification_status": 1,
+    "qualification_call.summary": 1, "qualification_call.engine_result.qualification_reason": 1, "qualification_call.scheduled_for": 1,
+}
+
+
 async def snapshot(db, ws, now=None):
     now = now or datetime.now(timezone.utc)
     ws_id = str(ws["_id"])
     query = {"workspace_id": ws_id, "deleted_at": None, "is_test_lead": {"$ne": True}}
     leads, tasks, total, people, offerings = await asyncio.gather(
-        db.crm_leads.find(query).sort("updated_at", -1).to_list(5000),
+        db.crm_leads.find(query, SNAPSHOT_FIELDS).sort("updated_at", -1).to_list(5000),
         db.tasks.find({"workspace_id": ws_id, "status": {"$in": ["pending", "awaiting_approval"]}}).to_list(5000),
         db.crm_leads.count_documents(query),
         db.crm_sales_people.find({"workspace_id": ws_id, "active": True}).to_list(100),

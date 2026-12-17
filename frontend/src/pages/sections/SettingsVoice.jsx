@@ -11,6 +11,8 @@ import VoiceProviders from "../../components/VoiceProviders";
 import PlivoAgents from "../../components/PlivoAgents";
 import { ModelPicker } from "../../components/ModelPicker";
 import Modal from "../../components/Modal";
+import { Lines } from "../../components/Skeleton";
+import { cachedGet } from "../../lib/cache";
 
 const HASH_PANEL = { voice: "voice", connectors: "channels", sms: "channels" };
 
@@ -42,8 +44,8 @@ export default function SettingsVoice() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    api.get(`/workspaces/${ws.id}/connectors`).then(({ data }) => setChannels(data)).catch(() => setChannels({}));
-    api.get(`/workspaces/${ws.id}/crm/sms/config`).then(({ data }) => setSms(data)).catch(() => setSms({}));
+    cachedGet(`/workspaces/${ws.id}/connectors`, undefined, setChannels).catch(() => setChannels({}));
+    cachedGet(`/workspaces/${ws.id}/crm/sms/config`, undefined, setSms).catch(() => setSms({}));
     api.get(`/ai-manager/voice/workspaces/${ws.id}/connection`).then(({ data }) => { setLine(data); setPhone(data.caller_phone || ""); }).catch(() => {});
   }, [ws.id]);
 
@@ -76,7 +78,7 @@ export default function SettingsVoice() {
     <div className="st-split">
       <div className="st-col">
         <section className="st-card st-active"><p className="st-label">ACTIVE VOICE AGENT</p>
-          {agent.loading ? <p className="st-muted">Loading your voice agent…</p> : agent.error ? <p role="alert" className="sm-alert">Could not load your voice agent. Reload the page to try again.</p> : <>
+          {agent.loading ? <div className="sk-stack" role="status" aria-label="Loading your voice agent"><Lines count={4} /></div> : agent.error ? <p role="alert" className="sm-alert">Could not load your voice agent. Reload the page to try again.</p> : <>
             <div className="st-active-row"><div><p>{card.title}</p><p>{card.text}</p></div><span className="st-pill" data-tone={card.tone}>{card.pill}</span></div>
             {card.pips && <div className="st-pips" role="img" aria-label={`${card.pips.calls_used} of ${card.pips.calls_total} calls used`}>{Array.from({ length: card.pips.calls_total }, (_, i) => <span key={i} data-used={i >= card.pips.calls_left || undefined} />)}</div>}
             <div className="st-actions" style={{ marginTop: 14 }}><button type="button" className="st-btn" aria-haspopup="dialog" onClick={() => open("voice")}>{agent.active_type ? "Manage voice agent" : "Set up voice agent"}</button></div></>}

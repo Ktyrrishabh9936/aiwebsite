@@ -7,6 +7,7 @@ import { shortMoney } from "./Customers";
 import "../../styles/salesmars.css";
 import "./Leads.css";
 import "./FollowUps.css";
+import { Bone } from "../../components/Skeleton";
 import "./Reports.css";
 
 const iso = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -106,6 +107,12 @@ export function trendBars(days = [], mode = "month", now = new Date()) {
 }
 
 /** Label, bar and number rows, scaled to the largest row (the first one in both funnels). */
+/** Bars where a block of rows will show, so the cards keep their height while the numbers load. */
+function Waiting({ rows = 4, height = 22, chart = 0 }) {
+  if (chart) return <div className="rp-wait" role="status" aria-label="Loading" style={{ height: chart }}><Bone h="100%" r={10} /></div>;
+  return <div className="rp-wait" role="status" aria-label="Loading">{Array.from({ length: rows }, (_, i) => <Bone key={i} h={height} w={`${92 - (i % 3) * 14}%`} r={6} />)}</div>;
+}
+
 function Bars({ rows }) {
   const most = Math.max(1, ...rows.map(([, count]) => count));
   return <div className="rp-funnel rp-bars">{rows.map(([label, count, tone]) => <div key={label} data-tone={tone}><span>{label}</span>
@@ -260,11 +267,11 @@ export default function Reports() {
     </div>
     <div className="fu-split rp-even">
       <section className="fu-card"><h2>Reached this stage · {period === "custom" ? rangeLabel(range.start, range.end) : { month: new Date().toLocaleDateString("en-GB", { month: "long" }), quarter: "last 3 months", year: String(new Date().getFullYear()) }[period]}</h2>
-        {!data ? <p className="ld-muted">Loading…</p> : <div className="rp-funnel">{funnel.map((row) => <div key={row.key}><span>{row.label}</span><span className="rp-bar"><span style={{ width: `${Math.round((row.count / top) * 100)}%` }} /></span><span>{row.count}</span></div>)}</div>}
+        {!data ? <Waiting rows={6} /> : <div className="rp-funnel">{funnel.map((row) => <div key={row.key}><span>{row.label}</span><span className="rp-bar"><span style={{ width: `${Math.round((row.count / top) * 100)}%` }} /></span><span>{row.count}</span></div>)}</div>}
         <p className="ld-muted rp-foot">Leads created in this period. Each row counts the leads now in that stage or a later one, so a won lead is counted in every row. Lost leads are left out.</p></section>
       <div className="fu-side">
         {finding && <section className="fu-card rp-find"><h2>{finding.title}</h2><p>{finding.text}</p></section>}
-        <section className="fu-card"><h2>By source</h2>{!data ? <p className="ld-muted">Loading…</p> : !sources.length ? <p className="ld-muted">No leads in this period.</p>
+        <section className="fu-card"><h2>By source</h2>{!data ? <Waiting rows={5} height={30} /> : !sources.length ? <p className="ld-muted">No leads in this period.</p>
           : <table className="rp-table rp-sources"><thead><tr><th scope="col">Source</th><th scope="col">Leads</th><th scope="col">Qualified</th><th scope="col">Won</th></tr></thead>
             <tbody>{sources.map((row) => <tr key={row.label}><th scope="row">{row.label}</th><td>{row.leads}</td><td>{percent(row.qualified, row.leads)}%</td><td>{row.won}</td></tr>)}</tbody></table>}</section>
       </div>
@@ -272,23 +279,23 @@ export default function Reports() {
     <div className="rp-two rp-even">
       <section className="fu-card" aria-label="Lead reach"><div className="rp-card-head"><h2>Lead reach</h2></div>
         <p className="ld-muted rp-line">How many leads from this period could be called, and how many were.</p>
-        {!data ? <p className="ld-muted">Loading…</p> : <Bars rows={[["Leads arrived", reach.total_leads || 0], ["Could be called", reach.eligible_leads || 0], ["Were called", reach.leads_attempted || 0]]} />}
+        {!data ? <Waiting rows={3} /> : <Bars rows={[["Leads arrived", reach.total_leads || 0], ["Could be called", reach.eligible_leads || 0], ["Were called", reach.leads_attempted || 0]]} />}
         <p className="ld-muted rp-foot">A lead can be called when it has a phone number and is not marked do-not-call or junk. Calling hours, retry limits and the voice agent still apply.</p></section>
       <section className="fu-card" aria-label="Calling funnel and outcomes"><div className="rp-card-head"><h2>Calling funnel &amp; outcomes</h2></div>
         <p className="ld-muted rp-line">What happened to the AI calls placed in this period.</p>
-        {!data ? <p className="ld-muted">Loading…</p> : <Bars rows={[["Calls placed", calls.calls_attempted || 0], ["Answered", calls.connected || 0], ["Full conversations", calls.completed_conversations || 0],
+        {!data ? <Waiting rows={4} /> : <Bars rows={[["Calls placed", calls.calls_attempted || 0], ["Answered", calls.connected || 0], ["Full conversations", calls.completed_conversations || 0],
           ["No answer", calls.no_answer || 0, "muted"], ["Busy", calls.busy || 0, "muted"], ["Failed", calls.failed || 0, "warn"]]} />}
         <p className="ld-muted rp-foot">{calls.calls_attempted ? "A retry counts as a separate call. Full conversations are answered calls that ran to the end." : "No AI calls in this period."}</p></section>
     </div>
     <div className="rp-two rp-even">
       {!agent && <section className="fu-card" aria-label="By agent role"><div className="rp-card-head"><h2>By agent role</h2><Link to={`${base}/agents`}>AI crew</Link></div>
-        {!roles ? <p className="ld-muted">Loading…</p> : !roles.length ? <p className="ld-muted">The AI planned no work and placed no calls in this period.</p>
+        {!roles ? <Waiting rows={5} height={30} /> : !roles.length ? <p className="ld-muted">The AI planned no work and placed no calls in this period.</p>
           : <div className="rp-chart-scroll"><table className="rp-table rp-sources rp-roles"><thead><tr><th scope="col">Role</th><th scope="col">Planned</th><th scope="col">Done</th><th scope="col">Skipped</th><th scope="col">Calls answered</th><th scope="col">Emails sent</th></tr></thead>
             <tbody>{roles.map((row) => <tr key={row.role}><th scope="row">{roleName(row.role)}</th><td>{row.planned}</td><td>{row.done}</td><td>{row.skipped}</td>
               <td>{row.calls_placed ? `${row.calls_answered} of ${row.calls_placed}` : "–"}</td><td>{row.emails_sent || "–"}</td></tr>)}</tbody></table></div>}
         <p className="ld-muted rp-foot">Counted by the day the work was planned or the call was placed. All calls are placed by the one calling agent; a role is the stage it is working and the instructions it follows. Calls placed outside a plan, such as the automatic first call to a new lead, are counted under First call.</p></section>}
       <section className="fu-card" aria-label="Qualification and calls"><div className="rp-card-head"><h2>Qualification and calls</h2><Link to={`${base}/agents/qualification`}>Qualification</Link></div>
-        {!data ? <p className="ld-muted">Loading…</p> : <>
+        {!data ? <Waiting rows={4} height={64} /> : <>
           <div className="rp-tiles">
             <div><p>CALLS PLACED</p><p>{calls.calls_attempted || 0}</p><p>{calls.calls_attempted ? `${calls.connected || 0} answered · ${answered}%` : "No AI calls in this period"}</p></div>
             <div><p>AVG CALL</p><p>{calls.average_duration_seconds == null ? "—" : duration(calls.average_duration_seconds)}</p><p>{calls.completed_conversations || 0} full conversation{calls.completed_conversations === 1 ? "" : "s"}</p></div>
@@ -305,7 +312,7 @@ export default function Reports() {
     </div>
     <section className="fu-card rp-quality" aria-label="AI qualification quality"><div className="rp-card-head"><h2>AI qualification quality</h2></div>
       <p className="ld-muted rp-line">Results you reviewed in a lead’s Qualification tab.</p>
-      {!data ? <p className="ld-muted">Loading…</p> : <div className="rp-quality-body">
+      {!data ? <Waiting rows={3} /> : <div className="rp-quality-body">
         <div className="rp-quality-score"><p>ACCURACY</p><p>{enough && reviews.accuracy != null ? `${reviews.accuracy}%` : "—"}</p><p>{enough ? "correct ÷ (correct + incorrect)" : reviews.reviewed ? "Not enough reviewed yet" : "No results reviewed yet"}</p></div>
         <div className="rp-quality-rows">{[["correct", "Correct"], ["incorrect", "Incorrect"], ["not_reviewed", "Not reviewed"]].map(([key, text]) => {
           const total = (reviews.correct || 0) + (reviews.incorrect || 0) + (reviews.not_reviewed || 0);
@@ -315,7 +322,7 @@ export default function Reports() {
     <section className="fu-card" aria-label="Trend"><div className="rp-card-head"><h2>{{ month: "Monthly", week: "Weekly", day: "Daily" }[grouping]} trend</h2>
       <div role="tablist" aria-label="Chart grouping" className="ld-tabs">{[["month", "Month"], ["week", "Week"], ["day", "Day"]].map(([key, text]) => <button key={key} role="tab" type="button" aria-selected={grouping === key} onClick={() => setGrouping(key)}>{text}</button>)}</div></div>
       <p className="rp-legend"><span><i data-kind="leads" />New leads</span><span><i data-kind="pay" />Of those, won so far (own scale)</span><span>{TREND[grouping]}</span></p>
-      {!trend ? <p className="ld-muted">Loading…</p> : quiet ? <p className="ld-muted rp-empty">No new leads in the {TREND[grouping].toLowerCase()}.</p>
+      {!trend ? <Waiting chart={230} /> : quiet ? <p className="ld-muted rp-empty">No new leads in the {TREND[grouping].toLowerCase()}.</p>
         : <div className="rp-chart-scroll"><div className="rp-chart" data-dense={grouping === "day" || undefined} role="img" aria-label={`New leads and how many of them were won, ${TREND[grouping].toLowerCase()}: ${bars.map((bar) => `${bar.label} ${bar.leads} leads ${bar.won} won`).join(", ")}`}>
           {bars.map((bar) => <div key={bar.id} title={`${bar.id}: ${bar.leads} new lead${bar.leads === 1 ? "" : "s"}, ${bar.won} won`}><span>{grouping === "day" ? bar.leads || "" : `${bar.leads} · ${bar.won}`}</span>
             <div><i data-kind="leads" style={{ height: `${Math.round((bar.leads / topLeads) * 170)}px` }} /><i data-kind="pay" style={{ height: `${Math.round((bar.won / topWon) * 110)}px` }} /></div></div>)}</div>

@@ -168,3 +168,8 @@
 @media (min-width: 761px) {
   .sh-main > .sm:not([data-split]) { padding-bottom: 96px; }
 }
+
+/* Loading outline: same places as the real sidebar and plan card (components/Skeleton.jsx). */
+.sm .sh-plan-wait { display: flex; flex-direction: column; gap: 8px; min-height: 74px; box-sizing: border-box; border-color: var(--sm-border); }
+.sm .sh-side-wait { gap: 18px; }
+.sm .sh-nav-wait { display: flex; flex-direction: column; gap: 22px; padding: 10px 12px; }

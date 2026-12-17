@@ -5,7 +5,8 @@ import api, { formatError } from "../../lib/api";
 import Modal from "../../components/Modal";
 import { ContextBar, documentMessage, useBrainContext } from "../../components/BrainContextTools";
 import "../../styles/salesmars.css";
-import "./Brain.css";
+import "./Brain.css";
+import { Bone } from "../../components/Skeleton";
 
 const topics = {
   organisation: "What is your organisation called?",
@@ -142,7 +143,7 @@ export default function Strategy() {
         <div className="bn-log" role="log" aria-label="Sales conversation messages" aria-live="polite">
           <div className="bn-msg"><span>{spark}</span><div>I’ll help you plan around your customers, capacity and goals. I’ll polish your answers as we go. You can revise the brief at any time.</div></div>
           {conversation?.messages?.map((message, index) => <div key={index} className="bn-msg" data-role={message.role === "user" ? "user" : undefined}>{message.role !== "user" && <span>{spark}</span>}<div>{message.content}</div></div>)}
-          {!conversation && !error && <p role="status" className="bn-muted">Opening your saved conversation…</p>}
+          {!conversation && !error && <div role="status" aria-label="Opening your saved conversation" className="bn-wait">{[70, 45, 60].map((w, i) => <Bone key={i} w={`${w}%`} h={i === 1 ? 36 : 54} r={12} style={{ alignSelf: i === 1 ? "flex-end" : "flex-start" }} />)}</div>}
           {docs.map((text, index) => <div key={`doc-${index}`} className="bn-msg"><span>{spark}</span><div>{text}</div></div>)}
           {question && <div className="bn-msg"><span>{spark}</span><div><b>{question.text}</b>
             {question.field.includes("monthly") && <small>Currency: {ws.currency || "INR"}. Say “2 lakh”, “50,000”, or describe it in words.</small>}

@@ -3,10 +3,11 @@ import { Link, useOutletContext } from "react-router-dom";
 import { toast } from "sonner";
 import api, { API, formatError } from "../../lib/api";
 import { cachedGet } from "../../lib/cache";
-import { streamAgentChat } from "../../lib/managerAgent";
+import { streamAgentChat, foldAnswer } from "../../lib/managerAgent";
 import { pickDriveFile } from "../../lib/googlePicker";
 import Modal from "../../components/Modal";
 import { ProposalCard } from "../../components/ManagerProposal";
+import CrewCharacter, { CHARACTERS, FACE_KEYS, tintFor } from "../../components/CrewCharacters";
 import "../../styles/salesmars.css";
 import "./Crew.css";
 
@@ -24,7 +25,15 @@ const STARTERS = {
   custom: ["What do you do?", "Teach me how you work", "Upload a document for you"],
 };
 const SETUP_STARTERS = ["Help me follow up with leads who went quiet", "Answer questions about our products", "Check which customers are due for a renewal"];
-const initial = (name) => (name || "A").trim().charAt(0).toUpperCase();
+
+/** The agent's character face; owner-made agents get the plain face in their own colour. */
+function Face({ agent, size = 28 }) {
+  const who = agent?.character || "custom";
+  return <span className="cr-face" style={{ width: size, height: size }} aria-hidden="true"><CrewCharacter who={who} size={size} tint={who === "custom" ? tintFor(agent?.id) : undefined} /></span>;
+}
+
+/** Placeholder rows with the same size as the loaded ones, so nothing jumps when data arrives. */
+const Skeleton = ({ rows = 3, kind = "line" }) => <div className="cr-skel" data-kind={kind} aria-hidden="true">{Array.from({ length: rows }, (_, index) => <i key={index} />)}</div>;
 
 /** Plain text with paragraphs, "- " lists and **bold**; nothing else is interpreted. */
 function Text({ value }) {
@@ -39,8 +48,8 @@ function Text({ value }) {
 function Message({ entry, onReply, busy }) {
   if (entry.role === "user") return <li className="cr-msg" data-role="user"><p>{entry.content}</p></li>;
   return <li className="cr-msg" data-role="agent" data-failed={entry.failed || undefined}>
-    {entry.content ? <div className="cr-text"><Text value={entry.content} /></div> : entry.working ? <p className="cr-working" role="status">{entry.status || "Thinking…"}</p> : null}
-    {entry.proposal && <ProposalCard groups={entry.proposal} onReply={onReply} busy={busy} />}
+    {entry.content ? <div className={`cr-text ${entry.working ? "is-streaming" : ""}`}><Text value={entry.content} /></div> : entry.working ? <p className="cr-working" role="status">{entry.status || "Thinking…"}</p> : null}
+    {entry.proposal && !entry.working && <ProposalCard groups={entry.proposal} onReply={onReply} busy={busy} />}
     {entry.learned?.map((text) => <p key={text} className="cr-remembered">Remembered: {text}</p>)}
   </li>;
 }
@@ -109,7 +118,8 @@ function AgentChat({ ws, agent, google, onGoogle, onChanged }) {
         if (event.type === "tool_started") return { ...turn, status: event.delegated_to ? `${event.delegated_to} is working on it…` : event.tool === "read_knowledge" ? "Reading what you gave me…" : "Working on it…" };
         if (event.type === "learned") return { ...turn, learned: [...turn.learned, event.text] };
         if (event.type === "proposal") return { ...turn, proposal: event.groups };
-        if (event.type === "answer") return { ...turn, content: event.content };
+        // The reply streams in piece by piece; a preamble before an action is withdrawn (answer_reset).
+        if (event.type === "answer_delta" || event.type === "answer_reset" || event.type === "answer") return { ...turn, content: foldAnswer(turn.content, event) };
         return turn;
       }));
     } catch (e) { setError(e.message); }
@@ -155,8 +165,8 @@ function AgentChat({ ws, agent, google, onGoogle, onChanged }) {
   const working = busy || adding.length > 0;
 
   return <div className="cr-chat">
-    {log === null ? <p className="cr-empty-note">Loading…</p> : !entries.length
-      ? <div className="cr-empty"><p>{agent.setup_needed ? "Tell me what you want me to do. I’ll ask a few questions and set myself up." : `Talk to me like a colleague. Teach me how you want things done, add files with +, or give me work.`}</p>
+    {log === null ? <div className="cr-log" aria-label="Loading the conversation"><Skeleton rows={3} kind="chat" /></div> : !entries.length
+      ? <div className="cr-empty"><Face agent={agent} size={88} /><p>{agent.setup_needed ? "Tell me what you want me to do. I’ll ask a few questions and set myself up." : `Talk to me like a colleague. Teach me how you want things done, add files with +, or give me work.`}</p>
         <div className="cr-starters">{starters.map((starter) => <button key={starter} type="button" onClick={() => start(starter)} disabled={working}>{starter}</button>)}</div></div>
       : <ol className="cr-log" aria-live="polite" aria-label={`Conversation with ${agent.name}`}>
         {entries.map((entry, index) => <Message key={index} entry={entry} busy={busy} onReply={index === lastProposal && index === entries.length - 1 && !busy ? send : undefined} />)}
@@ -198,12 +208,16 @@ function AgentChat({ ws, agent, google, onGoogle, onChanged }) {
 
 /* ------------------------------------------------------------------ ⋯ menu dialogs */
 function InstructionsDialog({ agent, busy, onSave, onClose }) {
-  const [draft, setDraft] = useState({ name: agent.name, description: agent.description, instructions: agent.instructions });
+  const [draft, setDraft] = useState({ name: agent.name, character: agent.character || "custom", description: agent.description, instructions: agent.instructions });
   const set = (key) => (event) => setDraft((current) => ({ ...current, [key]: event.target.value }));
   return <Modal as="form" size="lg" title="Instructions" subtitle={`What ${agent.name} always follows. You can also change it just by telling the agent in its chat.`} onClose={onClose} locked={busy}
     onSubmit={(event) => { event.preventDefault(); onSave(draft); }}
     footer={<><button type="button" className="cw-btn" onClick={onClose} disabled={busy}>Cancel</button><button type="submit" className="cw-btn" data-kind="primary" disabled={busy || !draft.name.trim()}>{busy ? "Saving…" : "Save"}</button></>}>
     <label className="sm-field">Name<input className="cw-input" value={draft.name} onChange={set("name")} maxLength={60} /></label>
+    <div className="sm-field" role="radiogroup" aria-label="Face">Face
+      <div className="cr-faces">{FACE_KEYS.map((key) => <button key={key} type="button" role="radio" aria-checked={draft.character === key} aria-label={key === "custom" ? "Plain face" : CHARACTERS[key].name}
+        title={key === "custom" ? "Plain face" : CHARACTERS[key].name} onClick={() => setDraft((current) => ({ ...current, character: key }))}>
+        <CrewCharacter who={key} size={40} tint={key === "custom" ? tintFor(agent.id) : undefined} /></button>)}</div></div>
     <label className="sm-field">What it’s for<input className="cw-input" value={draft.description} onChange={set("description")} maxLength={400} /></label>
     <label className="sm-field">Master instructions<textarea className="cw-input" rows={12} value={draft.instructions} onChange={set("instructions")} maxLength={6000} placeholder="You …" /></label>
   </Modal>;
@@ -222,7 +236,7 @@ function KnowsDialog({ ws, agent, onChanged, onClose }) {
   const empty = items !== null && !items.length && !memory.length;
   return <Modal size="lg" title={`What ${agent.name} knows`} subtitle="Files, links and notes you gave it, and what it learned from your chats. Remove anything it should forget." onClose={onClose}
     footer={<button type="button" className="cw-btn" onClick={onClose}>Close</button>}>
-    {items === null ? <p className="cr-empty-note">Loading…</p> : empty ? <p className="cr-empty-note">Nothing yet. Teach it in the chat or add files with +.</p>
+    {items === null ? <Skeleton rows={3} kind="row" /> : empty ? <p className="cr-empty-note">Nothing yet. Teach it in the chat or add files with +.</p>
       : <ul className="cr-knows">
         {items.map((item) => <li key={item.id}><div><p>{item.name}</p><span>{item.kind === "link" ? "Link" : item.kind === "drive" ? "Google Drive" : item.kind === "note" ? "Note" : "File"}{item.summary ? ` · ${item.summary}` : ""}</span></div>
           <button type="button" className="cw-text" disabled={busy === item.id} aria-label={`Remove ${item.name}`} onClick={() => remove(item.id, () => api.delete(`${url}/knowledge/${item.id}`), (data) => setItems(data.items))}>Remove</button></li>)}
@@ -262,7 +276,9 @@ export default function Crew() {
     catch (e) { fail(e); } finally { setCreating(false); }
   };
 
-  if (!team) return <div className="sm cw cr-page">{error ? <p role="alert" className="sm-alert">{error}</p> : <p className="cr-empty-note">Loading your AI crew…</p>}</div>;
+  if (!team) return <div className="sm cw cr-page" aria-busy="true">{error ? <p role="alert" className="sm-alert">{error}</p>
+    : <div className="cr-shell"><div className="cr-side"><Skeleton rows={1} kind="button" /><Skeleton rows={7} kind="agent" /></div>
+      <div className="cr-main"><div className="cr-head"><Skeleton rows={1} kind="head" /></div><div className="cr-chat"><div className="cr-log"><Skeleton rows={3} kind="chat" /></div></div></div></div>}</div>;
   const agent = team.agents.find((item) => item.id === selected) || team.agents[0];
   const patch = async (changes, message) => {
     setSaving(true);
@@ -280,8 +296,8 @@ export default function Crew() {
       <nav className="cr-side" aria-label="Your agents">
         <button type="button" className="cr-newagent" onClick={newAgent} disabled={creating}>{creating ? "Creating…" : "+ New agent"}</button>
         <ul>{team.agents.map((item) => <li key={item.id}><button type="button" aria-current={item.id === agent?.id ? "true" : undefined} data-testid={`agent-${item.role}`} data-off={!item.enabled || undefined} onClick={() => pick(item.id)}>
-          <span className="cr-dot" style={{ background: item.colour }} aria-hidden="true" />
-          <span className="cr-who"><span className="cr-name">{item.name}</span><span className="cr-line">{item.setup_needed ? "Not set up yet" : item.description}</span></span></button></li>)}</ul>
+          <Face agent={item} size={28} />
+          <span className="cr-who"><span className="cr-name">{item.name}</span><span className="cr-line">{item.setup_needed ? "Not set up yet" : item.builtin ? item.title : item.description || item.title}</span></span></button></li>)}</ul>
         <p className="cr-links"><Link to={`${base}/agents/autonomy`}>Autonomy</Link> · <Link to={`${base}/agents/voice`}>Voice agent</Link> · <Link to={`${base}/agents/automations`}>Automations</Link></p>
       </nav>
       <label className="cr-pick">Agent
@@ -290,8 +306,8 @@ export default function Crew() {
 
       {agent && <section className="cr-main" aria-label={agent.name}>
         <header className="cr-head">
-          <span className="cr-face" style={{ background: agent.colour }} aria-hidden="true">{initial(agent.name)}</span>
-          <div><h1>{agent.name}{!agent.enabled && <span className="cr-off"> · switched off</span>}</h1><p>{agent.setup_needed ? "New agent: tell it what to do below." : agent.description}</p></div>
+          <Face agent={agent} size={40} />
+          <div><h1>{agent.name}{!agent.enabled && <span className="cr-off"> · switched off</span>}</h1><p>{agent.setup_needed ? "New agent: tell it what to do below." : agent.builtin ? agent.title : agent.description || agent.title}</p></div>
           <div className="cr-more">
             <button type="button" className="cr-round" aria-label={`${agent.name} options`} aria-expanded={more} onClick={() => setMore((open) => !open)}>⋯</button>
             {more && <ul className="cr-menu" data-side="right" role="menu">

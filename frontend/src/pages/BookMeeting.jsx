@@ -4,6 +4,7 @@ import { CalendarCheck, ChevronLeft, ChevronRight, Clock, Globe, Loader2, Messag
 import api, { formatError } from "../lib/api";
 import BookingChat, { bookedText } from "../components/booking/BookingChat";
 import "./BookMeeting.css";
+import { Bone } from "../components/Skeleton";
 
 const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const UTM = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "fbclid"];
@@ -90,7 +91,7 @@ export default function BookMeeting() {
   </main>;
 
   if (error && !config) return shell(<div className="bk-note" role="alert"><b>This booking page cannot be opened</b><span>{error}</span></div>);
-  if (!config || !month) return shell(<p className="bk-wait" aria-busy="true"><Loader2 size={18} className="bk-spin" aria-hidden="true" /> Loading…</p>);
+  if (!config || !month) return shell(<div className="bk-wait-box" role="status" aria-label="Loading"><Bone w="55%" h={24} r={6} /><Bone w="80%" h={13} /><Bone h={300} r={14} /></div>);
 
   const head = <header className="bk-head">
     {config.business && <p className="bk-business">{config.business}</p>}

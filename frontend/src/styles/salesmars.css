@@ -4,7 +4,7 @@
  * One theme: dark. Everything is scoped under .sm so screens that are not yet
  * redesigned keep their current look until their part is migrated.
  */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+/* Inter is loaded once by public/index.html (a <link>, not a chained @import that delays first paint). */
 
 :root {
   /* colour */

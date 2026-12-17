@@ -9,6 +9,7 @@ import SettingsNav, { canManage } from "../../components/SettingsNav";
 import SupportCard from "../../components/SupportCard";
 import Modal from "../../components/Modal";
 import "./SettingsBilling.css";
+import { Card } from "../../components/Skeleton";
 
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
 const longDay = (iso) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "");
@@ -91,7 +92,7 @@ export default function SettingsBilling() {
 
   const nav = <SettingsNav ws={ws} current="billing" />;
   if (!owner) return <div className="sm st">{nav}<section className="st-card"><h2>Billing</h2><p className="st-muted">Billing, payments and invoices are managed by the owner of this workspace. Ask them if you need a copy of an invoice.</p></section></div>;
-  if (!billing) return <div className="sm st">{nav}{error ? <p role="alert" className="sm-alert">{error}</p> : <p className="st-muted">Loading billing…</p>}</div>;
+  if (!billing) return <div className="sm st">{nav}{error ? <p role="alert" className="sm-alert">{error}</p> : <div className="sk-stack" role="status" aria-label="Loading billing"><Card height={150} lines={3} /><Card height={120} lines={2} /><Card height={260} lines={6} /></div>}</div>;
 
   const { payment_method: method, billing: details, payments, subscription } = billing;
   return <div className="sm st sb">

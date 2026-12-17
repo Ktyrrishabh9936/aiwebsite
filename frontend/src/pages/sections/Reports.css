@@ -171,3 +171,5 @@
 .rp .rp-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .rp .rp-tiles > div { min-width: 0; }
 @media (max-width: 760px) { .rp-bars > div > span:first-child { width: 108px; } }
+
+.rp-wait { display: flex; flex-direction: column; gap: 10px; padding: 4px 0; }

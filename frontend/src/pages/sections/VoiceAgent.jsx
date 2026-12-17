@@ -6,6 +6,8 @@ import VoiceAgentSetup, { canCall } from "../../components/VoiceAgentSetup";
 import "../../styles/salesmars.css";
 import "./Crew.css";
 import "../../components/VoiceAgent.css";
+import { Lines, Rows } from "../../components/Skeleton";
+import { cachedGet } from "../../lib/cache";
 
 const day = (iso) => { try { return new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); } catch { return ""; } };
 const reason = (e) => { const d = e.response?.data?.detail; return (d && typeof d === "object" && !Array.isArray(d) && d.message) || formatError(d || e.message); };
@@ -24,7 +26,7 @@ function Versions({ wsId, refreshKey }) {
   };
   return <section className="cw-card" aria-label="Versions"><div className="cw-card-head"><h2>Versions</h2></div>
     <p className="cw-muted" style={{ marginBottom: 8 }}>Read from Sarvam. Each publish creates a new version.</p>
-    {!data ? <p className="cw-muted">Loading…</p> : data.failed ? <p className="cw-muted">Could not load the versions. Reload the page to try again.</p> : <>
+    {!data ? <div className="sk-stack" role="status" aria-label="Loading"><Rows count={3} rowHeight={52} avatar={false} /></div> : data.failed ? <p className="cw-muted">Could not load the versions. Reload the page to try again.</p> : <>
       <ul className="va-rows">{data.versions.map((item) => <li key={item.app_version}>
         <span><b className="va-ver">v{item.app_version}</b>{item.created_at ? <span className="cw-muted"> · Published {day(item.created_at)}</span> : ""}{item.description ? <span className="cw-small" style={{ display: "block" }}>{item.description}</span> : null}</span>
         {String(item.app_version) === String(data.current) ? <span className="va-chip" data-tone="good">Calls use this</span>
@@ -68,9 +70,9 @@ export default function VoiceAgent() {
 
   // Reading only: nothing here places a call or changes the agent.
   const load = useCallback(() => {
-    api.get(`/workspaces/${ws.id}/voice-agent`).then(({ data }) => setState(data)).catch(() => setState({ error: true }));
-    api.get(`/workspaces/${ws.id}/ai-agents/voice-details`).then(({ data }) => setDetails(data)).catch(() => setDetails({ available: false }));
-    api.get(`/workspaces/${ws.id}/voice-providers/sarvam/account`).then(({ data }) => setAccount(data)).catch(() => setAccount({ status: "unavailable" }));
+    cachedGet(`/workspaces/${ws.id}/voice-agent`, undefined, setState).catch(() => setState({ error: true }));
+    cachedGet(`/workspaces/${ws.id}/ai-agents/voice-details`, undefined, setDetails).catch(() => setDetails({ available: false }));
+    cachedGet(`/workspaces/${ws.id}/voice-providers/sarvam/account`, undefined, setAccount).catch(() => setAccount({ status: "unavailable" }));
   }, [ws.id]);
   useEffect(() => { load(); }, [load]);
 
@@ -98,7 +100,7 @@ export default function VoiceAgent() {
       <div className="cw-col">
         <section className="cw-card" aria-label="Sarvam account"><div className="cw-card-head"><h2>Sarvam account</h2></div>
           <div ref={setSlot} className="va-slot" />
-          <div className="va-fallback">{!account ? <p className="cw-muted">Loading…</p> : <>
+          <div className="va-fallback">{!account ? <div className="sk-stack" role="status" aria-label="Loading"><Lines count={3} /></div> : <>
             <div className="cw-account" data-state={account.status}><span /><div><p>{signedIn ? "Connected" : expired ? "Signed out" : account.status === "unavailable" ? "Status unavailable" : "Not connected"}</p>
               {signedIn && <p>{account.connected_by ? `by ${account.connected_by}` : ""}{account.connected_by && account.expires_at ? " · " : ""}{account.expires_at ? `sign-in valid until ${day(account.expires_at)}` : ""}</p>}</div></div>
             <p className="va-note" data-tone={expired ? "warn" : undefined}><b>{expired ? "Sign-in expired." : "When the sign-in expires"}</b> {expired ? "Creating and changing agents are paused until you sign in again; calls keep running." : "creating and changing agents pause until you sign in again; calls keep running. Sarvam ends every sign-in after 24 hours."}</p>
@@ -107,7 +109,7 @@ export default function VoiceAgent() {
         {own && <Versions wsId={ws.id} refreshKey={saves} />}
         {kind && <TestCall wsId={ws.id} ready={canCall(state)} />}
         <section className="cw-card"><div className="cw-card-head"><h2>Agent in use</h2></div>
-          {!details ? <p className="cw-muted">Loading…</p> : !details.available ? <p className="cw-muted">No voice agent is set up yet. Start the free trial or connect your own agent on this page.</p> : <>
+          {!details ? <div className="sk-stack" role="status" aria-label="Loading"><Lines count={4} /></div> : !details.available ? <p className="cw-muted">No voice agent is set up yet. Start the free trial or connect your own agent on this page.</p> : <>
             <dl className="cw-facts"><dt>Business</dt><dd>{details.business}</dd>{details.settings.map(([label, value]) => <div key={label} style={{ display: "contents" }}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
             <p className="cw-small" style={{ marginTop: 12 }}>Opening line: “{details.greeting.map((part) => (typeof part === "string" ? part : `{{${part.variable}}}`)).join("")}”</p>
             {details.note && <p className="cw-small" style={{ marginTop: 8 }}>{details.note}</p>}</>}</section>

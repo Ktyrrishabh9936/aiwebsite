@@ -8,9 +8,13 @@ import { useAuth } from "../../context/AuthContext";
 import useLiveRefresh from "../../hooks/useLiveRefresh";
 import Modal from "../../components/Modal";
 import { shortMoney } from "./Customers";
-import { HomeAlerts, HomeBusiness, HomeCatalog, HomeCharts, HomeHero, HomeInsights, HomeSetup, MONTHS } from "./home/HomeParts";
+import { HomeAlerts, HomeBusiness, HomeCatalog, HomeChartsWaiting, HomeHero, HomeInsights, HomeSetup, MONTHS } from "./home/HomeParts";
+import { Bone } from "../../components/Skeleton";
 import "../../styles/salesmars.css";
-import "./Home.css";
+import "./Home.css";
+
+// The chart library loads after the page shows; the waiting cards hold its place.
+const HomeCharts = lazy(() => import("./home/HomeCharts"));
 
 // The add-lead form lives with Leads; it is fetched only when the button is pressed.
 const AddLead = lazy(() => import("./Leads").then((module) => ({ default: module.AddLead })));
@@ -157,7 +161,7 @@ export default function Home() {
       {owner && <HomeInsights wsId={ws.id} stageLabel={stageLabel} money={money} />}
       <HomeBusiness base={base} analytics={analytics} money={money} />
       <HomeCatalog wsId={ws.id} base={base} />
-      {analytics && <HomeCharts analytics={analytics} money={money} />}
+      {analytics ? <Suspense fallback={<HomeChartsWaiting />}><HomeCharts analytics={analytics} money={money} /></Suspense> : <HomeChartsWaiting />}
 
       <header className="hm-head hm-today-head">
         <div><h2 className="hm-hello">{greeting}{firstName ? `, ${firstName}` : ""}.</h2>{headline && <p className="hm-sub">{headline[0].toUpperCase() + headline.slice(1)}.</p>}</div>
@@ -167,7 +171,7 @@ export default function Home() {
 
       <section className="hm-card hm-needs" aria-labelledby="hm-needs-title">
         <div className="hm-card-head"><h2 id="hm-needs-title">Needs you{needs > 0 && <span className="hm-count">{needs}</span>}</h2><Link to={`${base}/daily-plan`}>Open today’s plan</Link></div>
-        {!plan ? <p className="hm-empty">Reading today’s work…</p> : needs === 0 ? <p className="hm-empty">Nothing needs you. {plan.settings?.lead_plans === "auto" ? "The AI is working from its own plans." : "The AI is working from the approved plans."}</p>
+        {!plan ? <div className="hm-held-rows" role="status" aria-label="Reading today’s work">{[0, 1].map((i) => <div key={i}><Bone w={`${50 - i * 10}%`} h={13} /><Bone w="80%" h={11} /></div>)}</div> : needs === 0 ? <p className="hm-empty">Nothing needs you. {plan.settings?.lead_plans === "auto" ? "The AI is working from its own plans." : "The AI is working from the approved plans."}</p>
           : <><p className="hm-sub">Nothing below reaches a lead until you decide.</p>
             <ul className="hm-need-list">
               {view.plans.map((item) => <Row key={item.id} kind="Plan" tone="plan" name={`${item.lead_name}${item.situation === "no_answer" ? " · not reached yet" : ""}${item.source === "rules" ? " · template plan, AI was unavailable" : ""}`}

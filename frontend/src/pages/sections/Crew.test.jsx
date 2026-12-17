@@ -9,7 +9,7 @@ import { streamAgentChat } from "../../lib/managerAgent";
 const WS = { id: "w1", name: "Website leads", model_id: "m" };
 jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: WS, setWs: jest.fn() }), Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
 jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), post: jest.fn(), put: jest.fn(), patch: jest.fn(), delete: jest.fn() } }));
-jest.mock("../../lib/managerAgent", () => ({ streamAgentChat: jest.fn() }));
+jest.mock("../../lib/managerAgent", () => ({ streamAgentChat: jest.fn(), foldAnswer: jest.requireActual("../../lib/managerAgent").foldAnswer }));
 jest.mock("../../lib/googlePicker", () => ({ pickDriveFile: jest.fn(), pickSpreadsheet: jest.fn() }));
 jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
 jest.mock("../../components/AiStatus", () => ({ useAiStatus: () => ({ state: "untested", model: { label: "Claude Sonnet 5.5" }, run: jest.fn(() => Promise.resolve()) }) }));
@@ -70,12 +70,17 @@ test("AI crew is a plain chat: agents on the left, one conversation, no stats or
   for (const gone of ["Performance", "Tools & connectors", "How a lead moves", "PLANS", "Finding leads", "Limited", "Memory"]) expect(container.textContent).not.toContain(gone);
   expect(container.querySelectorAll('[role="tab"]')).toHaveLength(0);
   expect(container.querySelector(".cr-head h1").textContent).toBe("Sales Strategist");
+  expect(container.querySelectorAll(".cr-side .cr-face svg")).toHaveLength(5);   // every agent has a face
+  expect(container.querySelector(".cr-empty .cr-face svg")).not.toBeNull();
 
   // Starters send a message; only the answer and a quiet "Remembered" line are shown, never the tool steps.
   streamAgentChat.mockImplementation(async (wsId, agentId, message, onEvent) => {
     onEvent({ type: "tool_started", tool: "search_leads", label: "Finding leads" });
     onEvent({ type: "tool_finished", tool: "search_leads", label: "Finding leads", status: "completed" });
     onEvent({ type: "learned", text: "Prioritise referral leads." });
+    onEvent({ type: "answer_delta", delta: "Let me check" });
+    onEvent({ type: "answer_reset" });
+    onEvent({ type: "answer_delta", delta: "Noted. I will put " });
     onEvent({ type: "answer", content: "Noted. I will put **referrals** first." });
     return { status: "completed" };
   });
@@ -88,6 +93,7 @@ test("AI crew is a plain chat: agents on the left, one conversation, no stats or
   expect(container.querySelector(".cr-text b").textContent).toBe("referrals");
   expect(container.querySelector(".cr-remembered").textContent).toBe("Remembered: Prioritise referral leads.");
   expect(container.textContent).not.toContain("Finding leads");
+  expect(container.textContent).not.toContain("Let me check");
   await act(async () => { release(); });
   await flush();
 });
@@ -136,10 +142,13 @@ test("the + menu adds files, links and notes to this agent, then tells the agent
   expect([...container.querySelectorAll('.cr-more [role="menuitem"]')].map((node) => node.textContent)).toContain("Delete agent");
   await act(async () => [...container.querySelectorAll('.cr-more [role="menuitem"]')].find((node) => node.textContent === "Instructions").click());
   expect(document.querySelector(".md-box textarea").value).toBe("Follow up 2 days after a proposal.");
+  expect(document.querySelector('.cr-faces [aria-checked="true"]').getAttribute("aria-label")).toBe("Plain face");
+  await act(async () => document.querySelector('.cr-faces [aria-label="Halo"]').click());
+  expect(document.querySelector('.cr-faces [aria-checked="true"]').getAttribute("aria-label")).toBe("Halo");
   api.patch.mockResolvedValue({ data: TEAM });
   await act(async () => dialogButton("Save").click());
   await flush();
-  expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/ai-agents/a3", { name: "Proposal Chaser", description: "", instructions: "Follow up 2 days after a proposal." });
+  expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/ai-agents/a3", { name: "Proposal Chaser", description: "", instructions: "Follow up 2 days after a proposal.", character: "halo" });
 
   api.post.mockResolvedValue({ data: { ...TEAM, created_id: "a4" } });
   await act(async () => button("+ New agent").click());

@@ -4,7 +4,8 @@ import { toast } from "sonner";
 import api from "../../lib/api";
 import { Chip, DAYS, SwitchOnDialog, clock, hoursText, problem } from "./Automations";
 import "../../styles/salesmars.css";
-import "./Automations.css";
+import "./Automations.css";
+import { Card } from "../../components/Skeleton";
 
 const HOURS = [["9 am – 9 pm", { start: "09:00", end: "21:00" }], ["10 am – 7 pm", { start: "10:00", end: "19:00" }]];
 const PERSISTENCE = [["gentle", "Gentle · 5 touches"], ["balanced", "Balanced · 10 touches (recommended)"], ["persistent", "Persistent · 14 touches"]];
@@ -40,7 +41,7 @@ export default function AutomationChat() {
   const crumb = <p className="am-crumb"><Link to={base}>AI crew</Link> › <Link to={`${base}/automations`}>Automations</Link> › Set up</p>;
   const head = <header className="am-head"><div><h1>AI Manager</h1><p>Setting up follow-ups · you can change anything later by just asking</p></div>
     <div className="am-actions"><Link className="am-btn" to={`${base}/automations`}>Open Automations</Link></div></header>;
-  if (!info) return <div className="sm am">{crumb}{head}{error ? <p role="alert" className="sm-alert">{error}</p> : <p className="am-muted">Loading…</p>}</div>;
+  if (!info) return <div className="sm am">{crumb}{head}{error ? <p role="alert" className="sm-alert">{error}</p> : <div className="sk-stack" role="status" aria-label="Loading"><Card height={360} lines={5} /></div>}</div>;
 
   const at = said.length, done = at >= ASK.length;
   const flow = info.flows[persistence] || [];

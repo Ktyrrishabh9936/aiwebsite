@@ -10,7 +10,9 @@ import SalesTeam from "../../components/SalesTeam";
 import Modal from "../../components/Modal";
 import { apiBase } from "../../components/landingForms/InstallPanel";
 import { ago } from "./LeadSourceSheet";
-import "./LeadSources.css";
+import "./LeadSources.css";
+import { Tiles, Card } from "../../components/Skeleton";
+import { cachedGet } from "../../lib/cache";
 
 // The long set-ups and the two lead dialogs load only when their button is pressed.
 const SheetSetup = lazy(() => import("./LeadSourceSheet"));
@@ -22,7 +24,7 @@ const ImportCsv = lazy(() => import("./Leads").then((module) => ({ default: modu
 
 const ROLE = { sales_agent: ["Sales agent", "Leads assigned to them"], channel_partner: ["Channel partner", "Leads they introduced"] };
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
-const loading = <p className="st-muted" role="status">Loading…</p>;
+const loading = <div className="sk-stack" role="status" aria-label="Loading"><Tiles count={3} height={96} /><Card height={260} lines={6} /></div>;
 
 function Source({ icon: Icon, name, text, facts, pill, tone, action, primary, onAction }) {
   return <li className="ls-src">
@@ -107,7 +109,7 @@ export default function SettingsSources() {
 
   useEffect(() => { const to = OLD_HASHES[window.location.hash.slice(1)]; if (to) navigate(`${base}/${to}${window.location.hash}`, { replace: true }); }, [base, navigate]);
   const loadSources = useCallback(() => {
-    api.get(`/google/workspaces/${ws.id}`).then(({ data }) => setSheet(data)).catch(() => setSheet({ connected: false }));
+    cachedGet(`/google/workspaces/${ws.id}`, undefined, setSheet).catch(() => setSheet({ connected: false }));
     api.get(`/workspaces/${ws.id}/lead-forms`).then(({ data }) => setForms(data.items || [])).catch(() => setForms([]));
     api.get(`/workspaces/${ws.id}/booking-pages`).then(({ data }) => setBooking(data.items || [])).catch(() => setBooking([]));
     api.get(`/workspaces/${ws.id}/website-chat`).then(({ data }) => setChats(data.items || [])).catch(() => setChats([]));

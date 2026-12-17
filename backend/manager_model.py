@@ -60,13 +60,29 @@ def anthropic_messages(messages):
     return converted
 
 
-async def anthropic_tool_turn(model, system, messages, tools):
+async def stream_message(stream, on_text):
+    """Feed text deltas to on_text as they arrive; on_text(None) means the turn switched to a tool call
+    (the text so far was a preamble, not the answer). Returns the finished message."""
+    async for event in stream:
+        kind = getattr(event, "type", "")
+        if kind == "content_block_delta" and getattr(event.delta, "type", "") == "text_delta" and event.delta.text:
+            await on_text(event.delta.text)
+        elif kind == "content_block_start" and getattr(event.content_block, "type", "") == "tool_use":
+            await on_text(None)
+    return await stream.get_final_message()
+
+
+async def anthropic_tool_turn(model, system, messages, tools, on_text=None):
+    request = dict(**llm.anthropic_params(model["real"], system, 1800, replay_thinking=True),
+                   messages=anthropic_messages(messages),
+                   tools=[{"name": tool["function"]["name"], "description": tool["function"]["description"],
+                           "input_schema": tool["function"]["parameters"]} for tool in tools])
     async with llm.anthropic_client() as client:
-        response = await client.beta.messages.create(
-            **llm.anthropic_params(model["real"], system, 1800, replay_thinking=True),
-            messages=anthropic_messages(messages),
-            tools=[{"name": tool["function"]["name"], "description": tool["function"]["description"],
-                    "input_schema": tool["function"]["parameters"]} for tool in tools])
+        if on_text:
+            async with client.beta.messages.stream(**request) as stream:
+                response = await stream_message(stream, on_text)
+        else:
+            response = await client.beta.messages.create(**request)
     usage = llm.anthropic_usage(response.usage)
     text = llm.anthropic_text(response)
     calls = [{"id": block.id, "type": "function", "function": {"name": block.name, "arguments": json.dumps(block.input)}}
@@ -80,13 +96,15 @@ async def anthropic_tool_turn(model, system, messages, tools):
     return {"role": "assistant", "content": text, **({"tool_calls": calls} if calls else {})}, usage
 
 
-async def tool_turn(model_id, system, messages, tools):
+async def tool_turn(model_id, system, messages, tools, on_text=None):
+    """One model turn. With on_text, Claude's reply text is streamed to it as it is written; other providers
+    answer in one piece (run_loop then shows the whole answer at once)."""
     model = llm._resolve(model_id)
     started = time.monotonic()
     usage, status, error_type = {}, "success", ""
     try:
         if model["provider"] == "anthropic":
-            reply, usage = await anthropic_tool_turn(model, system, messages, tools)
+            reply, usage = await anthropic_tool_turn(model, system, messages, tools, on_text=on_text)
             return reply
         if model["provider"] == "bedrock":
             def converse():
@@ -126,3 +144,6 @@ async def tool_turn(model_id, system, messages, tools):
         raise
     finally:
         await record_usage(model["provider"], model["real"], usage, (time.monotonic() - started) * 1000, status, error_type)
+
+
+tool_turn.streams = True  # run_loop passes on_text only to models that stream

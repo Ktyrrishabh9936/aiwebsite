@@ -1,6 +1,7 @@
 """Agent Mode: bounded native tool loop, durable activity, and scoped conversation memory."""
 import asyncio
-import json
+import json
+import time
 import re
 import logging
 import uuid
@@ -116,6 +117,44 @@ def result_link(ws_id, name, args, result, registry=REGISTRY):
     return base if name in {"get_sales_briefing", "list_notifications"} else ""
 
 
+# Streamed text pieces go only to the open connection, never into manager_runs.events (the final answer is stored).
+LIVE_ONLY = {"answer_delta", "answer_reset"}
+
+
+class TextStream:
+    """Collects Claude's text deltas for one turn and emits them in small batches as answer_delta events.
+    If the turn turns into a tool call, the streamed preamble is withdrawn with answer_reset, so only real
+    answers stay on screen (progress is shown by the activity line instead)."""
+
+    def __init__(self, emit, min_chars=24, max_wait=0.05):
+        self.emit, self.min_chars, self.max_wait = emit, min_chars, max_wait
+        self.pending, self.sent, self.muted, self.last = "", False, False, 0.0
+
+    async def __call__(self, text):
+        if self.muted:
+            return
+        if text is None:
+            self.muted = True
+            await self.reset()
+            return
+        self.pending += text
+        now = time.monotonic()
+        if len(self.pending) >= self.min_chars or now - self.last >= self.max_wait:
+            await self.flush(now)
+
+    async def flush(self, now=None):
+        if self.pending and not self.muted:
+            delta, self.pending = self.pending, ""
+            self.sent, self.last = True, now or time.monotonic()
+            await self.emit({"type": "answer_delta", "delta": delta})
+
+    async def reset(self):
+        self.pending = ""
+        if self.sent:
+            self.sent = False
+            await self.emit({"type": "answer_reset"})
+
+
 def timestamp():
     return datetime.now(timezone.utc).isoformat()
 
@@ -172,8 +211,13 @@ async def run_loop(ws, body, history, tools, emit, save, model=None):
     await save(messages)
     for turn in range(48):
         await emit({"type": "planning", "status": "running", "label": "Choosing the next action", "section": "AI Manager"})
-        reply = await model(ws.get("model_id"), system, messages, [tool["schema"] for tool in registry.values()])
+        streamer = TextStream(emit) if getattr(model, "streams", False) is True else None
+        reply = await model(ws.get("model_id"), system, messages, [tool["schema"] for tool in registry.values()],
+                            **({"on_text": streamer} if streamer else {}))
         calls = reply.get("tool_calls") or []
+        if streamer:
+            if calls: await streamer.reset()
+            else: await streamer.flush()
         if not calls:
             answer = (reply.get("content") or "").strip()
             if not answer: raise ValueError("The model returned no answer")
@@ -317,6 +361,9 @@ async def start_run(ws_id: str, request: Request, body: AgentInput):
 
     async def emit(event):
         event = {**event, "run_id": body.request_id, "at": timestamp(), "event_id": uuid.uuid4().hex}
+        if event.get("type") in LIVE_ONLY:
+            await queue.put(event)
+            return
         await db.manager_runs.update_one({"_id": run_key}, {"$push": {"events": event}, "$set": {"updated_at": timestamp()}})
         await queue.put(event)
 

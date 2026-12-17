@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { CalendarCheck, Loader2, Mic, MicOff, Phone, Send, Volume2, VolumeX, X } from "lucide-react";
 import api, { formatError } from "../lib/api";
 import "./WebsiteChat.css";
+import { Lines } from "../components/Skeleton";
 
 const UTM = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "fbclid"];
 const HINT = { name: "Your name", phone: "Your phone number with country code", email: "Your email" };
@@ -142,7 +143,7 @@ export default function WebsiteChat() {
   const look = config?.appearance || {};
   const style = { "--wc-accent": look.accent || "#FF5A1F" };
   if (error) return <div className="wc" data-theme="light" style={style}><div className="wc-wait">{error}</div></div>;
-  if (!config) return <div className="wc" data-theme="light" style={style}><div className="wc-wait"><Loader2 size={18} className="wc-spin" /> Loading…</div></div>;
+  if (!config) return <div className="wc" data-theme="light" style={style}><div className="wc-wait" role="status" aria-label="Loading"><Lines count={3} /></div></div>;
   const paused = config.status !== "active";
   const done = state.messages.some((item) => item.booked);
 

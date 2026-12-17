@@ -9,6 +9,8 @@ import AIUsageDashboard from "../../components/AIUsageDashboard";
 import BillingDashboard from "../../components/BillingDashboard";
 
 import SupportCard, { SUPPORT_EMAIL, supportLink } from "../../components/SupportCard";
+import { Tiles, Card } from "../../components/Skeleton";
+import { cachedGet } from "../../lib/cache";
 
 // Add-ons are arranged by the team for now: desktop opens Gmail compose, phones open the mail app.
 const onPhone = () => typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
@@ -29,12 +31,12 @@ export default function SettingsUsage() {
   const [plan, setPlan] = useState(null);
   const [error, setError] = useState("");
   const { user } = useAuth();
-  const load = useCallback(() => api.get("/plans", { params: { workspace_id: ws.id } }).then(({ data }) => setPlan(data)).catch((e) => setError(formatError(e.response?.data?.detail || e.message))), [ws.id]);
+  const load = useCallback(() => cachedGet("/plans", { params: { workspace_id: ws.id } }, setPlan).catch((e) => setError(formatError(e.response?.data?.detail || e.message))), [ws.id]);
   useEffect(() => { load(); }, [load]);
 
   const plansLink = `/app/plans?ws=${ws.id}`;
 
-  if (!plan) return <div className="sm st"><SettingsNav ws={ws} current="usage" />{error ? <p role="alert" className="sm-alert">{error}</p> : <p className="st-muted">Loading your plan…</p>}</div>;
+  if (!plan) return <div className="sm st"><SettingsNav ws={ws} current="usage" />{error ? <p role="alert" className="sm-alert">{error}</p> : <div className="sk-stack" role="status" aria-label="Loading your plan"><Tiles count={3} /><Card height={220} lines={5} /></div>}</div>;
   const { region, current, limits, usage, trial, subscription } = plan;
   const paid = current.plan !== "free";
   const tax = region.tax_rate ? ` + ${region.tax_name}` : "";

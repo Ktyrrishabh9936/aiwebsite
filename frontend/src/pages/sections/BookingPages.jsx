@@ -6,6 +6,7 @@ import { formatDateTime } from "../../lib/timezone";
 import Modal from "../../components/Modal";
 import { apiBase } from "../../components/landingForms/InstallPanel";
 import "./LeadSources.css";
+import { Rows, Card } from "../../components/Skeleton";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DURATIONS = [15, 20, 30, 45, 60, 90, 120];
@@ -45,7 +46,7 @@ function Bookings({ wsId, page, onClose }) {
     api.get(`/workspaces/${wsId}/booking-pages/${page.id}/bookings`).then(({ data }) => setRows(data.items || [])).catch(() => setRows([]));
   }, [wsId, page.id]);
   return <Modal title={`Bookings · ${page.name}`} size="lg" onClose={onClose} footer={<button type="button" className="st-btn" onClick={onClose}>Close</button>}>
-    {!rows ? <p className="st-muted" role="status">Loading…</p> : !rows.length ? <div className="ls-empty">No bookings yet. Share the link or put the page on your website.</div>
+    {!rows ? <div className="sk-stack" role="status" aria-label="Loading"><Rows count={3} rowHeight={52} avatar={false} /></div> : !rows.length ? <div className="ls-empty">No bookings yet. Share the link or put the page on your website.</div>
       : <div className="st-scroll"><table className="ls-table">
         <thead><tr><th scope="col">Meeting</th><th scope="col">Who</th><th scope="col">Status</th><th scope="col"><span className="sr-only">Open</span></th></tr></thead>
         <tbody>{rows.map((row) => <tr key={row.id}>
@@ -167,7 +168,7 @@ export default function BookingPages() {
     catch (err) { toast.error(formatError(err.response?.data?.detail)); }
   };
 
-  if (!data) return <p className="st-muted" role="status">Loading…</p>;
+  if (!data) return <div className="sk-stack" role="status" aria-label="Loading"><Card height={120} lines={2} /><Card height={220} lines={4} /></div>;
   return <div>
     {data.calendar_connected
       ? <p className="ls-notice" data-tone="ok">Google Calendar is connected: busy times in your calendar are hidden from visitors, and each booking gets a calendar event with a Google Meet link.</p>

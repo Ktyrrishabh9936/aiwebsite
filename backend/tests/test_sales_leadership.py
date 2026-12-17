@@ -123,7 +123,7 @@ class Cursor:
 
 class Collection:
     def __init__(self, rows=()): self.rows = deepcopy(list(rows)); self.writes = 0
-    def find(self, query): return Cursor([row for row in self.rows if matches(row, query)])
+    def find(self, query, projection=None): return Cursor([row for row in self.rows if matches(row, query)])
     async def count_documents(self, query): return len([row for row in self.rows if matches(row, query)])
     async def find_one(self, query): return next((deepcopy(row) for row in self.rows if matches(row, query)), None)
     async def update_one(self, query, update, upsert=False):

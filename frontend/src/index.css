@@ -1,5 +1,4 @@
-@import url('https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@900,800,700,500&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap');
+/* Fonts load from public/index.html <link> tags in parallel with this file (an @import here waited for the CSS first). */
 
 @tailwind base;
 @tailwind components;

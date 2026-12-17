@@ -68,7 +68,7 @@ def test_the_agent_answers_from_its_prompt_and_saves_a_lead_only_once(world, mon
                     {"role": "assistant", "content": "Noted your email too."})
     first = asyncio.run(wc.run_turn(world.db, world.scope, "session-0001", "What do you do?"))
     assert first["reply"].startswith("We design homes") and first["ask"] == "phone" and first["lead_saved"] is False
-    assert "Website chat" in seen[0]["system"] and "Interior design" in seen[0]["system"]  # agent_prompt with the business facts
+    assert "website chat agent" in seen[0]["system"] and "Interior design" in seen[0]["system"]  # agent_prompt with the business facts
     assert seen[0]["tools"] == ["find_free_times", "book_meeting", "save_contact", "request_call"]
 
     second = asyncio.run(wc.run_turn(world.db, world.scope, "session-0001", "Asha, 98765 43210"))

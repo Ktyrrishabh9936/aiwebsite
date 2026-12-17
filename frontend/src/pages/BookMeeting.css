@@ -90,3 +90,5 @@
 .bk-send { display: grid; place-items: center; width: 42px; border: 0; border-radius: 10px; background: var(--bk-accent); color: #fff; cursor: pointer; }
 .bk-send:disabled { opacity: .5; cursor: default; }
 .bk .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.bk-wait-box { display: flex; flex-direction: column; gap: 12px; min-height: 380px; }

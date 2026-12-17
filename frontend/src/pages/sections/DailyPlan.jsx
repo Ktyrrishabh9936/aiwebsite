@@ -9,6 +9,7 @@ import Modal from "../../components/Modal";
 import useLiveRefresh from "../../hooks/useLiveRefresh";
 import "../../styles/salesmars.css";
 import "./DailyPlan.css";
+import { Bone, Card } from "../../components/Skeleton";
 
 const KIND = { call: "AI call", email: "Email", task: "Reminder for me", lead_request: "Lead request" };
 const STATUS = {
@@ -102,7 +103,7 @@ export default function DailyPlan() {
   }, [data]);
 
   if (error && !data) return <div className="sm dp"><p role="alert" className="sm-alert">{error}</p></div>;
-  if (!data) return <div className="sm dp dp-loading"><Loader2 size={20} className="sm-spin" /></div>;
+  if (!data) return <div className="sm dp" role="status" aria-label="Loading today’s plan"><div className="dp-wait" aria-hidden="true"><Bone w={260} h={26} r={6} /><Bone w={380} h={13} /><Card height={150} lines={2} /><Card height={320} lines={6} /></div></div>;
   const { settings, run } = data;
   const agents = data.agents || [];
   const base = `/app/w/${wsId}`;

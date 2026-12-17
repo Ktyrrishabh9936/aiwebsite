@@ -9,6 +9,7 @@ import CrmCalling from "./crm/CrmCalling";
 import CrmQualification from "./crm/CrmQualification";
 import CrmTags from "./crm/CrmTags";
 import "./crm/CrmSettings.css";
+import { Card } from "../../components/Skeleton";
 
 const FIELD_TYPES = { text: "Text", long_text: "Long text", email: "Email", phone: "Phone + country code", number: "Number", currency: "Amount", date: "Date", datetime: "Date and time", boolean: "Yes / no", select: "One choice", multi_select: "Several choices", url: "Link", json: "Data" };
 const COLOURS = { blue: "Blue", cyan: "Teal", amber: "Amber", emerald: "Green", red: "Red", slate: "Grey" };
@@ -148,7 +149,7 @@ export default function SettingsCrm() {
   if (section === "calling") content = <CrmCalling base={base} />;
   else if (section === "qualification") content = <CrmQualification ws={ws} refresh={refresh} />;
   else if (section === "tags") content = <CrmTags base={base} />;
-  else if (!settings) content = error ? <p role="alert" className="sm-alert">{error}</p> : <p className="st-muted">Loading your CRM setup…</p>;
+  else if (!settings) content = error ? <p role="alert" className="sm-alert">{error}</p> : <div className="sk-stack" role="status" aria-label="Loading your CRM setup"><Card height={320} lines={7} /></div>;
   else if (section === "stages") content = <Stages states={settings.states || []} save={saveStates} />;
   else if (section === "fields") content = <Fields base={base} fields={fields} onSettings={apply} />;
   else if (section === "organisation") content = <Organisation base={base} organization={settings.organization || {}} onSettings={apply} />;

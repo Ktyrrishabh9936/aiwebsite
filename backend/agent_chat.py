@@ -87,7 +87,8 @@ For changes that need the owner's confirmation, call propose_changes with the ex
 
 SETUP_RULES = """You are a brand-new agent and have no job yet. Your chat with the business owner is where they set you up.
 - Start by asking, in one or two short questions, what they want you to do. Then ask only what you still need: which leads or situations, how you should behave, what you must never do.
-- When the job is clear, call set_instructions with a short name, a one-line description and complete master instructions written to yourself ('You ...'). Add stages and actions only if you will call or email leads in those stages.
+- When the job is clear, call set_instructions with a one-line description and complete master instructions written to yourself ('You ...'). Add stages and actions only if you will call or email leads in those stages.
+- You already have a name. You may suggest a name that fits the job better, but include `name` in set_instructions only after the owner says yes.
 - Then tell the owner in two sentences what you will do and that they can keep teaching you here, add files with +, and give you work.
 Never claim you saved something without calling the tool.
 """ + GUARD
@@ -212,13 +213,14 @@ def budgeted(model, mode):
     state = {"calls": 0, "tokens": 0}
     calls, tokens = MODEL_CALLS.get(mode, 14), TOKEN_BUDGET.get(mode, 200_000)
 
-    async def call(model_id, system, messages, tools):
+    async def call(model_id, system, messages, tools, **stream):
         state["calls"] += 1
         state["tokens"] += (len(system) + len(json.dumps(messages, default=str, ensure_ascii=False)) + len(json.dumps(tools))) // 4
         if state["calls"] > calls or state["tokens"] > tokens:
             raise ValueError("This was a lot of work for one message, so I stopped to stay within limits. Saved changes stay saved; "
                              "send a narrower request to continue.")
-        return await model(model_id, system, messages, tools)
+        return await model(model_id, system, messages, tools, **stream)
+    call.streams = getattr(model, "streams", False) is True
     return call
 
 
@@ -281,7 +283,8 @@ async def delegate(parent, agent_id, task):
         if kind == "answer":
             captured["answer"] = event.get("content") or ""
             return
-        if kind in {"run_started", "planning", "run_finished"}:
+        if kind in {"run_started", "planning", "run_finished", "answer_delta", "answer_reset"}:
+            # A teammate's reply goes back to its caller as data, not onto the owner's screen as the answer.
             return
         if kind == "tool_finished":
             steps.append({"label": event.get("label"), "status": event.get("status"), "summary": event.get("summary")})

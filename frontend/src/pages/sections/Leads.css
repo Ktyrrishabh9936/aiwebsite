@@ -280,3 +280,8 @@
 .ld-times dt { margin: 0 0 4px; }
 .ld-times dd { margin: 0; font-size: 14px; line-height: 20px; color: var(--sm-warm-ivory); }
 .ld-times dd > span { display: block; margin-top: 2px; font-size: 12px; line-height: 17px; color: var(--sm-text-secondary); }
+
+/* Loading rows and cards: same height as real ones (components/Skeleton.jsx). */
+.ld-list tbody tr.ld-row-wait td { height: 66px; box-sizing: border-box; }
+.ld-card-wait { display: flex; flex-direction: column; gap: 8px; min-height: 62px; box-sizing: border-box; cursor: default; }
+.ld-wait-pills { display: flex; gap: 8px; }

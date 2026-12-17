@@ -39,6 +39,18 @@ SPECIALISTS = {
                      "description": "Answers visitors in the chat on your website, using your business details and what you teach it."},
 }
 OLD_NAMES = {"first_call": "First Call Agent"}
+# Every agent is a character: a name and a face. The standard crew's characters; the role stays as the muted title.
+CHARACTERS = {"first_call": ("rova", "Rova"), "strategist": ("orbit", "Orbit"), "follow_up": ("ping", "Ping"), "proposal": ("pitch", "Pitch"),
+              "customer_care": ("halo", "Halo"), "automation": ("bolt", "Bolt"), "website_chat": ("echo", "Echo")}
+# Faces the owner can choose. Pulse (an analyst) is a face only: there is no analyst agent.
+CHARACTER_KEYS = ("rova", "orbit", "ping", "pitch", "halo", "bolt", "echo", "pulse", "custom")
+SPARE_CHARACTERS = ("pulse",)
+NAME_POOL = ("Nova", "Juno", "Kiro", "Lumo", "Vega", "Miko", "Zip", "Dash", "Taro", "Pixel")
+# Names the standard agents had before characters: an agent still carrying one was never renamed by the owner.
+LEGACY_NAMES = {"first_call": {"First Call Agent", "Calling agent", "Calling Agent"}, "follow_up": {"Follow-up Agent", "Follow-up agent"},
+                "proposal": {"Proposal Agent", "Proposal agent"}, "customer_care": {"Customer Care Agent", "Customer care agent"},
+                "strategist": {"Sales Strategist", "Sales strategist"}, "automation": {"Automation builder", "Automation Builder"},
+                "website_chat": {"Website chat", "Website Chat"}}
 KIND_OF_ROLE = {"first_call": "calling", "follow_up": "follow_up", "proposal": "proposal", "customer_care": "customer_care",
                 "strategist": "strategist", "automation": "automation", "website_chat": "website_chat", "custom": "custom"}
 KIND_LABELS = {"strategist": "Strategy", "calling": "Calls", "follow_up": "Follow-ups", "proposal": "Proposals", "customer_care": "Customers",
@@ -58,6 +70,8 @@ KIND_BRIEFS = {
 }
 MEMORY_LIMIT = 60
 INSTRUCTIONS_LIMIT = 6000
+ROLE_TITLES = {"first_call": "Calling agent", "follow_up": "Follow-up agent", "proposal": "Proposal agent", "customer_care": "Customer care agent",
+               "strategist": "Sales strategist", "automation": "Automation builder", "website_chat": "Website chat", "custom": "Custom agent"}
 ROLE_LABELS = {**{key: value["name"] for key, value in ROLES.items()}, **{key: value["name"] for key, value in SPECIALISTS.items()}, "custom": "Custom agent"}
 CONTEXT_SOURCES = [
     "Your business profile and offer (from the Brain and sales profile)",
@@ -77,7 +91,7 @@ def default_agents(ws_id, now):
     from ai_ops import stable_id
     specs = [(role, {**spec, "order": index}) for index, (role, spec) in enumerate(ROLES.items())] + list(SPECIALISTS.items())
     return [{"_id": stable_id("ai_agent", ws_id, role), "workspace_id": ws_id, "role": role, "kind": KIND_OF_ROLE[role], "builtin": True,
-             "name": spec["name"], "description": spec["description"], "categories": spec["categories"], "stages": [], "actions": spec["actions"],
+             "name": CHARACTERS[role][1], "character": CHARACTERS[role][0], "description": spec["description"], "categories": spec["categories"], "stages": [], "actions": spec["actions"],
              "instructions": "", "memory": [], "knowledge": [],
              "enabled": True, "order": spec["order"], "created_at": now, "updated_at": now}
             for role, spec in specs]
@@ -88,21 +102,54 @@ async def ensure_agents(db, ws_id):
     from ai_ops import utcnow
     docs = await db.ai_agents.find({"workspace_id": ws_id}).sort("order", 1).to_list(60)
     standard = len(ROLES) + len(SPECIALISTS)
-    if sum(bool(doc.get("builtin")) for doc in docs) < standard or any(doc.get("builtin") and not doc.get("kind") for doc in docs):
+    if sum(bool(doc.get("builtin")) for doc in docs) < standard or any(not doc.get("kind") or not doc.get("character") for doc in docs):
         now = utcnow().isoformat()
         for agent in default_agents(ws_id, now):
             await db.ai_agents.update_one({"_id": agent["_id"]}, {"$setOnInsert": {k: v for k, v in agent.items() if k != "_id"}}, upsert=True)
+        taken = {doc.get("character") for doc in docs if doc.get("character")} | {key for key, _ in CHARACTERS.values()}
         for doc in docs:
-            if doc.get("kind"):
-                continue
-            kind = kind_of(doc)
-            fix = {"kind": kind, "updated_at": now}
-            fix.update({key: value for key, value in (("memory", []), ("knowledge", [])) if key not in doc})
-            if doc.get("builtin") and doc.get("name") == OLD_NAMES.get(doc.get("role")):
-                fix.update(name=ROLES[doc["role"]]["name"], description=ROLES[doc["role"]]["description"])
-            await db.ai_agents.update_one({"_id": doc["_id"]}, {"$set": fix})
+            fix = {}
+            if not doc.get("kind"):
+                fix.update({"kind": kind_of(doc), **{key: value for key, value in (("memory", []), ("knowledge", [])) if key not in doc}})
+                if doc.get("builtin") and doc.get("name") == OLD_NAMES.get(doc.get("role")):
+                    fix["description"] = ROLES[doc["role"]]["description"]
+            if not doc.get("character"):
+                role = doc.get("role")
+                if doc.get("builtin") and role in CHARACTERS:
+                    fix["character"] = CHARACTERS[role][0]
+                    # Only an agent the owner never renamed takes its character's name.
+                    if doc.get("name") in LEGACY_NAMES.get(role, set()):
+                        fix["name"] = CHARACTERS[role][1]
+                else:
+                    fix["character"] = spare_character(taken)
+                    taken.add(fix["character"])
+            if fix:
+                await db.ai_agents.update_one({"_id": doc["_id"]}, {"$set": {**fix, "updated_at": now}})
         docs = await db.ai_agents.find({"workspace_id": ws_id}).sort("order", 1).to_list(60)
     return docs
+
+
+def spare_character(taken):
+    """A face no other agent uses yet; then the plain custom face (the app tints it per agent)."""
+    return next((key for key in SPARE_CHARACTERS if key not in taken), "custom")
+
+
+def spare_name(names):
+    """A friendly name nobody in the crew has yet: Nova, Juno, ... then Agent 2, Agent 3, ..."""
+    used = {str(name or "").strip().lower() for name in names}
+    for name in NAME_POOL:
+        if name.lower() not in used:
+            return name
+    number = 2
+    while f"agent {number}" in used:
+        number += 1
+    return f"Agent {number}"
+
+
+def role_title(agent):
+    """The muted line under the character's name: what the agent does ("Calling agent")."""
+    role = (agent or {}).get("role") or "custom"
+    return ROLE_TITLES.get(role, "Custom agent")
 
 
 def memory_lines(agent, limit=12, size=200):
@@ -259,6 +306,7 @@ def agent_view(agent, channels, stages, activity=None):
     covered = [stage for stage in stages if handles(agent, stage["key"], stage["category"])]
     kind = kind_of(agent)
     return {"id": str(agent["_id"]), "name": agent["name"], "role": agent.get("role") or "custom", "role_label": ROLE_LABELS.get(agent.get("role"), "Custom agent"),
+            "character": agent.get("character") if agent.get("character") in CHARACTER_KEYS else "custom", "title": role_title(agent),
             "kind": kind, "kind_label": KIND_LABELS.get(kind, "Your agent"), "colour": KIND_COLOURS.get(kind, KIND_COLOURS["custom"]),
             "memory": [{key: item.get(key) for key in ("id", "text", "source", "at")} for item in agent.get("memory") or [] if isinstance(item, dict)],
             "knowledge": [{key: item.get(key) for key in ("id", "name", "kind", "summary", "created_at")} for item in agent.get("knowledge") or [] if isinstance(item, dict)],
@@ -410,6 +458,14 @@ class AgentFields(BaseModel):
     actions: list[str] | None = Field(default=None, max_length=3)
     instructions: str | None = Field(default=None, max_length=INSTRUCTIONS_LIMIT)
     enabled: bool | None = None
+    character: str | None = Field(default=None, max_length=20)
+
+    @field_validator("character")
+    @classmethod
+    def known_character(cls, value):
+        if value is not None and value not in CHARACTER_KEYS:
+            raise ValueError("Choose one of the faces shown")
+        return value
 
     @field_validator("actions")
     @classmethod
@@ -530,6 +586,8 @@ async def create_agent(ws_id: str, request: Request, body: AgentFields):
     if len(existing) >= 20:
         raise HTTPException(409, "A workspace can have up to 20 agents")
     values, now = await cleaned(db, ws_id, body, creating=True), utcnow().isoformat()
+    if not values.get("character"):
+        values["character"] = spare_character({agent.get("character") for agent in existing})
     doc = {"workspace_id": ws_id, "role": "custom", "kind": "custom", "builtin": False, "description": "", "instructions": "", "enabled": True, "categories": [],
            "stages": [], "actions": [], "memory": [], "knowledge": [],
            "order": max([agent.get("order", 0) for agent in existing] + [9]) + 1, "created_at": now, "updated_at": now, **values}
@@ -539,8 +597,10 @@ async def create_agent(ws_id: str, request: Request, body: AgentFields):
 
 @router.post("/new")
 async def new_agent(ws_id: str, request: Request):
-    """A blank agent. Its chat asks the owner what it should do and writes its own instructions from the answers."""
-    return await create_agent(ws_id, request, AgentFields(name="New agent"))
+    """A blank agent with a friendly name and a face. Its chat asks the owner what it should do and writes its own instructions."""
+    db, _, _ = await access(request, ws_id)
+    existing = await ensure_agents(db, ws_id)
+    return await create_agent(ws_id, request, AgentFields(name=spare_name(agent.get("name") for agent in existing)))
 
 
 @router.patch("/{agent_id}")

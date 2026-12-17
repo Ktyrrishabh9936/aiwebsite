@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
-import { Loader2 } from "lucide-react";
+
 import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
 import { cachedGet } from "../../lib/cache";
@@ -13,7 +13,8 @@ import { dayLabel, leadName, stageTone } from "./Leads";
 import Modal from "../../components/Modal";
 import "../../styles/salesmars.css";
 import "./Leads.css";
-import "./LeadDetail.css";
+import "./LeadDetail.css";
+import { Bone, Tiles, Card } from "../../components/Skeleton";
 
 const unwrap = (data) => data?.lead || data;
 const stamp = (value) => (value ? `${dayLabel(value)} ${new Date(value).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "");
@@ -61,7 +62,7 @@ export default function LeadDetail() {
     finally { setBusy(""); }
   };
   if (error) return <div className="sm ld lx"><p role="alert" className="sm-alert">{error}</p><p><Link to={`/app/w/${wsId}/leads`}>← Leads</Link></p></div>;
-  if (!lead) return <div className="sm ld lx lx-center"><Loader2 size={20} className="sm-spin" /></div>;
+  if (!lead) return <div className="sm ld lx" role="status" aria-label="Loading lead"><div className="lx-wait" aria-hidden="true"><Bone w={110} h={12} /><Bone w="40%" h={28} r={6} /><Bone w="30%" h={13} /><Tiles count={4} height={92} /><Card height={260} lines={6} /></div></div>;
 
   const values = lead.field_values || {};
   const states = settings.states || [];

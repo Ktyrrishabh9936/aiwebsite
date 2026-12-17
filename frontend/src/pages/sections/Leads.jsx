@@ -12,6 +12,7 @@ import { LeadLabels } from "../../components/LeadParts";
 import LeadSmsCompose from "../../components/LeadSmsCompose";
 import LeadWhatsAppCompose from "../../components/LeadWhatsAppCompose";
 import { callingSummary } from "./crm/CrmCalling";
+import { Bone, Lines } from "../../components/Skeleton";
 import "../../styles/salesmars.css";
 import "./Leads.css";
 
@@ -276,7 +277,8 @@ function LeadPanel({ base, wsId, leadId, settings, currency, revision, snapshot,
     return () => { live = false; };
   }, [base, leadId]);
   if (error) return <section className="ld-panel"><p role="alert" className="sm-alert ld-pad">{error}</p></section>;
-  if (!lead) return <section className="ld-panel ld-center"><Loader2 size={20} className="sm-spin" /></section>;
+  if (!lead) return <section className="ld-panel" role="status" aria-label="Loading lead"><div className="ld-panel-head" aria-hidden="true"><Bone w="45%" h={20} r={6} /><Bone w="30%" h={12} /><span className="ld-wait-pills"><Bone w={90} h={28} r={999} /><Bone w={90} h={28} r={999} /><Bone w={90} h={28} r={999} /></span></div>
+    <div className="ld-panel-body" aria-hidden="true"><div className="ld-box"><Lines count={3} /></div><div className="ld-box"><Lines count={5} /></div></div></section>;
   const states = settings.states || [];
   const values = lead.field_values || {};
   const phone = String(values.phone || "").replace(/[^\d+]/g, "");
@@ -384,6 +386,7 @@ function Pipeline({ base, stages, counts, onOpen, onMoved, revision, search, fil
         onDragStart={(event) => { event.dataTransfer?.setData("text/plain", lead.id); if (event.dataTransfer) event.dataTransfer.effectAllowed = "move"; setDrag({ id: lead.id, from: stage.key }); }} onDragEnd={() => { setDrag(null); setOver(""); }}>
         <button type="button" className="ld-card-open" onClick={() => onOpen(lead.id)}><span>{leadName(lead)}</span><span>{company(lead) || source(lead)}</span>{line && <span data-tone={tone}>{line}</span>}</button>
         <select className="ld-card-move" aria-label={`Move ${leadName(lead)} to another stage`} value="" onChange={(event) => move(lead.id, stage.key, event.target.value)}><option value="">Move to…</option>{stages.filter((item) => item.key !== stage.key).map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}</select></div>; })}
+      {!column && Math.min(total, 3) > 0 && Array.from({ length: Math.min(total, 3) }, (_, i) => <div key={i} className="ld-card ld-card-wait" aria-hidden="true"><Bone w="65%" h={13} /><Bone w="45%" h={11} /></div>)}
       {column && column.items.length === 0 && <p className="ld-muted ld-empty">No leads here.</p>}
       {column && total > column.items.length && <button type="button" className="ld-show" onClick={() => load(stage.key, column.limit + 10)}>Show {total - column.items.length} more</button>}
     </section>;
@@ -584,7 +587,9 @@ export default function Leads() {
               <td>{!filters.trashed && <button type="button" className="ld-mini" onClick={() => setDialog({ followUp: lead })}>Follow up</button>}</td>
             </tr>; })}
           {data && leads.length === 0 && <tr><td colSpan={columns} className="ld-none">{search || activeFilters || stage !== "all" ? "No leads match. Try another stage or clear the search." : "No leads yet. Add your first lead or connect a lead source in Settings."}</td></tr>}
-          {!data && !error && <tr><td colSpan={columns} className="ld-none"><Loader2 size={16} className="sm-spin" /> Loading leads…</td></tr>}
+          {!data && !error && Array.from({ length: Math.min(size, 10) }, (_, i) => <tr key={`wait${i}`} className="ld-row-wait" aria-hidden="true">
+            {ticks && <td className="ld-tick" />}<td><Bone w={`${60 - (i % 3) * 10}%`} h={13} /><Bone w="40%" h={11} style={{ marginTop: 6 }} /></td><td><Bone w={96} h={28} r={8} /></td>
+            <td><Bone w="80%" h={12} /><Bone w="45%" h={11} style={{ marginTop: 6 }} /></td><td><Bone w="70%" h={12} /><Bone w="40%" h={11} style={{ marginTop: 6 }} /></td><td><Bone w={72} h={28} r={8} /></td></tr>)}
         </tbody></table></div></section>
       <div className="ld-cards">{stageTabs(true)}{searchBox("Search leads")}
         {leads.map((lead) => { const [line, tone] = leadStatusLine(lead, snapshots[lead.id]); return <button type="button" key={lead.id} className="ld-phone-card" onClick={() => patch({ lead: lead.id })}>

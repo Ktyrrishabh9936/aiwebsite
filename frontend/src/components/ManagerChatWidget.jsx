@@ -117,7 +117,7 @@ export function ManagerChatWidget({ ws }) {
           <div ref={scrollRef} className="sp-chat-log" role="log" aria-live="polite" aria-busy={streaming}>
             {messages.map((message, index) => (
               <div key={index} className="sp-chat-msg" data-from={message.role === "user" ? "user" : "ai"}>
-                <div>
+                <div className={streaming && index === messages.length - 1 && message.role === "assistant" && message.content ? "sp-streaming" : undefined}>
                   {message.content ? (message.role === "assistant" ? <ChatText text={message.content} /> : message.content) : (streaming && index === messages.length - 1 ? <span className="sp-chat-wait"><Loader2 size={16} className="sp-spin" aria-hidden="true" />{progress || "Thinking…"}</span> : "")}
                   {message.actions?.length > 0 && (
                     <ul className="sp-chat-done" aria-label="Changes made">

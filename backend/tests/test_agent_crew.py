@@ -60,7 +60,7 @@ def test_standard_crew_has_specialists_and_older_agents_get_their_kind(monkeypat
     agents = asyncio.run(ai_agents.ensure_agents(db, ws_id))
     by_role = {agent["role"]: agent for agent in agents}
     assert set(by_role) == {"first_call", "follow_up", "proposal", "customer_care", "strategist", "automation", "website_chat"}
-    assert by_role["first_call"]["kind"] == "calling" and by_role["first_call"]["name"] == "Calling agent"
+    assert by_role["first_call"]["kind"] == "calling" and by_role["first_call"]["name"] == "Rova"
     assert by_role["first_call"]["instructions"] == "Be brief."      # the owner's words survive the upgrade
     assert agents[0]["role"] == "strategist"                         # specialists are listed, but never picked for a lead
     assert ai_agents.pick_agent(agents, "new", "new", "call")["role"] == "first_call"
@@ -89,7 +89,7 @@ def test_training_chat_saves_what_the_agent_learns_once(crew):
     saved = asyncio.run(db.ai_agents.find_one({"_id": agent["_id"]}))
     assert [item["text"] for item in saved["memory"]] == ["Never call leads after 7 pm."]
     learned = [event for event in events if event["type"] == "learned"]
-    assert len(learned) == 1 and learned[0]["text"] == "Never call leads after 7 pm." and learned[0]["agent"] == "Follow-up Agent"
+    assert len(learned) == 1 and learned[0]["text"] == "Never call leads after 7 pm." and learned[0]["agent"] == "Ping"
     assert events[-1]["status"] == "completed"
     assert "Never call leads after 7 pm." in ai_agents.agent_prompt(ws, saved)
 
@@ -136,14 +136,14 @@ def test_manager_hands_a_task_to_a_specialist_and_reports_its_answer(crew, monke
                say("Your strategist says: chase the qualified leads.")]                                          # manager
     events, model = loop(ws, manager, replies, "What is today's focus?")
     specialist_step = next(event for event in events if event.get("tool") == "read_daily_plan" and event["type"] == "tool_finished")
-    assert specialist_step["delegated_to"] == "Sales Strategist" and specialist_step["agent"] == "Sales Strategist"
+    assert specialist_step["delegated_to"] == "Orbit" and specialist_step["agent"] == "Orbit"
     handed = next(event for event in events if event.get("tool") == "ask_agent" and event["type"] == "tool_finished")
-    assert handed["handed_to"] == "Sales Strategist" and "chase the qualified leads" in handed["summary"]
+    assert handed["handed_to"] == "Orbit" and "chase the qualified leads" in handed["summary"]
     assert "Session context" in model.call_args_list[0].args[1] and "crew" in model.call_args_list[0].args[1]
     specialist_system = model.call_args_list[1].args[1]
     assert "sales strategist" in specialist_system and "handed you the task" in specialist_system and "AI Manager" in specialist_system
     tool_result = json.loads(next(m for m in model.call_args_list[3].args[2] if m.get("role") == "tool" and m.get("tool_call_id") == "m1")["content"])
-    assert tool_result["answer"].startswith('<agent_answer source="Sales Strategist">')   # a teammate's answer reaches the lead as data
+    assert tool_result["answer"].startswith('<agent_answer source="Orbit">')   # a teammate's answer reaches the lead as data
     assert [event["type"] for event in events].count("answer") == 1   # only the manager answers the owner
     assert events[-1]["status"] == "completed"
 
@@ -212,7 +212,7 @@ def test_mcp_client_handshakes_lists_and_calls_tools_over_json_and_sse():
     assert normalised[1]["input_schema"] == {"type": "object", "properties": {}}
     assert result == {"text": "Order 42 shipped", "is_error": False}
     assert [body["method"] for body in seen] == ["initialize", "notifications/initialized", "tools/list", "tools/call"]
-    entries = mcp_connectors.tool_entries({"_id": ObjectId(), "slug": "shop", "name": "Shop", "tools": normalised}, "Customer Care Agent")
+    entries = mcp_connectors.tool_entries({"_id": ObjectId(), "slug": "shop", "name": "Shop", "tools": normalised}, "Halo")
     assert set(entries) == {"mcp__shop__find_order", "mcp__shop__refund"} and entries["mcp__shop__refund"]["writes"]
 
 

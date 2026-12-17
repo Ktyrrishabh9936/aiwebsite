@@ -4,7 +4,8 @@ import { CheckCircle2, Loader2, Sparkles } from "lucide-react";
 import api, { formatError } from "../lib/api";
 import { SalesMarsLogo } from "../components/AuthLayout";
 import "../styles/salesmars.css";
-import "./PlanApproval.css";
+import "./PlanApproval.css";
+import { Bone, Lines } from "../components/Skeleton";
 
 const OPEN = ["awaiting_approval", "scheduled", "suggested"];
 
@@ -49,7 +50,7 @@ export default function PlanApproval() {
 
   const page = (children) => <main className="sm pa"><div className="pa-inner"><div className="pa-top"><SalesMarsLogo /></div>{children}</div></main>;
   if (error && !plan) return page(<div role="alert" className="pa-note" data-tone="bad"><b>This plan cannot be opened</b><span>{error}</span></div>);
-  if (!plan) return page(<p className="pa-wait" aria-busy="true"><Loader2 size={18} className="sm-spin" aria-hidden="true" /> Loading the plan…</p>);
+  if (!plan) return page(<div className="sk-stack" role="status" aria-label="Loading the plan"><Bone w="60%" h={22} r={6} /><Lines count={5} /></div>);
 
   const waiting = plan.approval === "pending" && !plan.replaced && !done;
   const count = (plan.actions || []).filter((item) => item.status === "awaiting_approval" && !skip.has(item.id)).length;

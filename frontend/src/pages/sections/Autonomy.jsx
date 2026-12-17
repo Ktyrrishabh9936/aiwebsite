@@ -7,6 +7,7 @@ import { getAppTimezone, systemTimezone } from "../../lib/timezone";
 import "../../styles/salesmars.css";
 import OwnerCallSetting from "../../components/OwnerCallSetting";
 import "./Crew.css";
+import { Card } from "../../components/Skeleton";
 
 const APPROVAL = [["review", "I approve the plan first"], ["auto", "Run the plan automatically"]];
 const MODES = [["auto", "Do it automatically"], ["approval", "Ask me first"], ["off", "Don’t"]];
@@ -55,7 +56,7 @@ export default function Autonomy() {
 
   const back = <Link className="cw-btn" data-size="lg" to={`/app/w/${ws.id}/agents`}>← AI crew</Link>;
   const head = (actions) => <header className="cw-head"><div><h1>How much the AI does on its own</h1><p>Daily run, approvals and limits for this workspace.</p></div><div className="cw-actions">{actions}</div></header>;
-  if (!form) return <div className="sm cw">{head(back)}{error ? <p role="alert" className="sm-alert">{error}</p> : <p className="cw-muted">Loading…</p>}</div>;
+  if (!form) return <div className="sm cw">{head(back)}{error ? <p role="alert" className="sm-alert">{error}</p> : <div className="sk-stack" role="status" aria-label="Loading"><Card height={180} lines={4} /><Card height={220} lines={5} /></div>}</div>;
 
   const set = (key, value) => setForm((current) => ({ ...current, [key]: value }));
   const dirty = !saved || JSON.stringify(saved) !== JSON.stringify(form);

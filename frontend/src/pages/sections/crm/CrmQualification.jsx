@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import api from "../../../lib/api";
 import "../Crew.css";
+import { Lines, Card } from "../../../components/Skeleton";
 
 const inputClass = "cw-input";
 const buttonClass = "cw-btn";
@@ -40,7 +41,7 @@ function Questions({ wsId }) {
   };
   return <form className="cw-card ql-stack" onSubmit={save} aria-label="Qualification questions">
     <div><h2 className="ql-h2">Questions on the first call</h2><p className="cw-small">Rova asks these on the first call with a lead. Up to 8.</p></div>
-    {!saved ? <p className="cw-muted">Loading questions…</p> : <>
+    {!saved ? <div className="sk-stack" role="status" aria-label="Loading questions"><Lines count={4} /></div> : <>
       {list.length === 0 && <p className="cw-muted">No questions saved yet.</p>}
       <ol className="cw-questions">{list.map((question, index) => <li key={index}><span>{index + 1}</span>
         <input className="cw-input" data-size="sm" aria-label={`Question ${index + 1}`} maxLength={200} value={question} onChange={(event) => setList(list.map((item, i) => (i === index ? event.target.value : item)))} />
@@ -100,7 +101,7 @@ export default function CrmQualification({ ws, refresh }) {
   return <div className="cw ql cs-stack">
     <Questions wsId={ws.id} />
     {error && <p role="alert" className="sm-alert">{error}</p>}
-    {!catalog && !error && <p className="st-muted">Loading qualification profiles…</p>}
+    {!catalog && !error && <div className="sk-stack" role="status" aria-label="Loading qualification profiles"><Card height={160} lines={3} /></div>}
     {catalog && draft && <>
       <section className="cw-card ql-stack">
         <div><h2 className="ql-h2">Qualification profile</h2><p className="cw-small">After each call, SalesMars checks the facts against these rules and moves the lead to the right stage. Calling, hours and retries are under <Link className="ql-link" to={`/app/w/${ws.id}/settings/crm/calling`}>Calling</Link>.</p></div>

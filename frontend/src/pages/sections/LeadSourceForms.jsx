@@ -7,6 +7,7 @@ import CountryCodeSelect from "../../components/CountryCodeSelect";
 import FormPreview from "../../components/landingForms/FormPreview";
 import InstallPanel from "../../components/landingForms/InstallPanel";
 import "./LeadSources.css";
+import { Rows, Card } from "../../components/Skeleton";
 
 const FIELD_META = [
   { key: "full_name", label: "Name" },
@@ -47,7 +48,7 @@ function Submissions({ wsId, formId, refreshKey }) {
     api.get(`/workspaces/${wsId}/lead-forms/${formId}/submissions`).then(({ data }) => { if (live) setRows(data.items); }).catch(() => { if (live) setRows([]); });
     return () => { live = false; };
   }, [wsId, formId, refreshKey]);
-  if (!rows) return <p className="st-muted" role="status" style={{ marginTop: 12 }}>Loading submissions…</p>;
+  if (!rows) return <div className="sk-stack" role="status" aria-label="Loading submissions" style={{ marginTop: 12 }}><Rows count={3} rowHeight={52} avatar={false} /></div>;
   if (!rows.length) return <div className="ls-empty" style={{ marginTop: 12 }}>No submissions yet. Install the form or send a test lead.</div>;
   return <div className="st-scroll" style={{ marginTop: 12 }}><table className="ls-table">
     <thead><tr><th scope="col">When</th><th scope="col">Lead</th><th scope="col">Result</th><th scope="col">Campaign</th><th scope="col"><span className="sr-only">Open</span></th></tr></thead>
@@ -152,7 +153,7 @@ export default function LeadSourceForms({ onDirtyChange }) {
 
   return <div className="sm st ls-embed"><div className="ls ls-col" style={{ gap: 20 }}>
     {actions && <div className="ls-bar">{actions}</div>}
-    {!forms ? <p className="st-muted" role="status">Loading your forms…</p> : forms.length === 0 ? <FirstForm onCreate={create} creating={creating} /> : <div className="ls-tri">
+    {!forms ? <div className="sk-stack" role="status" aria-label="Loading your forms"><Card height={240} lines={5} /></div> : forms.length === 0 ? <FirstForm onCreate={create} creating={creating} /> : <div className="ls-tri">
       <section className="st-card"><h2>Your forms</h2>
         <nav aria-label="Forms" className="ls-forms">{forms.map((form) => <button key={form.id} type="button" className="ls-form" aria-current={form.id === selectedId ? "true" : undefined}
           onClick={() => { if (form.id === selectedId) return; if (dirty && !window.confirm("Discard unsaved changes?")) return; setSelectedId(form.id); }}>

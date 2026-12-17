@@ -21,21 +21,36 @@ beforeEach(() => {
   run = jest.fn(async (message, history, update) => update("Here is your plan."));
   useAiStatus.mockReturnValue({ state: "untested", run });
 });
-afterEach(() => { act(() => root.unmount()); container.remove(); delete window.SpeechRecognition; jest.clearAllMocks(); });
+afterEach(() => { act(() => root.unmount()); container.remove(); delete window.SpeechRecognition; localStorage.clear(); jest.clearAllMocks(); });
 const button = (text) => Array.from(container.querySelectorAll("button")).find((node) => node.textContent.includes(text));
 
-test("visual workspace opens on demand after a prompt and returns to the saved chat", async () => {
+test("side panels toggle and are remembered; activity opens by itself when the AI starts working", async () => {
+  const toggle = (label) => container.querySelector(`.am-chat-head [aria-label="${label}"]`);
+  run.mockImplementationOnce(async (message, history, update, options) => {
+    options.onEvent({ type: "tool_started", status: "running", run_id: "r1", operation_id: "o1", event_id: "e1", label: "Finding leads", section: "CRM", agent: "AI Manager" });
+    options.onEvent({ type: "answer_delta", delta: "Here is" });   // live-only pieces never become activity rows
+    update("Here is your plan.");
+  });
   await act(async () => root.render(<AgentWorkspace ws={ws} active />));
-  expect(button("See it working").getAttribute("aria-expanded")).toBe("false");
+  expect(toggle("Where it works").getAttribute("aria-pressed")).toBe("false");
+  expect(toggle("Activity").getAttribute("aria-pressed")).toBe("false");
+  await act(async () => toggle("Where it works").click());
+  expect(toggle("Where it works").getAttribute("aria-pressed")).toBe("true");
+  expect(container.querySelector(".agent-space").getAttribute("data-galaxy")).toBe("true");
+  expect(JSON.parse(localStorage.getItem("salesmars_ai_panels"))).toEqual({ galaxy: true, activity: false });
+
   await act(async () => button("What should I focus on today?").click());
   await act(async () => container.querySelector("form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
-  await act(async () => button("See it working").click());
-  expect(button("See it working").getAttribute("aria-expanded")).toBe("true");
-  expect(container.querySelector(".agent-space").classList.contains("show-workspace")).toBe(true);
-  await act(async () => button("Back to chat").click());
-  expect(button("See it working").getAttribute("aria-expanded")).toBe("false");
+  expect(toggle("Activity").getAttribute("aria-pressed")).toBe("true");
+  expect(container.querySelectorAll("#agent-activity [data-status]")).toHaveLength(1);
+  expect(JSON.parse(localStorage.getItem("salesmars_ai_panels")).activity).toBe(false);   // opening by itself is not a saved choice
   expect(container.querySelector('[role="log"]').textContent).toContain("Here is your plan.");
+  expect(button("What should I focus on today?")).toBeUndefined();   // starter prompts only on an empty chat
   expect(document.activeElement).toBe(container.querySelector("textarea"));
+
+  act(() => root.unmount()); root = createRoot(container);
+  await act(async () => root.render(<AgentWorkspace ws={ws} active />));
+  expect(toggle("Where it works").getAttribute("aria-pressed")).toBe("true");
 });
 
 test("activity restores saved changes and distinguishes pending delegation from a completed call", async () => {

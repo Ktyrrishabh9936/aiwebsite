@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import api, { formatError } from "../../lib/api";
 import "../../styles/salesmars.css";
 import "./Automations.css";
+import { Rows } from "../../components/Skeleton";
 
 export const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 export const KIND_LABELS = { email: "Email", whatsapp: "WhatsApp", call: "AI call", notify: "Notify you" };
@@ -119,7 +120,7 @@ export default function Automations() {
   const head = <header className="am-head"><div><h1>Automations</h1><p>When the AI calls, messages and reminds, by stage. Ping runs them.</p></div>
     <div className="am-actions"><button type="button" className="am-btn" disabled={!data} onClick={() => setDialog("new")}>+ New automation</button>
       <Link className="am-btn" data-kind="primary" to={`${base}/automations/setup`}>Set up with AI Manager</Link></div></header>;
-  if (!data) return <div className="sm am">{crumb}{head}{error ? <p role="alert" className="sm-alert">{error}</p> : <p className="am-muted">Loading…</p>}</div>;
+  if (!data) return <div className="sm am">{crumb}{head}{error ? <p role="alert" className="sm-alert">{error}</p> : <div className="sk-stack" role="status" aria-label="Loading"><div className="sk-card"><Rows count={4} rowHeight={64} /></div></div>}</div>;
 
   const { stats, rules, plan } = data;
   const questions = data.outbox.filter((run) => run.ask === "no_show"), toSend = data.outbox.filter((run) => !run.ask);

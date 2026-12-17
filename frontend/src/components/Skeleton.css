@@ -1,0 +1,36 @@
+/* Loading placeholders in the SalesMars look: warm dark bars with a slow shimmer. */
+.sk { display: flex; flex-direction: column; width: 100%; min-width: 0; }
+.sk-page { padding: 4px 0; }
+.sk-bone {
+  display: block; flex: none; max-width: 100%;
+  /* Neutral warm grey at low strength: visible on the dark app and on light public pages (booking, website chat). */
+  background: linear-gradient(90deg, rgba(150, 132, 120, 0.14) 0%, rgba(150, 132, 120, 0.26) 40%, rgba(150, 132, 120, 0.14) 80%);
+  background-size: 300% 100%;
+  border-radius: 4px;
+  animation: sk-shimmer 1.6s ease-in-out infinite;
+}
+.sk-lines { display: flex; flex-direction: column; width: 100%; }
+.sk-card {
+  display: flex; flex-direction: column; gap: 12px; padding: 18px;
+  background: var(--sm-surface, #1D1411); border: 1px solid var(--sm-border, #3A2A23); border-radius: var(--sm-radius-card, 14px);
+  box-sizing: border-box; min-width: 0;
+}
+.sk-tiles { display: grid; gap: 14px; }
+.sk-tile { justify-content: space-between; }
+.sk-rows { display: flex; flex-direction: column; }
+.sk-row { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid rgba(58, 42, 35, 0.6); box-sizing: border-box; }
+.sk-row:last-child { border-bottom: 0; }
+.sk-row-text { display: flex; flex-direction: column; gap: 7px; flex: 1; min-width: 0; }
+.sk-table { display: flex; flex-direction: column; border: 1px solid var(--sm-border, #3A2A23); border-radius: var(--sm-radius-card, 14px); overflow: hidden; }
+.sk-trow { display: grid; align-items: center; gap: 16px; padding: 0 16px; border-bottom: 1px solid rgba(58, 42, 35, 0.6); box-sizing: border-box; }
+.sk-trow:last-child { border-bottom: 0; }
+.sk-thead { height: 40px; background: rgba(245, 240, 232, 0.02); }
+.sk-chart { justify-content: space-between; }
+.sk-chart-bars { display: grid; grid-template-columns: repeat(12, 1fr); align-items: end; gap: 8px; flex: 1; min-height: 0; padding-top: 12px; }
+
+@keyframes sk-shimmer { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .sk-bone { animation: none; } }
+@media (max-width: 760px) { .sk-tiles { grid-template-columns: 1fr 1fr !important; } }
+
+/* A loading block in place of a page section: stacked cards with the page's normal gap. */
+.sk-stack { display: flex; flex-direction: column; gap: 14px; width: 100%; min-width: 0; }

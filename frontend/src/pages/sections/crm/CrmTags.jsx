@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import api, { formatError } from "../../../lib/api";
 import Modal from "../../../components/Modal";
 import { TAG_HEX } from "../../../components/LeadParts";
+import { Lines } from "../../../components/Skeleton";
 
 const NAMES = { emerald: "Green", amber: "Amber", blue: "Blue", violet: "Violet", rose: "Red", slate: "Grey", cyan: "Teal", orange: "Orange" };
 const failed = (error) => toast.error(formatError(error.response?.data?.detail || error.message));
@@ -42,7 +43,7 @@ export default function CrmTags({ base }) {
     <div className="st-head"><h2>Lead tags</h2><button type="button" className="sm-link" onClick={() => setEdit({ from: "", label: "", color: "blue" })}>+ Add tag</button></div>
     <p className="st-muted">The tags your team picks from on a lead. Renaming or deleting a tag changes it on every lead in this workspace.</p>
     {error && <p role="alert" className="sm-alert">{error}</p>}
-    {!tags && !error && <p className="st-muted">Loading tags…</p>}
+    {!tags && !error && <div className="sk-stack" role="status" aria-label="Loading tags"><Lines count={3} /></div>}
     {tags && tags.length === 0 && <p className="st-muted">No tags yet.</p>}
     {tags && tags.length > 0 && <table className="st-fields cs-tags"><tbody>{tags.map((tag) => <tr key={tag.label}>
       <td><span className="cs-tag" style={{ borderColor: TAG_HEX[tag.color] || TAG_HEX.slate, color: TAG_HEX[tag.color] || TAG_HEX.slate, background: `${TAG_HEX[tag.color] || TAG_HEX.slate}22` }}>{tag.label}</span></td>

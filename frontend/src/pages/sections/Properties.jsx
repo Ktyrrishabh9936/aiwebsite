@@ -8,7 +8,8 @@ import { formatMoney } from "../../lib/currency";
 import { shortMoney } from "./ProductsServices";
 import PropertyUnits from "../../components/PropertyUnits";
 import "../../styles/salesmars.css";
-import "./Catalog.css";
+import "./Catalog.css";
+import { Card } from "../../components/Skeleton";
 
 const SUBTYPES = {
   residential: ["Apartment", "Villa", "Farmhouse", "Independent House", "Plot", "Other"],
@@ -163,7 +164,7 @@ export default function Properties() {
     {!selectedProperty && <><header className="ct-head"><div><div className="hidden"><Building2 className="w-4 h-4" /> Property management</div><h1 className="ct-title">Properties</h1><p className="ct-sub">Your inventory, linked to the leads who want it.</p></div><button onClick={startNew} className="ct-btn ct-pri ct-lg"><Plus className="w-4 h-4" /> Add property</button></header>
     <p className="ct-intro">What you sell. The AI uses these to answer pricing questions and match leads to the right offer. Open a property to manage its units and plan.</p>
     <div className="ct-searchbox"><Search size={16} aria-hidden="true" /><input value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search properties" placeholder="Search properties or locations" className="sm-input" /></div>
-    {loading ? <div className="ct-muted">Loading properties...</div> : properties.length === 0 ? <EmptyState onAdd={startNew} /> : <div className="ct-grid ct-grid-2">{properties.map((property) => <PropertyCard key={property.id} property={property} currency={currency} linked={linked[property.id] || 0} onEdit={startEdit} onManage={setSelectedProperty} onGenerate={generate} onDelete={(item) => { setDeleteError(""); setDeleteTarget(item); }} />)}</div>}</>}
+    {loading ? <div className="ct-grid ct-grid-2" role="status" aria-label="Loading properties"><Card height={220} lines={4} /><Card height={220} lines={4} /></div> : properties.length === 0 ? <EmptyState onAdd={startNew} /> : <div className="ct-grid ct-grid-2">{properties.map((property) => <PropertyCard key={property.id} property={property} currency={currency} linked={linked[property.id] || 0} onEdit={startEdit} onManage={setSelectedProperty} onGenerate={generate} onDelete={(item) => { setDeleteError(""); setDeleteTarget(item); }} />)}</div>}</>}
     {selectedProperty && <PropertyUnits wsId={ws.id} property={selectedProperty} onClose={() => setSelectedProperty(null)} />}
     {deleteTarget && <div className="sm ct-veil" role="dialog" aria-modal="true" aria-label="Delete property"><div className="ct ct-dialog"><h2>Delete {deleteTarget.name}?</h2><p className="ct-muted">This removes the project and its {deleteTarget.generated_units || 0} generated {deleteTarget.category === "land" ? "blocks" : deleteTarget.subtype === "Apartment" ? "flats" : "units"}. Units linked to leads or with sale history are protected.</p>{deleteError && <p role="alert" className="sm-alert">{deleteError}</p>}<div className="ct-dialog-actions"><span /><div><button type="button" onClick={() => setDeleteTarget(null)} disabled={deleting} className="ct-btn">Cancel</button><button onClick={remove} disabled={deleting} className="ct-btn ct-danger">{deleting ? "Deleting..." : `Delete project and ${deleteTarget.category === "land" ? "blocks" : deleteTarget.subtype === "Apartment" ? "flats" : "units"}`}</button></div></div></div></div>}
     {open && <div className="sm ct-veil" role="dialog" aria-modal="true" aria-label={editingId ? "Edit property" : "Add property"}><form onSubmit={create} className="ct ct-dialog ct-dialog-wide">

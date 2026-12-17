@@ -5,6 +5,7 @@ import api, { API, formatError } from "../../lib/api";
 import { SHEET_MAPPING_FIELDS } from "../../lib/metaFields";
 import { pickSpreadsheet } from "../../lib/googlePicker";
 import "./LeadSources.css";
+import { Tiles, Card } from "../../components/Skeleton";
 
 /** "12 min ago" for a saved time; empty when there is none. */
 export function ago(iso) {
@@ -247,7 +248,7 @@ export default function LeadSourceSheet() {
 
   return <div className="sm st ls-embed"><div className="ls ls-col" style={{ gap: 20 }}>
     {actions && <div className="ls-bar">{actions}</div>}
-    {loading ? <p className="st-muted" role="status">Loading the connection…</p> : <>
+    {loading ? <div className="sk-stack" role="status" aria-label="Loading the connection"><Tiles count={3} height={96} /><Card height={140} lines={2} /><Card height={140} lines={2} /></div> : <>
       <div className="ls-g3">
         <div className="ls-tile"><p>LAST CHECK</p><p>{ago(connStatus.last_sheet_check_at) || "Not yet"}</p>
           <p>{!live ? "Starts when you turn this on" : connStatus.webhook_status === "active" ? "Instant updates and automatic recovery" : "Automatic recovery active"}</p></div>

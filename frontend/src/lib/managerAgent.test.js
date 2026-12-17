@@ -57,3 +57,12 @@ test("saved changes name the page that changed so open pages can refresh", async
     expect(changed.mock.calls[0][0].detail).toEqual({ page: "customers", tool: "record_payment" });
   } finally { window.removeEventListener("arevei:manager-changed", changed); }
 });
+
+test("streamed pieces build the answer; a reset withdraws a preamble; the final answer wins", () => {
+  const { foldAnswer } = jest.requireActual("./managerAgent");
+  let text = "";
+  for (const event of [{ type: "answer_delta", delta: "Let me" }, { type: "answer_reset" }, { type: "answer_delta", delta: "Two " }, { type: "answer_delta", delta: "leads" }]) text = foldAnswer(text, event);
+  expect(text).toBe("Two leads");
+  expect(foldAnswer(text, { type: "tool_started" })).toBe("Two leads");
+  expect(foldAnswer(text, { type: "answer", content: "Two leads need you." })).toBe("Two leads need you.");
+});

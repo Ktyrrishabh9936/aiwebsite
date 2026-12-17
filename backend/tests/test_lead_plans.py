@@ -83,7 +83,7 @@ def test_a_connected_call_gets_an_insight_and_a_plan_that_waits_for_the_owner(jo
     plan = plans[0]
     assert plan["status"] == "pending" and plan["source"] == "ai" and plan["goal"] == "Book the demo"
     email_step, call_step = plan["steps"]
-    assert email_step["channel"] == "email" and email_step["agent_name"] == "Follow-up Agent" and email_step["subject"] == "Recap of our call"
+    assert email_step["channel"] == "email" and email_step["agent_name"] == "Ping" and email_step["subject"] == "Recap of our call"
     assert call_step["channel"] == "call" and call_step["agent_role"] == "proposal" and call_step["talking_points"][0] == "Confirm 20 seats"
     assert call_step["after_hours"] == lead_plans.MIN_HOURS_AFTER_CALL  # the model asked for 3 hours: never the same day
     # Pulse: the insight is stored on the lead
@@ -138,15 +138,15 @@ def test_approving_from_the_email_link_queues_the_steps_once_and_each_call_gets_
     email, call = queued
     assert (email["kind"], email["status"], email["source"], email["run_id"]) == ("email", "scheduled", "lead_plan", None)
     assert ai_ops.parse(email["scheduled_for"]) == NOW + timedelta(hours=2)
-    assert (call["kind"], call["purpose"], call["agent_name"]) == ("call", "proposal_call", "Proposal Agent")
+    assert (call["kind"], call["purpose"], call["agent_name"]) == ("call", "proposal_call", "Pitch")
     assert ai_ops.parse(call["scheduled_for"]) == NOW + timedelta(hours=23)  # 20 hours later is 06:30: it waits for calling hours (09:30)
     assert early["actions"] == 0 and early["calls"] == 0  # nothing before its time
     by_kind = {a["kind"]: a for a in final}
     assert by_kind["email"]["status"] == "done" and by_kind["call"]["status"] == "in_progress"
     assert journey.calls == [{"lead_id": str(target["_id"]), "request": None, "auto": False, "raise_on_error": False}]
     brief = journey.briefs[-1]
-    assert brief["first_call"] is False and brief["purpose"] == "proposal_call" and brief["agent_name"] == "Proposal Agent"
-    for expected in ("You are calling as the Proposal Agent", "Walk through pricing for 20 seats.", "- Explain the annual price", "Goal for this lead: Book the demo",
+    assert brief["first_call"] is False and brief["purpose"] == "proposal_call" and brief["agent_name"] == "Pitch"
+    for expected in ("You are calling as Pitch, the proposal agent", "Walk through pricing for 20 seats.", "- Explain the annual price", "Goal for this lead: Book the demo",
                      "- Needs 20 seats", "Do not repeat questions that are already answered"):
         assert expected in brief["text"]
 

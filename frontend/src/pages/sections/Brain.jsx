@@ -5,7 +5,8 @@ import api, { formatError } from "../../lib/api";
 import BrainConversation from "../../components/BrainConversation";
 import { ContextBar, SuggestionList, useBrainContext } from "../../components/BrainContextTools";
 import "../../styles/salesmars.css";
-import "./Brain.css";
+import "./Brain.css";
+import { cachedGet } from "../../lib/cache";
 
 export const BRAIN_TEMPLATE = {
   business_profile: { company_name: "", industry: "", description: "", offers: [""], pricing_summary: "", locations: [""] },
@@ -103,7 +104,7 @@ export default function Brain() {
   // Back from the Brain chat: show what was added or suggested there.
   useEffect(() => { if (wasCoaching.current && !coach) reloadContext(); wasCoaching.current = coach; }, [coach, reloadContext]);
   useEffect(() => { setDraft(mergeTemplate(BRAIN_TEMPLATE, brain)); setDirty(false); }, [brain]);
-  const loadVersions = () => api.get(`/workspaces/${ws.id}/brain/versions`).then(({ data }) => setVersions(data)).catch(() => setVersions(null));
+  const loadVersions = () => cachedGet(`/workspaces/${ws.id}/brain/versions`, undefined, setVersions).catch(() => setVersions(null));
   const showLearning = (data) => { if (data?.settings) { setLearning(data); setDays(String(data.settings.custom_days || 10)); } };
   useEffect(() => { loadVersions(); api.get(`/workspaces/${ws.id}/brain/learning`).then(({ data }) => showLearning(data)).catch(() => setLearning(null)); }, [ws.id]); // eslint-disable-line react-hooks/exhaustive-deps
 

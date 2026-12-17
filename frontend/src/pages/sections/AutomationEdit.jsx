@@ -5,6 +5,7 @@ import api from "../../lib/api";
 import { Chip, Dialog, KIND_LABELS, SwitchOnDialog, WHATSAPP_NOTE, clock, problem } from "./Automations";
 import "../../styles/salesmars.css";
 import "./Automations.css";
+import { Bone, Card } from "../../components/Skeleton";
 
 const DAY = 1440;
 const STARTS = [["lead_added", "a lead is added"], ["stage", "a lead moves to a stage"], ["meeting", "a meeting is booked"], ["flow_ended", "the new-lead flow ends with no reply"]];
@@ -112,7 +113,7 @@ export default function AutomationEdit() {
   useEffect(() => { let live = true; api.get(url).then(({ data }) => { if (live) take(data); }).catch((e) => { if (live) setError(problem(e)); }); return () => { live = false; }; }, [url, take]);
 
   const crumbs = <p className="am-crumb"><Link to={base}>AI crew</Link> › <Link to={`${base}/automations`}>Automations</Link> › {doc ? name || "Automation" : "…"}</p>;
-  if (!doc) return <div className="sm am">{crumbs}{error ? <p role="alert" className="sm-alert">{error}</p> : <p className="am-muted">Loading…</p>}</div>;
+  if (!doc) return <div className="sm am">{crumbs}{error ? <p role="alert" className="sm-alert">{error}</p> : <div className="sk-stack" role="status" aria-label="Loading"><Bone w={280} h={24} r={6} /><Card height={160} lines={3} /><Card height={300} lines={6} /></div>}</div>;
 
   const type = trigger.type, pro = doc.plan.pro_steps;
   const change = (next) => { setSteps(ordered(next)); setDirty(true); };
