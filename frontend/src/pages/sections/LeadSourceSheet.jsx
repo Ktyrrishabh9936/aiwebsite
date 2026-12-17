@@ -3,6 +3,7 @@ import { Link, useOutletContext } from "react-router-dom";
 import { toast } from "sonner";
 import api, { API, formatError } from "../../lib/api";
 import { SHEET_MAPPING_FIELDS } from "../../lib/metaFields";
+import { pickSpreadsheet } from "../../lib/googlePicker";
 import "./LeadSources.css";
 
 /** "12 min ago" for a saved time; empty when there is none. */
@@ -31,7 +32,7 @@ export default function LeadSourceSheet() {
   const [loading, setLoading] = useState(true);
   const [connStatus, setConnStatus] = useState({ connected: false });
   const [settings, setSettings] = useState({ fields: [] });
-  const [spreadsheets, setSpreadsheets] = useState([]);
+  const [pickedSheet, setPickedSheet] = useState(null);
   const [sheetTabs, setSheetTabs] = useState([]);
   const [fetchingSheets, setFetchingSheets] = useState(false);
   const [fetchingTabs, setFetchingTabs] = useState(false);
@@ -90,10 +91,8 @@ export default function LeadSourceSheet() {
       setSettings(settingsRes.data);
       setColumnMap(statusRes.data.column_map || {});
       if (statusRes.data.connected) {
-        setFetchingSheets(true);
-        const sheetsRes = await api.get(`/google/workspaces/${wsId}/spreadsheets`);
-        setSpreadsheets(sheetsRes.data);
         if (statusRes.data.spreadsheet_id) {
+          setPickedSheet({ id: statusRes.data.spreadsheet_id, name: statusRes.data.spreadsheet_name || "Spreadsheet" });
           setSelectedSpreadsheetId(statusRes.data.spreadsheet_id);
           await loadTabs(statusRes.data.spreadsheet_id, statusRes.data.sheet_name);
         }
@@ -130,7 +129,7 @@ export default function LeadSourceSheet() {
       await api.delete(`/google/workspaces/${wsId}`);
       toast.success("Disconnected from Google");
       setConnStatus({ connected: false });
-      setSpreadsheets([]);
+      setPickedSheet(null);
       setSheetTabs([]);
       setSelectedSpreadsheetId("");
       setSheetTabName("");
@@ -140,7 +139,21 @@ export default function LeadSourceSheet() {
     }
   };
 
-  const handleSheetChange = async (spreadsheetId) => { setSelectedSpreadsheetId(spreadsheetId); await loadTabs(spreadsheetId); };
+  const handlePickSheet = async () => {
+    try {
+      setFetchingSheets(true);
+      const r = await api.get(`/google/workspaces/${wsId}/picker`);
+      const doc = await pickSpreadsheet({ accessToken: r.data.access_token, apiKey: r.data.api_key, appId: r.data.app_id });
+      if (!doc) return;
+      setPickedSheet(doc);
+      setSelectedSpreadsheetId(doc.id);
+      await loadTabs(doc.id);
+    } catch (e) {
+      toast.error(e.response ? formatError(e.response.data?.detail) : (e.message || "Google Picker could not open"));
+    } finally {
+      setFetchingSheets(false);
+    }
+  };
 
   const applySuggestion = (data, done, partial) => {
     setColumnMap(data.column_map || {});
@@ -150,7 +163,7 @@ export default function LeadSourceSheet() {
 
   const handleBindSheet = async () => {
     if (!selectedSpreadsheetId || !sheetTabName) { toast.error("Please select a spreadsheet and tab"); return; }
-    const sheetObj = spreadsheets.find((s) => s.id === selectedSpreadsheetId);
+    const sheetObj = pickedSheet?.id === selectedSpreadsheetId ? pickedSheet : null;
     try {
       setBinding(true);
       setMappingNotice("");
@@ -249,19 +262,18 @@ export default function LeadSourceSheet() {
             {!connStatus.connected
               ? <div className="ls-line"><p>Sign in with the Google account that owns the sheet. SalesMars only reads the sheet you choose.</p>
                 <button type="button" className="st-btn" data-kind="primary" onClick={handleGoogleConnect}>Connect Google account</button></div>
-              : <><div className="ls-line"><p>Connected as {connStatus.google_email || "your Google account"}. {connStatus.write_access ? "SalesMars can read the sheet and write the lead status back to it." : "SalesMars can read the sheet."}</p>
+              : <><div className="ls-line"><p>Connected as {connStatus.google_email || "your Google account"}. {connStatus.write_access ? "SalesMars can read the sheet you choose and write the lead status back to it." : "SalesMars can read the sheet."}</p>
                 <button type="button" className="st-btn" onClick={handleGoogleConnect}>Reconnect</button>
                 <button type="button" className="ls-mini" data-tone="danger" onClick={handleDisconnect}>Disconnect</button></div>
-                {!connStatus.write_access && <p className="ls-warn">Reconnect Google to allow status updates in the sheet.</p>}</>}
+                {!connStatus.picker_ready && <p className="ls-warn">Reconnect Google once: SalesMars now asks only for the one sheet you choose.</p>}</>}
           </Step>
           <Step number={2} title="Choose sheet" done={bound}>
-            {!connStatus.connected ? <p className="ls-text">Connect Google first to see your spreadsheets.</p> : <>
+            {!connStatus.connected ? <p className="ls-text">Connect Google first, then pick your sheet from Google Drive.</p> : <>
+              <p className="ls-text">SalesMars can open only the sheet you pick here, nothing else in your Google Drive.</p>
               <div className="ls-g2">
-                <label className="ls-field">Spreadsheet file
-                  <select className="sm-input" value={selectedSpreadsheetId} onChange={(e) => handleSheetChange(e.target.value)} disabled={fetchingSheets}>
-                    <option value="">{fetchingSheets ? "Loading sheets…" : "Choose sheet"}</option>
-                    {spreadsheets.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                  </select></label>
+                <div className="ls-field">Spreadsheet file
+                  <button type="button" className="st-btn" data-kind={pickedSheet ? undefined : "primary"} onClick={handlePickSheet} disabled={fetchingSheets || !connStatus.picker_ready}>
+                    {fetchingSheets ? "Opening Google Drive…" : pickedSheet ? `${pickedSheet.name} · Change` : "Pick from Google Drive"}</button></div>
                 <label className="ls-field">Tab
                   <select className="sm-input" value={sheetTabName} onChange={(e) => setSheetTabName(e.target.value)} disabled={!selectedSpreadsheetId || fetchingTabs}>
                     <option value="">{fetchingTabs ? "Loading tabs…" : "Choose tab"}</option>

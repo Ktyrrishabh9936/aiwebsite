@@ -137,11 +137,26 @@ async def google_get_with_retry(url, token, attempts=2):
         return last_error
     raise last_error or httpx.ReadTimeout("Google request timed out")
 
-SCOPES = " ".join([
-    "https://www.googleapis.com/auth/spreadsheets",
-    "https://www.googleapis.com/auth/drive.metadata.readonly",
-    "https://www.googleapis.com/auth/userinfo.email"
-])
+# drive.file = only the files the owner picks in Google Picker (non-sensitive, no Google verification needed).
+# It covers reading/writing that sheet through the Sheets API and watching it through Drive.
+DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
+SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets"
+SCOPES = " ".join([DRIVE_FILE_SCOPE, "https://www.googleapis.com/auth/userinfo.email"])
+
+
+def can_write_sheet(conn):
+    granted = set(((conn or {}).get("tokens") or {}).get("scope", "").split())
+    return bool(granted & {DRIVE_FILE_SCOPE, SHEETS_SCOPE})
+
+
+def picker_app_id():
+    """Google Picker app id = the Cloud project number (the digits before '-' in the OAuth client id)."""
+    explicit = os.environ.get("GOOGLE_PROJECT_NUMBER", "").strip()
+    if explicit:
+        return explicit
+    client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+    head = client_id.split("-", 1)[0]
+    return head if head.isdigit() else ""
 
 def get_db(request: Request):
     return request.app.state.db if hasattr(request.app.state, "db") else request.app.extra.get("db")
@@ -422,7 +437,8 @@ async def get_connection_status(ws_id: str, request: Request):
         "column_map": conn.get("column_map", {}),
         "header_row": conn.get("header_row", []),
         "mapping_fields": [{"key": key, "label": label} for key, (_, label) in META_FIELDS.items()] + [{"key": "status", "label": "CRM Status (write-back)"}],
-        "write_access": "https://www.googleapis.com/auth/spreadsheets" in conn.get("tokens", {}).get("scope", "").split(),
+        "write_access": can_write_sheet(conn),
+        "picker_ready": DRIVE_FILE_SCOPE in conn.get("tokens", {}).get("scope", "").split(),
         "webhook_status": conn.get("drive_watch_status", "inactive"),
         "webhook_error": conn.get("drive_watch_error"),
         "webhook_expires_at": conn.get("drive_watch_expiration"),
@@ -447,6 +463,23 @@ async def disconnect_google(ws_id: str, request: Request):
     await db.google_sheet_connections.delete_one({"workspace_id": ws_id})
     await db.workflows.update_one({"workspace_id": ws_id, "kind": "ads_to_crm"}, {"$set": {"status": "draft", "sheet_connection_id": None}})
     return {"ok": True}
+
+@router.get("/workspaces/{ws_id}/picker")
+async def picker_config(ws_id: str, request: Request):
+    """Short-lived access token + keys for Google Picker in the browser (the owner picks the one sheet SalesMars may use)."""
+    from crm import require_workspace_access
+    await require_workspace_access(request, ws_id)
+    db = get_db(request)
+    conn = await db.google_sheet_connections.find_one({"workspace_id": ws_id})
+    if not conn:
+        raise HTTPException(status_code=400, detail="Connect Google first.")
+    api_key = os.environ.get("GOOGLE_PICKER_API_KEY", "").strip()
+    app_id = picker_app_id()
+    if not api_key or not app_id:
+        raise HTTPException(status_code=503, detail="Google Picker is not set up on the server (GOOGLE_PICKER_API_KEY).")
+    token = await refresh_access_token(conn, request)
+    return {"access_token": token, "api_key": api_key, "app_id": app_id}
+
 
 @router.get("/workspaces/{ws_id}/spreadsheets")
 async def list_spreadsheets(ws_id: str, request: Request):

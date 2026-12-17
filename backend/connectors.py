@@ -38,7 +38,7 @@ COLLECTION = "workspace_connectors"
 STATE_PREFIX = "conn."
 SMTP_PORTS = {465, 587, 2525}
 GOOGLE_SCOPES = {
-    "calendar": ["https://www.googleapis.com/auth/calendar.events", "https://www.googleapis.com/auth/calendar.freebusy"],
+    "calendar": ["https://www.googleapis.com/auth/calendar.events", "https://www.googleapis.com/auth/calendar.events.freebusy"],
     "gmail": ["https://www.googleapis.com/auth/gmail.send"],
 }
 BASE_SCOPE = "https://www.googleapis.com/auth/userinfo.email"
