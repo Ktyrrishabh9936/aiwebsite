@@ -9,8 +9,9 @@ import { SetupModal } from "../components/SetupModal";
 import { Crew, Features, FaqSection, FinalCta, Footer, Hero, HowItWorks, Industries, Problem, ProductVideo, Superintelligence } from "../components/Sections";
 
 /** The SalesMars home page (app/page.tsx of the original site). */
-export default function Home() {
-  useMeta({ path: "/" });
+export default function Home({ preview = false }) {
+  // The original home page; kept at /preview/old (not indexed) since / moved to the v3 design.
+  useMeta(preview ? { path: "/preview/old", index: false } : { path: "/" });
   const country = useMemo(detectCountry, []);
   return (<>
       <Nav />
