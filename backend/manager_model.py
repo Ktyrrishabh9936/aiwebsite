@@ -1,11 +1,15 @@
 """Native model tool calling using the application's provider configuration."""
 import asyncio
+import logging
 import json
 import time
 from collections import OrderedDict
 import httpx
 import llm_service as llm
 from ai_usage import normalize_usage, record_usage
+
+
+logger = logging.getLogger(__name__)
 
 
 def bedrock_messages(messages):
@@ -97,6 +101,24 @@ async def anthropic_tool_turn(model, system, messages, tools, on_text=None):
 
 
 async def tool_turn(model_id, system, messages, tools, on_text=None):
+    """One model turn. If the workspace's chosen model fails (say its provider key expired), the turn is
+    retried once on the default Claude model, as generate_text does, so chats and agents still answer."""
+    streamed = []
+
+    def relay(text):
+        streamed.append(1)
+        return on_text(text)
+
+    try:
+        return await _tool_turn(model_id, system, messages, tools, on_text=relay if on_text else None)
+    except Exception:
+        if llm._resolve(model_id)["id"] == llm.DEFAULT_MODEL or streamed:  # never repeat text already shown
+            raise
+        logger.warning("tool_turn_fallback model=%s to=%s", model_id, llm.DEFAULT_MODEL, exc_info=True)
+        return await _tool_turn(llm.DEFAULT_MODEL, system, messages, tools, on_text=on_text)
+
+
+async def _tool_turn(model_id, system, messages, tools, on_text=None):
     """One model turn. With on_text, Claude's reply text is streamed to it as it is written; other providers
     answer in one piece (run_loop then shows the whole answer at once)."""
     model = llm._resolve(model_id)
