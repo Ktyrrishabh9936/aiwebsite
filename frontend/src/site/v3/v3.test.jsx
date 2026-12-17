@@ -40,3 +40,15 @@ test("/preview/v3 renders every section in the home page order, one heading styl
   act(() => root.unmount());
   el.remove();
 });
+
+test("on / the v3 page is indexable", async () => {
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  const el = document.createElement("div");
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  await act(async () => root.render(<V3Home live />));
+  expect(document.head.querySelector('meta[name="robots"]').getAttribute("content")).toMatch(/^index/);
+  expect(document.head.querySelector('link[rel="canonical"]').getAttribute("href")).toMatch(/salesmars\.si\/$/);
+  act(() => root.unmount());
+  el.remove();
+});
