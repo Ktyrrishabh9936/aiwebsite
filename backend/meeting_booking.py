@@ -654,6 +654,10 @@ __HOST_LOOK__
     frame.src = url.toString(); frame.title = box.getAttribute("data-title") || "Book a meeting"; frame.loading = "lazy";
     frame.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
     frame.style.cssText = "width:100%;min-height:560px;border:0;display:block;background:transparent";
+    // The box can shrink to its content inside a centred flex or grid parent, which squeezed the
+    // booking page into a narrow strip on phones. Give it the full width unless the site set one.
+    if (!box.style.width) box.style.width = "100%";
+    if (!box.style.maxWidth) box.style.maxWidth = "100%";
     frame.__smOrigin = url.origin; box.innerHTML = ""; box.appendChild(frame); frames.push(frame);
   }
   function boot(){ Array.prototype.forEach.call(document.querySelectorAll("[data-salesmars-booking]"), setup); }
