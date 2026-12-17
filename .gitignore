@@ -91,3 +91,6 @@ credentials.json
 .credentials
 backend-mantle.*.log
 frontend/node_modules/.cache/default-development/0.pack
+
+# Local helper scripts (some touch the live database)
+.scratch/
