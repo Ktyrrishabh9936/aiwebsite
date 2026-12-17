@@ -272,6 +272,8 @@ export default function WorkspaceLayout() {
     } catch (e) { toast.error(e.message); }
   };
   const isBlogEditor = /\/blogs\/[^/]+$/.test(location.pathname);
+  // Full-height pages: the page fills the space under the top bar and scrolls inside itself.
+  const isFullHeight = isBlogEditor || /\/agents\/?$/.test(location.pathname);
 
   if (notFound) return <div className="min-h-screen grid place-items-center text-muted-foreground">Workspace not found. <Link to="/app" className="text-primary ml-1">Back</Link></div>;
   if (!ws || ws.id !== wsId) return <ShellSkeleton />;
@@ -380,7 +382,7 @@ export default function WorkspaceLayout() {
           </div>
         </header>
 
-        <main id="workspace-content" tabIndex={-1} hidden={agentMode} className={`sh-main ${agentMode ? "hidden" : ""} ${isBlogEditor ? "sh-main-fixed" : ""}`}>
+        <main id="workspace-content" tabIndex={-1} hidden={agentMode} className={`sh-main ${agentMode ? "hidden" : ""} ${isFullHeight ? "sh-main-fixed" : ""}`}>
           {/* A page file that is still downloading shows a spinner here; the sidebar and top bar stay on screen. */}
           <Suspense fallback={<PageSkeleton />}>
             <Outlet key={dataVersion} context={{ ws, setWs, refresh, loadNotes, shell: { analytics, plan, zone, reloadCounts: loadCounts, openAi: () => { setAgentVisited(true); setAgentMode(true); } } }} />

@@ -2,7 +2,8 @@
 .sh { display: grid; grid-template-columns: 248px minmax(0, 1fr); height: 100vh; height: 100dvh; overflow: hidden; background: var(--sm-deep-space); }
 .sh-body { display: flex; flex-direction: column; min-width: 0; height: 100vh; height: 100dvh; }
 .sh-main { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.sh-main-fixed { overflow: hidden; }
+.sh-main-fixed { overflow: hidden; display: flex; flex-direction: column; }
+.sh-main-fixed > * { flex: 1 1 auto; min-height: 0; }
 
 /* Sidebar */
 .sm.sh-side { background: var(--sm-bg-secondary); border-right: 1px solid var(--sm-border); padding: 20px 14px; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; }

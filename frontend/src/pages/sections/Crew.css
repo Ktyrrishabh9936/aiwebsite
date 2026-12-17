@@ -244,10 +244,10 @@
 
 /* AI crew: agent list on the left, the chosen agent (chat, instructions, memory, tools, performance) on the right. */
 /* AI crew: a plain chat, like ChatGPT. Agents on the left, one conversation on the right. */
-.sm.cr-page { padding: 0; gap: 0; height: 100%; min-height: 480px; }
+.sm.cr-page { padding: 0; gap: 0; height: 100%; min-height: 0; }
 .sm .cr-shell { display: grid; grid-template-columns: 260px minmax(0, 1fr); height: 100%; min-height: 0; }
 .sm .cr-side { display: flex; flex-direction: column; gap: 10px; padding: 16px 12px; border-right: 1px solid var(--sm-border); background: var(--sm-bg-secondary); min-height: 0; overflow-y: auto; }
-.sm .cr-newagent { height: 38px; border-radius: 10px; border: 1px solid var(--sm-border); background: var(--sm-surface); color: var(--sm-warm-ivory); font: 600 13px var(--sm-font); cursor: pointer; }
+.sm .cr-newagent { flex: none; height: 40px; border-radius: 10px; border: 1px solid var(--sm-border); background: var(--sm-surface); color: var(--sm-warm-ivory); font: 600 13px var(--sm-font); cursor: pointer; }
 .sm .cr-newagent:hover:not(:disabled) { border-color: var(--sm-mars-orange); }
 .sm .cr-side ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .sm .cr-side li button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--sm-warm-ivory); font: inherit; text-align: left; cursor: pointer; }
@@ -318,7 +318,7 @@
 .sm .cr-knows span { display: block; font-size: 12px; line-height: 17px; color: var(--sm-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 900px) {
-  .sm.cr-page { height: auto; min-height: calc(100vh - 120px); }
+  .sm.cr-page { height: 100%; min-height: 0; }
   .sm .cr-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .sm .cr-side { display: none; }
   .sm .cr-pick { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px 0; font-size: 12px; color: var(--sm-text-secondary); }

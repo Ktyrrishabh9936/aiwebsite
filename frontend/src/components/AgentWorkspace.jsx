@@ -249,7 +249,8 @@ export function AgentWorkspace({ ws, active }) {
         <section className="am-card am-chat" aria-label="Conversation with the AI Manager">
           <header className="am-chat-head">
             <button type="button" className="am-icon" data-on={panels.galaxy || undefined} onClick={() => togglePanel("galaxy")} aria-label="Where it works" aria-pressed={panels.galaxy} aria-controls="agent-visual-workspace" title="Where it works"><Orbit size={17} /></button>
-            <div className="am-chat-title"><h1>AI Manager</h1><p role="status"><i className="am-dot" data-busy={busy || undefined} />{headStatus}</p></div>
+            <div className="am-chat-id"><span className="am-orb" data-busy={busy || undefined} aria-hidden="true"><i /></span>
+              <div className="am-chat-title"><h1>AI Manager <span className="am-chat-ws">· {ws.name}</span></h1><p role="status"><span className="am-state" data-busy={busy || undefined}><i className="am-dot" data-busy={busy || undefined} />{headStatus}</span></p></div></div>
             <button type="button" className="am-icon" data-on={panels.activity || undefined} onClick={() => togglePanel("activity")} aria-label="Activity" aria-pressed={panels.activity} aria-controls="agent-activity" title="Activity"><ListChecks size={17} />{operations.length > 0 && <b className="am-count">{Math.min(operations.length, 99)}</b>}</button>
           </header>
           <div className="am-progress" aria-hidden="true" />
