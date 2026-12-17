@@ -111,7 +111,7 @@ export function Superintelligence() {
       </div>
     </OrbitSection>);
 }
-function AppMock() {
+export function AppMock() {
     return (<div role="img" aria-label="SalesMars app: AI Manager chat with today’s plan and live agent activity" className="mx-auto mb-16 max-w-[1080px] md:mb-28">
       <div className="rf-frame overflow-hidden bg-site-bg2">
         <div className="flex h-10 items-center gap-2 border-b border-site-line bg-site-surface px-4">

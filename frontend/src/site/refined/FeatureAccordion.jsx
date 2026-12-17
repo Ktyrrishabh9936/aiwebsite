@@ -1,7 +1,7 @@
 import { useState } from "react";
 const I = (d) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
 // Card rows are example activity, shown as a product preview.
-const FEATURES = [
+export const FEATURES = [
     { name: "AI Voice Agents", text: "Qualify leads automatically. Ask your qualification questions, capture budgets and timelines, and give your team a useful briefing before the first conversation.", tags: ["Lead calls", "Qualification", "Call briefings"], card: "Qualification Call",
         icon: I(<path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"/>),
         rows: [["Calling new lead", "Priya S. · Website form", "Running"], ["Budget captured", "$2,000 a month", "1m ago"], ["Timeline confirmed", "Start within 30 days", "2m ago"], ["Briefing sent to you", "Strategy call · Tue 11:00", "3m ago"]] },

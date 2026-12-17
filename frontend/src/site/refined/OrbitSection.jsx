@@ -15,7 +15,7 @@ const CX = 50, CY = 54, RX = 43, RY = 30;
 const noop = () => () => { };
 const readReduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** Scroll-pinned orbit: as the page scrolls, the six capabilities revolve round the planet and the front one is described. */
-export function OrbitSection({ children }) {
+export function OrbitSection({ children, title }) {
     const reduced = useSyncExternalStore(noop, readReduced, () => false);
     const ref = useRef(null);
     const [t, setT] = useState(0); // 0 .. N-1: which item is at the front (fractional while turning)
@@ -53,9 +53,9 @@ export function OrbitSection({ children }) {
       <div ref={ref} className={reduced ? "" : "h-[340vh]"}>
         <div className={`${reduced ? "" : "sticky top-0 flex min-h-dvh flex-col justify-center"} wrap py-10 md:py-12`}>
           <div className="text-center">
-            <h2 id="super" className="mx-auto mb-3 max-w-[900px] text-[28px] font-medium leading-[1.1] tracking-[-0.03em] sm:text-[34px] md:text-[52px] md:leading-[1.05] md:tracking-[-0.035em]">
+            {title ?? (<h2 id="super" className="mx-auto mb-3 max-w-[900px] text-[28px] font-medium leading-[1.1] tracking-[-0.03em] sm:text-[34px] md:text-[52px] md:leading-[1.05] md:tracking-[-0.035em]">
               Run Your Sales Pipeline the <span className="text-site-mars">Superintelligence</span> Way
-            </h2>
+            </h2>)}
             <p className="mx-auto mb-5 hidden max-w-[560px] sm:flex items-center justify-center gap-3 text-[15px] text-site-sub md:text-lg">
               <span aria-hidden="true" className="hidden h-px w-12 bg-site-line sm:block"/>
               More than a CRM: your always-on Sales Brain

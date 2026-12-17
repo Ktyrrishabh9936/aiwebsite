@@ -1,0 +1,42 @@
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import V3Home from "./V3Home";
+
+jest.mock("react-router-dom", () => ({
+  Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a>,
+  useLocation: () => ({ pathname: "/preview/v3", hash: "", key: "k" }),
+  useNavigate: () => jest.fn(),
+  Outlet: () => <main data-testid="page" />,
+}), { virtual: true });
+jest.mock("../../lib/api", () => ({ __esModule: true, API: "https://api.test/api", default: { post: jest.fn(), get: jest.fn() } }));
+
+beforeAll(() => {
+  global.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
+  window.matchMedia = window.matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  window.scrollTo = jest.fn();
+  HTMLDialogElement.prototype.showModal = function showModal() { this.setAttribute("open", ""); };
+  HTMLDialogElement.prototype.close = function close() { this.removeAttribute("open"); };
+});
+
+const text = (el) => el.textContent.replace(/\s+/g, " ").trim();
+
+test("/preview/v3 renders every section in the home page order, one heading style, noindex", async () => {
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  const el = document.createElement("div");
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  await act(async () => root.render(<V3Home />));
+  const ids = [...el.querySelectorAll("section")].map((s) => s.id || s.getAttribute("aria-labelledby"));
+  expect(ids).toEqual(["hero", "watch", "super", "problem", "calculator", "how-it-works", "live-demo", "crew", "industries", "feat", "pricing", "faq", "final"]);
+  const h = [...el.querySelectorAll("h1, h2")].map(text);
+  expect(h[0]).toBe("Qualify every lead in 5 minutes, while you focus on strategy.");
+  expect(h).toEqual(expect.arrayContaining(["Be the lead. Watch SalesMars close you.", "Questions, answered.", "Start free. Grow when it works."]));
+  // No uppercase kicker labels above headings.
+  expect(el.querySelector("main .eyebrow")).toBeNull();
+  // All four industries are stacked (no tabs), and the live demo form keeps its real fields.
+  expect([...el.querySelectorAll("#industries h3")].map(text)).toEqual(["For Consultants", "For Agencies", "For AI-native startups", "For Real estate"]);
+  ["d-phone", "d-email", "d-req"].forEach((id) => expect(el.querySelector(`#${id}`)).not.toBeNull());
+  expect(document.head.querySelector('meta[name="robots"]').getAttribute("content")).toBe("noindex");
+  act(() => root.unmount());
+  el.remove();
+});
