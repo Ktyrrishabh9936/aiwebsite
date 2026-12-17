@@ -103,12 +103,13 @@ function homeText() {
 /** Links every pre-rendered page carries, so crawlers can reach all of them. */
 function pageLinks() {
   const { AUDIENCE_PAGES } = siteData("pages.js");
-  return `<nav><a href="/">Home</a> · ${AUDIENCE_PAGES.map((p) => `<a href="/${p.slug}">${escape(p.nav)}</a>`).join(" · ")} · <a href="/pricing">Pricing</a> · <a href="/calculator">Lead loss calculator</a></nav>`;
+  return `<nav><a href="/">Home</a> · ${AUDIENCE_PAGES.map((p) => `<a href="/${p.slug}">${escape(p.nav)}</a>`).join(" · ")} · <a href="/pricing">Pricing</a> · <a href="/about">About</a> · <a href="/calculator">Lead loss calculator</a></nav>`;
 }
 
 /** Pre-rendered text for the other site pages (same words the page shows), placed in #root and replaced by React on load. */
 function pageText(route) {
-  const { AUDIENCE_PAGES, PRICING_PAGE } = siteData("pages.js");
+  const { AUDIENCE_PAGES, PRICING_PAGE, ABOUT_PAGE, CALL_COSTS } = siteData("pages.js");
+  const { COMPANY } = siteData("company.js");
   const { FAQS } = siteData("content.js");
   const e = escape;
   const faq = `<section><h2>Questions, answered.</h2>${FAQS.map(([q, a]) => `<h3>${e(q)}</h3><p>${e(a)}</p>`).join("")}</section>`;
@@ -118,7 +119,9 @@ function pageText(route) {
   if (audience) {
     body = `<h1>${e(audience.h1.join(" "))}</h1><p>${e(audience.lead)}</p>${audience.points.map(([t, d]) => `<h2>${e(t)}</h2><p>${e(d)}</p>`).join("")}${steps}${faq}`;
   } else if (route === "pricing") {
-    body = `<h1>${e(PRICING_PAGE.h1.join(" "))}</h1><p>${e(PRICING_PAGE.lead)}</p><p>Plans: Free, Growth, Growth Pro and Custom. Prices are shown in your currency.</p>${faq}`;
+    body = `<h1>${e(PRICING_PAGE.h1.join(" "))}</h1><p>${e(PRICING_PAGE.lead)}</p><p>Plans: Free, Growth, Growth Pro and Custom. Prices are shown in your currency.</p><section><h2>What a call costs at the voice providers.</h2>${CALL_COSTS.rows.map(([n, p, t]) => `<h3>${e(n)}: ${e(p)}</h3><p>${e(t)}</p>`).join("")}<p>${e(CALL_COSTS.example)} Prices checked on ${e(CALL_COSTS.checked)}; GST extra.</p></section>${faq}`;
+  } else if (route === "about") {
+    body = `<h1>${e(ABOUT_PAGE.h1.join(" "))}</h1><p>${e(ABOUT_PAGE.lead)}</p>${ABOUT_PAGE.points.map(([t, d]) => `<h2>${e(t)}</h2><p>${e(d)}</p>`).join("")}<h2>Talk to the team</h2><p>${e(COMPANY.tradeName)}, a brand of ${e(COMPANY.legalName)}. Office: ${e(COMPANY.operationalAddress)}. SalesMars support: ${e(COMPANY.email)}. Phone: ${e(COMPANY.phone)}.</p>`;
   } else if (route === "calculator") {
     body = "<h1>How much do slow replies cost you?</h1><p>Leads called within 5 minutes are far more likely to qualify. Put in your numbers to see what waiting costs each month.</p>";
   } else {
@@ -150,8 +153,8 @@ function homeHtml(base) {
 
 /** All pre-rendered routes: the fixed pages above plus the audience pages and /pricing from src/site/lib/pages.js. */
 function allPages() {
-  const { AUDIENCE_PAGES, PRICING_PAGE } = siteData("pages.js");
-  return [...AUDIENCE_PAGES.map((p) => [p.slug, p.title, p.description]), ["pricing", PRICING_PAGE.title, PRICING_PAGE.description], ...PAGES];
+  const { AUDIENCE_PAGES, PRICING_PAGE, ABOUT_PAGE } = siteData("pages.js");
+  return [...AUDIENCE_PAGES.map((p) => [p.slug, p.title, p.description]), ["pricing", PRICING_PAGE.title, PRICING_PAGE.description], ["about", ABOUT_PAGE.title, ABOUT_PAGE.description], ...PAGES];
 }
 
 function subpageHtml(base, route, title, description) {

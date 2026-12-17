@@ -347,8 +347,9 @@ export function Footer({ game = true }) {
           </nav>))}
         <div className="flex flex-col gap-2.5">
           <p className="text-[12px] font-semibold tracking-[0.08em] text-site-ivory">COMPANY</p>
+          <Link href="/about" className="hover:text-site-amber">About SalesMars</Link>
           <SetupButton subject="Contact" className="text-left hover:text-site-amber">Contact us</SetupButton>
-          <a href={`mailto:${COMPANY.email}`} className="hover:text-site-amber">{COMPANY.email}</a>
+          <a href={`mailto:${COMPANY.email}`} className="hover:text-site-amber">SalesMars support: {COMPANY.email}</a>
           <a href={`tel:${COMPANY.phone.replace(/\s/g, "")}`} className="hover:text-site-amber">{COMPANY.phone}</a>
           <p className="leading-5">{COMPANY.operationalAddress}</p>
         </div>

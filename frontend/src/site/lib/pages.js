@@ -85,3 +85,28 @@ export const PRICING_PAGE = {
   h1: ["Start free.", "Grow when it works."],
   lead: "Start with 5 AI calls on us, then keep your CRM and AI Manager free. Upgrade when you want SalesMars calling every lead.",
 };
+
+// What a call costs at the voice providers (site audit, fix 6). Public list prices read from the providers' own
+// pricing pages on 17 December 2026; GST extra. The providers bill these directly, SalesMars adds nothing on top.
+export const CALL_COSTS = {
+  checked: "17 December 2026",
+  rows: [
+    ["AI voice agent (Sarvam)", "₹3.00 to ₹3.50 a minute", "Speech recognition, the AI model and the voice are all in this rate. Pay as you go is ₹3.50; prepaid plans go down to ₹3.00. Unanswered and busy calls are free.", "https://www.sarvam.ai/products/voice-agents/pricing"],
+    ["Phone line in India (Plivo)", "₹0.38 a minute", "Domestic calls, billed in 30-second pulses. An Indian number is ₹200 a month and needs your company’s incorporation certificate and GST.", "https://www.plivo.com/voice/pricing/in/"],
+    ["Phone line in the US (Plivo)", "$0.0115 a minute", "Outbound local calls. A US local number is $0.50 a month.", "https://www.plivo.com/voice/pricing/us/"],
+  ],
+  example: "Example in India: a 2-minute qualification call costs about ₹6.76 to ₹7.76 (voice agent plus phone line), before GST.",
+};
+
+// /about: who makes SalesMars (site audit, trust). Facts only, from company.js and the product itself.
+export const ABOUT_PAGE = {
+  title: "About SalesMars · AI sales team by Arevei",
+  description: "SalesMars is an AI sales team that calls and qualifies every new lead within 5 minutes. Built by Arevei (Shakyawar Mediatech LLP) in Greater Noida, India.",
+  h1: ["About SalesMars.", "An AI sales team, built in India."],
+  lead: "SalesMars calls every new lead within 5 minutes, asks your qualifying questions and hands you the ones ready to buy, with a call summary. It is made by Arevei, a brand of Shakyawar Mediatech LLP.",
+  points: [
+    ["What it does", "Calls and qualifies leads from your ads, website forms and sheets, keeps a CRM of every lead, and sends follow-ups. You approve anything important first."],
+    ["How calls work", "Calls run on Sarvam AI voice agents and Plivo phone numbers. You can start with 5 free AI calls and connect your own voice agent on a paid plan."],
+    ["Who it is for", "Agency founders, real estate teams, consultants and coaches, and AI-native startups that get more enquiries than they can call themselves."],
+  ],
+};

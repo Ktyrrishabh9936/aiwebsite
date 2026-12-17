@@ -65,12 +65,31 @@ test("audience pages: own h1, India page priced in rupees with a +91 demo, links
   expect(text(el.querySelector("h1"))).toBe("Every lead called in 5 minutes, priced in rupees for Indian businesses.");
   expect(el.querySelector('select[aria-label="Country code"]').value).toBe("IN");
   expect(el.textContent).toContain("₹5,000");
-  expect([...el.querySelectorAll('nav[aria-label="SalesMars for other teams"] a')].map((a) => a.getAttribute("href"))).toEqual(["/agencies", "/real-estate", "/consultants", "/startups", "/pricing"]);
+  expect([...el.querySelectorAll('nav[aria-label="SalesMars for other teams"] a')].map((a) => a.getAttribute("href"))).toEqual(["/agencies", "/real-estate", "/consultants", "/startups", "/pricing", "/about"]);
   expect(document.head.querySelector('link[rel="canonical"]').getAttribute("href")).toMatch(/\/india$/);
   await act(async () => root.render(<AudiencePage slug="agencies" />));
   expect(text(el.querySelector("h1"))).toMatch(/^You’re on client calls all day\./);
   await act(async () => root.render(<PricingPage />));
   expect(text(el.querySelector("h1"))).toBe("Start free. Grow when it works.");
+  expect(text(el.querySelector("#costh"))).toBe("What a call costs at the voice providers.");
+  expect(el.textContent).toContain("₹0.38 a minute");
+  expect(el.querySelector('a[href="https://www.sarvam.ai/products/voice-agents/pricing"]')).not.toBeNull();
+  act(() => root.unmount());
+  el.remove();
+});
+
+test("/about names the company, office and SalesMars support", async () => {
+  // eslint-disable-next-line global-require
+  const { AboutPage } = require("./AudiencePage");
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  const el = document.createElement("div");
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  await act(async () => root.render(<AboutPage />));
+  expect(text(el.querySelector("h1"))).toBe("About SalesMars. An AI sales team, built in India.");
+  expect(el.textContent).toContain("Shakyawar Mediatech LLP");
+  expect(el.querySelector('a[href="mailto:support@arevei.com"]')).not.toBeNull();
+  expect(document.head.querySelector('link[rel="canonical"]').getAttribute("href")).toMatch(/\/about$/);
   act(() => root.unmount());
   el.remove();
 });
