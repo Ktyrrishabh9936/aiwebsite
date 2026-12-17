@@ -29,8 +29,7 @@ export function Hero() {
         <p className="v3-lead">SalesMars is an AI sales team for busy founders. It calls every new lead, asks your questions, follows up and moves deals through your pipeline, day and night.</p>
         <div className="acts">
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-end lg:flex-nowrap">
-            <a href="#live-demo" className="v3-btn v3-sec-btn"><span className="v3-live-dot" aria-hidden="true" />Live demo</a>
-            <a href="/calculator" className="v3-btn v3-sec-btn">Calculate your lead loss</a>
+            <a href="#live-demo" className="v3-btn v3-sec-btn"><span className="v3-live-dot" aria-hidden="true" />Get a demo call now</a>
             <SignupLink plan="free" className="v3-btn v3-pri">Start free: 5 AI calls included<Arrow /></SignupLink>
           </div>
           <p className="text-[14px] text-[var(--v-muted)]">Works on web and on your phone. Set up in about 5 minutes.</p>
@@ -86,12 +85,12 @@ export function ProductVideo() {
 
 /* 03 SUPERINTELLIGENCE: the orbit moment, then the app preview. */
 export function Superintelligence() {
-  return (<OrbitSection title={<h2 id="super" className="v3-h2 mx-auto mb-4 max-w-[900px]">Run your sales pipeline <span className="dim">the Superintelligence way.</span></h2>}>
+  return (<OrbitSection tagline="It runs your pipeline day and night, even when you’re not watching" title={<h2 id="super" className="v3-h2 mx-auto mb-4 max-w-[900px]">More deals from the leads you already have, <span className="dim">and hours back every week.</span></h2>}>
     <div className="wrap relative pb-4">
       <div className="flex flex-col gap-6 pb-14 lg:flex-row lg:items-end lg:justify-between">
         <p className="v3-lead max-w-[620px]">SalesMars doesn’t just track your leads. It understands your business, builds your sales strategy, drives execution, and keeps your pipeline moving, even when you’re not watching.</p>
         <div className="flex flex-none flex-col gap-3 sm:flex-row">
-          <SignupLink plan="free" className="v3-btn v3-pri">Get Early Access</SignupLink>
+          <SignupLink plan="free" className="v3-btn v3-pri">Start free</SignupLink>
           <a href="#how-it-works" className="v3-btn v3-sec-btn">Explore SalesMars</a>
         </div>
       </div>
@@ -222,7 +221,7 @@ export function Crew() {
 
 /* 09 INDUSTRIES: every industry stacked, image side alternating */
 const INDUSTRIES = [
-  ["consultants", "Consultants", "Spend your time with students, not chasing enquiries.", ["Discovery calls booked only with prospects who have the budget and the need.", "Every enquiry called back within minutes, even while you’re with a student.", "A short brief before each call: their goals, budget and timeline."], "A consultant in a red jacket and helmet at a table, checking a qualified lead on a phone"],
+  ["consultants", "Consultants", "Spend your time with clients, not chasing enquiries.", ["Discovery calls booked only with prospects who have the budget and the need.", "Every enquiry called back within minutes, even while you’re with a client.", "A short brief before each call: their goals, budget and timeline."], "A consultant in a red jacket and helmet at a table, checking a qualified lead on a phone"],
   ["agencies", "Agencies", "Keep the team on client work while leads still get a fast reply.", ["Every enquiry from your site and ads qualified before it reaches your calendar.", "Leads, discovery calls, proposals and projects in one pipeline.", "Follow-ups shared across the team, so nothing slips between people."], "An agency founder in a helmet at a conference table with the team working around them"],
   ["ai-native", "AI-native startups", "Sell like a full sales team before you hire one.", ["Demo requests called back in minutes, not tomorrow.", "Leads scored on fit and intent, so founders only take the right calls.", "Daily numbers on calls, meetings and conversion, in one view."], "A founder in a helmet at a desk with several monitors and laptops"],
   ["real-estate", "Real estate", "Reach buyers while they’re still deciding.", ["Portal and ad enquiries qualified on budget, location and timeline.", "Site visits booked straight into your team’s calendar.", "Listings, showings, offers and closing tracked in one pipeline."], "A real estate agent in a helmet standing with arms crossed in front of a tower project model"],

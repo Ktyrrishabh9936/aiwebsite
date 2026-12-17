@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { track } from "../lib/track";
 import { leadLoss, RESPONSE_TIMES } from "../lib/calculator";
 import { REGIONS, regionFor } from "../lib/pricing";
 import { SignupLink } from "../components/Links";
@@ -16,7 +17,9 @@ export function Calculator({ country }) {
   const [response, setResponse] = useState("2h");
   const r = leadLoss({ leads, dealValue: deal, closeRatePct: rate, response });
   const money = (n) => new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: 0 }).format(n);
-  const num = (set) => (e) => set(e.target.value === "" ? 0 : Number(e.target.value));
+  const used = useRef(false);
+  const touch = () => { if (!used.current) { used.current = true; track("calculator_used", { currency }); } };
+  const num = (set) => (e) => { touch(); set(e.target.value === "" ? 0 : Number(e.target.value)); };
   // Bars share one scale: the improved rate (max 50%) fills the track.
   const scale = Math.max(r.fastRatePct, r.currentRatePct, 1);
   return (<section id="calculator" aria-labelledby="calc-h" className="v3-sec border-y border-site-hover bg-site-bg2">
@@ -31,7 +34,7 @@ export function Calculator({ country }) {
           <div className="v3-fld"><label htmlFor="c-rate">Leads that become customers today (%)</label>
             <input id="c-rate" className="v3-ctl tabular-nums" type="number" inputMode="decimal" min={0} max={100} step="0.5" value={rate || ""} onChange={num(setRate)} /></div>
           <div className="v3-fld"><label htmlFor="c-resp">How fast you usually reply</label>
-            <select id="c-resp" className="v3-ctl" value={response} onChange={(e) => setResponse(e.target.value)}>
+            <select id="c-resp" className="v3-ctl" value={response} onChange={(e) => { touch(); setResponse(e.target.value); }}>
               {RESPONSE_TIMES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
             </select></div>
           <p className="col-span-full border-t border-[var(--v-line)] pt-5 text-[13px] leading-5 text-[var(--v-muted)]">

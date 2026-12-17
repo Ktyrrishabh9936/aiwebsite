@@ -6,7 +6,7 @@ import { Logo } from "./Robots";
 // "/#…" so the links also work from other pages (calculator, legal pages).
 const LINKS = [
     ["/", "Home"], ["/#how-it-works", "How it works"], ["/#live-demo", "Live demo"], ["/#industries", "Industries"],
-    ["/#pricing", "Pricing"], ["/#faq", "FAQ"],
+    ["/pricing", "Pricing"], ["/#faq", "FAQ"],
 ];
 export function Nav() {
     const [open, setOpen] = useState(false);

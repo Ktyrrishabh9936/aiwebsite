@@ -13,11 +13,18 @@ Qualify every lead in 5 minutes, while you focus on strategy. SalesMars (by Arev
 
 ## Plans
 - Free trial: 5 AI calls, no setup needed.
-- Free, Growth and Growth Pro plans. See https://salesmars.si/#pricing for current prices.
+- Free, Growth and Growth Pro plans. See https://salesmars.si/pricing for current prices.
+- Paid plans connect your own voice agent: SalesMars works with Sarvam AI voice agents and Plivo phone numbers.
 
 ## Pages
 - [Home](https://salesmars.si/): product overview, live demo, pricing and FAQ
 - [Lead loss calculator](https://salesmars.si/calculator): how much revenue slow replies cost each month
+- [Pricing](https://salesmars.si/pricing): Free, Growth, Growth Pro and Custom plans, shown in your currency
+- [For agencies](https://salesmars.si/agencies): enquiries from your site and ads called and qualified in 5 minutes
+- [For real estate](https://salesmars.si/real-estate): portal and ad enquiries qualified on budget, location and timeline; site visits booked
+- [For consultants](https://salesmars.si/consultants): discovery calls only with prospects who have the budget and the need
+- [For AI-native startups](https://salesmars.si/startups): demo requests called in minutes, leads scored on fit and intent
+- [For India](https://salesmars.si/india): plans in rupees with GST, live demo on +91 numbers
 - [Start free](https://salesmars.si/register)
 
 ## FAQ

@@ -15,7 +15,7 @@ const CX = 50, CY = 54, RX = 43, RY = 30;
 const noop = () => () => { };
 const readReduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** Scroll-pinned orbit: as the page scrolls, the six capabilities revolve round the planet and the front one is described. */
-export function OrbitSection({ children, title }) {
+export function OrbitSection({ children, title, tagline }) {
     const reduced = useSyncExternalStore(noop, readReduced, () => false);
     const ref = useRef(null);
     const [t, setT] = useState(0); // 0 .. N-1: which item is at the front (fractional while turning)
@@ -58,7 +58,7 @@ export function OrbitSection({ children, title }) {
             </h2>)}
             <p className="mx-auto mb-5 hidden max-w-[560px] sm:flex items-center justify-center gap-3 text-[15px] text-site-sub md:text-lg">
               <span aria-hidden="true" className="hidden h-px w-12 bg-site-line sm:block"/>
-              More than a CRM: your always-on Sales Brain
+              {tagline ?? "More than a CRM: your always-on Sales Brain"}
               <span aria-hidden="true" className="hidden h-px w-12 bg-site-line sm:block"/>
             </p>
             <div className="mx-auto hidden items-center gap-4 text-[13px] font-medium text-site-sub sm:inline-flex md:text-sm">

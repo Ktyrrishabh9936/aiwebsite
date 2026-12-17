@@ -80,7 +80,7 @@ function homeText() {
   const e = escape;
   const sections = [
     ["Watch SalesMars work a lead from start to finish.", []],
-    ["Run your sales pipeline the Superintelligence way.", ["SalesMars doesn’t just track your leads. It understands your business, builds your sales strategy, drives execution, and keeps your pipeline moving, even when you’re not watching."]],
+    ["More deals from the leads you already have, and hours back every week.", ["SalesMars doesn’t just track your leads. It understands your business, builds your sales strategy, drives execution, and keeps your pipeline moving, even when you’re not watching."]],
     ["You don’t have a lead problem. You have a response-time problem.", ["Leads arrive when you’re busy: in a client meeting, on a call, or asleep.", "Follow-ups slip through: WhatsApp messages, spreadsheets and scattered notes.", "You can’t see where deals stall."]],
     ["How much do slow replies cost you?", ["Leads called within 5 minutes are far more likely to qualify. The lead loss calculator shows what waiting costs each month."]],
     ["From new lead to qualified in minutes.", ["A lead comes in from your ads, website form or sheet.", "The AI calls within minutes, in your business’s name, day or night.", "It asks your questions: budget, timeline, need, decision-maker.", "You get the hot ones: qualified leads land in your pipeline with a call summary."]],
@@ -92,11 +92,52 @@ function homeText() {
   ];
   const body = [
     `<h1>${e(HERO_LINE)}</h1>`, `<p>${e(DESCRIPTION)}</p>`,
-    `<p><a href="/register?plan=free">Start free: 5 AI calls included</a> · <a href="/calculator">Calculate your lead loss</a></p>`,
+    `<p><a href="/register?plan=free">Start free: 5 AI calls included</a> · <a href="#live-demo">Get a demo call now</a></p>`,
     ...sections.map(([h, ps]) => `<section><h2>${e(h)}</h2>${ps.map((p) => `<p>${e(p)}</p>`).join("")}</section>`),
     `<section><h2>Questions, answered.</h2>${FAQS.map(([q, a]) => `<h3>${e(q)}</h3><p>${e(a)}</p>`).join("")}</section>`,
+    pageLinks(),
   ].join("");
   return `<div id="seo-home" style="position:absolute;left:-10000px;top:0;width:1px;height:1px;overflow:hidden">${body}</div>`;
+}
+
+/** Links every pre-rendered page carries, so crawlers can reach all of them. */
+function pageLinks() {
+  const { AUDIENCE_PAGES } = siteData("pages.js");
+  return `<nav><a href="/">Home</a> · ${AUDIENCE_PAGES.map((p) => `<a href="/${p.slug}">${escape(p.nav)}</a>`).join(" · ")} · <a href="/pricing">Pricing</a> · <a href="/calculator">Lead loss calculator</a></nav>`;
+}
+
+/** Pre-rendered text for the other site pages (same words the page shows), placed in #root and replaced by React on load. */
+function pageText(route) {
+  const { AUDIENCE_PAGES, PRICING_PAGE } = siteData("pages.js");
+  const { FAQS } = siteData("content.js");
+  const e = escape;
+  const faq = `<section><h2>Questions, answered.</h2>${FAQS.map(([q, a]) => `<h3>${e(q)}</h3><p>${e(a)}</p>`).join("")}</section>`;
+  const steps = "<section><h2>From new lead to qualified in minutes.</h2><p>A lead comes in from your ads, website form or sheet. The AI calls within minutes. It asks your questions. You get the hot ones, with a call summary.</p></section>";
+  let body = "";
+  const audience = AUDIENCE_PAGES.find((p) => p.slug === route);
+  if (audience) {
+    body = `<h1>${e(audience.h1.join(" "))}</h1><p>${e(audience.lead)}</p>${audience.points.map(([t, d]) => `<h2>${e(t)}</h2><p>${e(d)}</p>`).join("")}${steps}${faq}`;
+  } else if (route === "pricing") {
+    body = `<h1>${e(PRICING_PAGE.h1.join(" "))}</h1><p>${e(PRICING_PAGE.lead)}</p><p>Plans: Free, Growth, Growth Pro and Custom. Prices are shown in your currency.</p>${faq}`;
+  } else if (route === "calculator") {
+    body = "<h1>How much do slow replies cost you?</h1><p>Leads called within 5 minutes are far more likely to qualify. Put in your numbers to see what waiting costs each month.</p>";
+  } else {
+    return "";
+  }
+  return `<div style="position:absolute;left:-10000px;top:0;width:1px;height:1px;overflow:hidden">${body}${pageLinks()}</div>`;
+}
+
+/** English for everyone at /, English for India at /india. */
+function hreflang() {
+  return `<link rel="alternate" hreflang="en" href="${SITE}/" /><link rel="alternate" hreflang="en-IN" href="${SITE}/india" /><link rel="alternate" hreflang="x-default" href="${SITE}/" />`;
+}
+
+/** Every public page with today's build date. Login, signup and the app are not listed. */
+function sitemap(routes) {
+  const day = new Date().toISOString().slice(0, 10);
+  const pri = { "": "1.0", pricing: "0.9", calculator: "0.7", privacy: "0.3", terms: "0.3", "data-policy": "0.3" };
+  const urls = ["", ...routes].map((r) => `  <url><loc>${SITE}/${r}</loc><lastmod>${day}</lastmod><priority>${pri[r] ?? "0.8"}</priority></url>`).join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
 }
 
 /** Home (build/index.html, also the shell for app routes): crawlable text and full structured data. */
@@ -104,18 +145,31 @@ function homeHtml(base) {
   if (!base.includes('<div id="root"></div>')) throw new Error("seo-pages: empty #root not found in index.html");
   // Vercel serves this same file for app routes; there the home-only text and entries remove themselves before anything renders.
   const onlyHome = `<script>if(location.pathname!=="/"){var h=document.getElementById("seo-home");if(h)h.remove();document.querySelectorAll("script[data-home]").forEach(function(n){n.remove()})}</script>`;
-  return base.replace("</head>", `${jsonLd(true)}</head>`).replace('<div id="root"></div>', `<div id="root">${homeText()}</div>${onlyHome}`);
+  return base.replace("</head>", `${jsonLd(true)}${hreflang()}</head>`).replace('<div id="root"></div>', `<div id="root">${homeText()}</div>${onlyHome}`);
+}
+
+/** All pre-rendered routes: the fixed pages above plus the audience pages and /pricing from src/site/lib/pages.js. */
+function allPages() {
+  const { AUDIENCE_PAGES, PRICING_PAGE } = siteData("pages.js");
+  return [...AUDIENCE_PAGES.map((p) => [p.slug, p.title, p.description]), ["pricing", PRICING_PAGE.title, PRICING_PAGE.description], ...PAGES];
+}
+
+function subpageHtml(base, route, title, description) {
+  const extra = jsonLd(false) + (route === "india" ? hreflang() : "");
+  return pageHtml(base, route, title, description).replace("</head>", `${extra}</head>`).replace('<div id="root"></div>', `<div id="root">${pageText(route)}</div>`);
 }
 
 function main() {
   const base = fs.readFileSync(path.join(BUILD, "index.html"), "utf8");
-  for (const [route, title, description] of PAGES) {
+  const pages = allPages();
+  for (const [route, title, description] of pages) {
     fs.mkdirSync(path.join(BUILD, route), { recursive: true });
-    fs.writeFileSync(path.join(BUILD, route, "index.html"), pageHtml(base, route, title, description).replace("</head>", `${jsonLd(false)}</head>`));
+    fs.writeFileSync(path.join(BUILD, route, "index.html"), subpageHtml(base, route, title, description));
   }
   fs.writeFileSync(path.join(BUILD, "index.html"), homeHtml(base));
-  console.log(`seo-pages: wrote ${PAGES.length} pages and the home page text`);
+  fs.writeFileSync(path.join(BUILD, "sitemap.xml"), sitemap(pages.map(([r]) => r)));
+  console.log(`seo-pages: wrote ${pages.length} pages, the home page text and the sitemap`);
 }
 
 if (require.main === module) main();
-module.exports = { pageHtml, homeHtml, jsonLd, siteData, PAGES };
+module.exports = { pageHtml, homeHtml, subpageHtml, jsonLd, siteData, sitemap, allPages, PAGES };

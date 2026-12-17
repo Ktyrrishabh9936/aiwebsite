@@ -12,6 +12,8 @@ import TimezoneBoundary from "./components/TimezoneBoundary";
 const SiteLayout = lazy(() => import("./site/SiteLayout"));
 const SiteHomeOld = lazy(() => import("./site/pages/Home"));
 const SiteHomePreview = lazy(() => import("./site/refined/RefinedHome"));
+const SiteAudience = lazy(() => import("./site/v3/AudiencePage"));
+const SitePricing = lazy(() => import("./site/v3/AudiencePage").then((m) => ({ default: m.PricingPage })));
 const SiteNotFound = lazy(() => import("./site/pages/NotFound"));
 const SiteHomeV3 = lazy(() => import("./site/v3/V3Home"));
 const SiteCalculator = lazy(() => import("./site/pages/CalculatorPage"));
@@ -122,6 +124,8 @@ function App() {
                 <Route path="/privacy" element={<Privacy />} />
                 <Route path="/data-policy" element={<DataPolicy />} />
                 <Route path="/demo/:id" element={<SiteDemo />} />
+                {["agencies", "real-estate", "consultants", "startups", "india"].map((slug) => <Route key={slug} path={`/${slug}`} element={<SiteAudience slug={slug} />} />)}
+                <Route path="/pricing" element={<SitePricing />} />
                 <Route path="*" element={<SiteNotFound />} />
               </Route>
               <Route path="/signup" element={<SignupRedirect />} />

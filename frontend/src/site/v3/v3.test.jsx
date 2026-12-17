@@ -53,3 +53,37 @@ test("on / the v3 page is indexable", async () => {
   act(() => root.unmount());
   el.remove();
 });
+
+test("audience pages: own h1, India page priced in rupees with a +91 demo, links to the other pages", async () => {
+  // eslint-disable-next-line global-require
+  const { default: AudiencePage, PricingPage } = require("./AudiencePage");
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  const el = document.createElement("div");
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  await act(async () => root.render(<AudiencePage slug="india" />));
+  expect(text(el.querySelector("h1"))).toBe("Every lead called in 5 minutes, priced in rupees for Indian businesses.");
+  expect(el.querySelector('select[aria-label="Country code"]').value).toBe("IN");
+  expect(el.textContent).toContain("₹5,000");
+  expect([...el.querySelectorAll('nav[aria-label="SalesMars for other teams"] a')].map((a) => a.getAttribute("href"))).toEqual(["/agencies", "/real-estate", "/consultants", "/startups", "/pricing"]);
+  expect(document.head.querySelector('link[rel="canonical"]').getAttribute("href")).toMatch(/\/india$/);
+  await act(async () => root.render(<AudiencePage slug="agencies" />));
+  expect(text(el.querySelector("h1"))).toMatch(/^You’re on client calls all day\./);
+  await act(async () => root.render(<PricingPage />));
+  expect(text(el.querySelector("h1"))).toBe("Start free. Grow when it works.");
+  act(() => root.unmount());
+  el.remove();
+});
+
+test("audit copy fixes on the home page", async () => {
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  const el = document.createElement("div");
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  await act(async () => root.render(<V3Home />));
+  expect(el.textContent).not.toMatch(/student/i);
+  expect(el.textContent).not.toContain("Get Early Access");
+  expect(el.textContent).toContain("Get a demo call now");
+  act(() => root.unmount());
+  el.remove();
+});

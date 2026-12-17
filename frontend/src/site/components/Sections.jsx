@@ -331,11 +331,12 @@ export function FinalCta() {
 }
 export function Footer({ game = true }) {
     const cols = [
-        ["Product", [["Live demo", "/#live-demo"], ["Pricing", "/#pricing"], ["Lead loss calculator", "/calculator"], ["FAQ", "/#faq"], ["Start free", "/register?plan=free"]]],
+        ["Product", [["Live demo", "/#live-demo"], ["Pricing", "/pricing"], ["Lead loss calculator", "/calculator"], ["FAQ", "/#faq"], ["Start free", "/register?plan=free"]]],
+        ["Solutions", [["Agencies", "/agencies"], ["Real estate", "/real-estate"], ["Consultants", "/consultants"], ["AI-native startups", "/startups"], ["India", "/india"]]],
         ["Legal", [["Privacy policy", "/privacy"], ["Terms of service", "/terms"], ["Data policy", "/data-policy"]]],
     ];
     return (<footer className="border-t border-site-hover">
-      <div className="wrap grid gap-10 py-12 text-[13px] text-site-sub md:grid-cols-[1.6fr_1fr_1fr_1.2fr]">
+      <div className="wrap grid gap-10 py-12 text-[13px] text-site-sub md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1.3fr]">
         <div className="flex flex-col gap-3">
           <span className="flex items-center gap-2 text-[15px] font-bold text-site-ivory"><Logo size={20}/>SalesMars</span>
           <p className="max-w-[300px] leading-5">AI sales team that calls and qualifies every lead in 5 minutes.</p>

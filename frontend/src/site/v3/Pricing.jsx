@@ -46,7 +46,7 @@ export function Pricing({ country }) {
           <SetupButton className="btn-sec h-11 !border-site-mars px-[18px] text-sm font-semibold">Get a quote</SetupButton>
         </div>
         <p className="mt-4 text-[13px] leading-5 text-site-sub">
-          Prices are shown for your country. Paid plans connect your own voice agent; calls are billed by your provider. Have a partner code? Add it at checkout.
+          Prices are shown for your country. Paid plans connect your own voice agent: SalesMars works with Sarvam AI voice agents and Plivo phone numbers, and those providers bill the calls. Have a partner code? Add it at checkout.
         </p>
       </div>
     </section>);
