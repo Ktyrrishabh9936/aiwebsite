@@ -50,18 +50,18 @@ export function OrbitSection({ children }) {
     };
     const item = ITEMS[active];
     return (<section aria-labelledby="super" className="relative overflow-x-clip border-t border-site-line">
-      <div ref={ref} className={reduced ? "" : "h-[400vh]"}>
+      <div ref={ref} className={reduced ? "" : "h-[340vh]"}>
         <div className={`${reduced ? "" : "sticky top-0 flex min-h-dvh flex-col justify-center"} wrap py-10 md:py-12`}>
           <div className="text-center">
-            <h2 id="super" className="mx-auto mb-3 max-w-[900px] text-[26px] font-medium leading-[1.12] sm:text-[32px] tracking-[-0.04em] md:text-[56px] md:leading-[1.06]">
-              Run Your Sales Pipeline the <span className="bg-gradient-to-r from-site-mars to-site-amber bg-clip-text text-transparent">Superintelligence</span> Way
+            <h2 id="super" className="mx-auto mb-3 max-w-[900px] text-[28px] font-medium leading-[1.1] tracking-[-0.03em] sm:text-[34px] md:text-[52px] md:leading-[1.05] md:tracking-[-0.035em]">
+              Run Your Sales Pipeline the <span className="text-site-mars">Superintelligence</span> Way
             </h2>
             <p className="mx-auto mb-5 hidden max-w-[560px] sm:flex items-center justify-center gap-3 text-[15px] text-site-sub md:text-lg">
               <span aria-hidden="true" className="hidden h-px w-12 bg-site-line sm:block"/>
               More than a CRM: your always-on Sales Brain
               <span aria-hidden="true" className="hidden h-px w-12 bg-site-line sm:block"/>
             </p>
-            <div className="mx-auto hidden items-center gap-4 rounded-full sm:inline-flex border border-site-line px-5 py-2.5 text-[13px] font-medium text-site-sub md:text-sm">
+            <div className="mx-auto hidden items-center gap-4 text-[13px] font-medium text-site-sub sm:inline-flex md:text-sm">
               <span className="flex items-center gap-2"><svg width="22" height="14" viewBox="0 0 30 16" fill="none" stroke="#FF9A30" strokeWidth="2.2" aria-hidden="true"><path d="M15 8c-3-4-5.5-6-8.5-6a6 6 0 0 0 0 12c3 0 5.5-2 8.5-6zm0 0c3 4 5.5 6 8.5 6a6 6 0 0 0 0-12c-3 0-5.5 2-8.5 6z"/></svg>Runs 24×7</span>
               <span aria-hidden="true" className="h-5 w-px bg-site-line"/>
               <span className="flex items-center gap-2"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FF9A30" strokeWidth="2" aria-hidden="true"><path d="M12 2c.6 5 2.5 8.5 10 10-7.5 1.5-9.4 5-10 10-.6-5-2.5-8.5-10-10 7.5-1.5 9.4-5 10-10z"/></svg>Works even when you’re not watching</span>
@@ -80,7 +80,7 @@ export function OrbitSection({ children }) {
             const x = CX + RX * Math.cos(th), y = CY + RY * Math.sin(th);
             const on = i === active;
             return (<div key={it.b} className="absolute" style={{ left: `${x}%`, top: `${y}%`, zIndex: depth < -0.15 ? 1 : 4, opacity: 0.45 + 0.55 * ((depth + 1) / 2), transform: `translate(-50%,-50%) scale(${0.72 + 0.28 * ((depth + 1) / 2)})` }}>
-                    <div className={`flex h-14 w-14 items-center justify-center rounded-full border bg-site-space text-site-amber transition-shadow md:h-[68px] md:w-[68px] ${on ? "border-site-amber shadow-[0_0_20px_rgba(255,154,48,0.35)]" : "border-site-mars/50"}`}>
+                    <div className={`flex h-14 w-14 items-center justify-center rounded-full border bg-site-space text-site-amber transition-colors duration-200 md:h-[68px] md:w-[68px] ${on ? "border-site-amber bg-site-elevated" : "border-site-mars/50"}`}>
                       {it.icon}
                     </div>
                     <p className="absolute left-1/2 top-[calc(100%+6px)] hidden w-[130px] -translate-x-1/2 text-center text-[13px] font-medium leading-[17px] sm:block">
@@ -92,12 +92,12 @@ export function OrbitSection({ children }) {
 
             {/* The item at the front, plus every item so none are missed */}
             {!reduced && (<div className="order-first border-t border-site-line pt-4 text-center md:pt-6 lg:order-none lg:text-left">
-                <p className="text-[12px] font-semibold tracking-[0.12em] text-site-amber">{String(active + 1).padStart(2, "0")} / {String(N).padStart(2, "0")} · KEEP SCROLLING</p>
+                <p className="rf-label tabular-nums">{String(active + 1).padStart(2, "0")} / {String(N).padStart(2, "0")} · KEEP SCROLLING</p>
                 <p key={active} className="rise mt-1 text-lg font-medium tracking-[-0.02em] md:text-xl">{item.a} <span className="text-site-amber">{item.b}</span></p>
                 <p key={`d${active}`} className="rise mt-1.5 min-h-[66px] sm:min-h-[44px] text-[14px] leading-[22px] text-site-sub md:text-[15px]">{item.text}</p>
-                <ol aria-label="All capabilities" className="mt-4 flex justify-center gap-2 lg:flex-col lg:gap-1">
+                <ol aria-label="All capabilities" className="mt-2 flex justify-center lg:mt-4 lg:flex-col lg:gap-1">
                   {ITEMS.map((it, i) => (<li key={it.b}>
-                      <button type="button" onClick={() => jump(i)} aria-current={i === active ? "step" : undefined} aria-label={`${it.a} ${it.b}`} className={`flex items-center gap-2.5 rounded-full text-left transition-colors lg:w-full lg:rounded-[6px] lg:px-3 lg:py-2 ${i === active ? "lg:bg-site-hover" : "lg:hover:bg-site-hover/60"}`}>
+                      <button type="button" onClick={() => jump(i)} aria-current={i === active ? "step" : undefined} aria-label={`${it.a} ${it.b}`} className={`flex h-11 w-7 items-center justify-center gap-2.5 rounded-full text-left transition-colors lg:h-auto lg:w-full lg:justify-start lg:rounded-[6px] lg:px-3 lg:py-2 ${i === active ? "lg:bg-site-hover" : "lg:hover:bg-site-hover/60"}`}>
                         <span className={`h-2.5 w-2.5 flex-none rounded-full ${i === active ? "bg-site-amber" : i < active ? "bg-site-mars/70" : "bg-site-line"}`}/>
                         <span className={`hidden text-sm lg:inline ${i === active ? "font-semibold text-site-ivory" : "text-site-sub"}`}>{it.a} {it.b}</span>
                       </button>
@@ -115,8 +115,7 @@ export function OrbitSection({ children }) {
 }
 function Planet() {
     return (<div className="absolute z-[2] aspect-square w-[50%] -translate-x-1/2 -translate-y-1/2 sm:w-[40%]" style={{ left: `${CX}%`, top: `${CY - 4}%` }}>
-      <div className="absolute inset-[-12%] rounded-full bg-[radial-gradient(circle,rgba(255,90,31,0.18),rgba(255,90,31,0)_65%)]"/>
-      <svg viewBox="0 0 200 200" className="relative h-full w-full">
+            <svg viewBox="0 0 200 200" className="relative h-full w-full">
         <defs>
           <radialGradient id="mBody" cx="35%" cy="30%" r="75%"><stop offset="0%" stopColor="#E8743A"/><stop offset="45%" stopColor="#B4441C"/><stop offset="80%" stopColor="#5A1D0B"/><stop offset="100%" stopColor="#1E0A05"/></radialGradient>
           <radialGradient id="mRim" cx="30%" cy="22%" r="80%"><stop offset="70%" stopColor="#FF9A30" stopOpacity="0"/><stop offset="100%" stopColor="#FF9A30" stopOpacity="0.55"/></radialGradient>
@@ -134,6 +133,6 @@ function Planet() {
 function Ring({ part }) {
     return (<svg viewBox="0 0 100 100" preserveAspectRatio="none" className={`absolute inset-0 h-full w-full ${part === "back" ? "z-[1]" : "z-[3]"}`}>
       <defs><clipPath id={`ring-${part}`}><rect x="0" y={part === "back" ? 0 : CY} width="100" height={part === "back" ? CY : 100 - CY}/></clipPath></defs>
-      <ellipse cx={CX} cy={CY} rx={RX} ry={RY} fill="none" stroke="#FF9A30" strokeOpacity={part === "back" ? 0.35 : 0.85} strokeWidth="1.5" vectorEffect="non-scaling-stroke" clipPath={`url(#ring-${part})`} style={{ filter: "drop-shadow(0 0 2px rgba(255,90,31,0.5))" }}/>
+      <ellipse cx={CX} cy={CY} rx={RX} ry={RY} fill="none" stroke="#FF9A30" strokeOpacity={part === "back" ? 0.35 : 0.85} strokeWidth="1.5" vectorEffect="non-scaling-stroke" clipPath={`url(#ring-${part})`}/>
     </svg>);
 }

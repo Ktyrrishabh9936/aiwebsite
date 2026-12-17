@@ -45,7 +45,7 @@ export function Pricing({ country }) {
 
         <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-y border-site-line py-6">
           <div>
-            <p className="mb-1 text-xs font-semibold tracking-[0.08em] text-site-amber">DONE-FOR-YOU SETUP</p>
+            <p className="rf-label mb-1.5">DONE-FOR-YOU SETUP</p>
             <p className="text-base leading-6"><b>Want it done for you?</b> <span className="text-site-sub">Our team sets up your whole campaign, end to end. Costs less on higher plans.</span></p>
           </div>
           <SetupButton className="btn-sec h-11 !border-site-mars px-[18px] text-sm font-semibold">Get a quote</SetupButton>
@@ -59,7 +59,7 @@ export function Pricing({ country }) {
 function Plan({ name, price, per, text, featured, children }) {
     return (<div className={`relative flex flex-col gap-4 p-6 ${featured ? "bg-site-elevated shadow-[inset_0_2px_0_#FF5A1F]" : "bg-site-surface"}`}>
       <div className="flex items-center justify-between gap-3"><h3 className="text-xl font-medium tracking-[-0.02em]">{name}</h3>{featured && <span className="rounded-full bg-site-mars px-2.5 py-0.5 text-[11px] font-semibold text-site-space">Recommended</span>}</div>
-      <p><span className="text-[34px] font-medium tracking-[-0.035em]">{price}</span>{per && <span className="text-sm text-site-sub"> /month</span>}</p>
+      <p><span className="text-[34px] font-medium tabular-nums tracking-[-0.035em]">{price}</span>{per && <span className="text-sm text-site-sub"> /month</span>}</p>
       <p className="text-sm leading-[21px] text-site-sub">{text}</p>
       {children}
     </div>);

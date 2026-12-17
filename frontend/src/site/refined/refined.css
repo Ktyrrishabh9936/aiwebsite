@@ -31,3 +31,48 @@
 
 /* Section rhythm close to the current py-16 / md:py-28. */
 .site .rf .rf-section { padding-block: clamp(64px, 6.5vw, 112px); }
+
+/* ---- Pass 2: taste / slop fixes ---- */
+.site .rf { --rf-ease: cubic-bezier(0.23, 1, 0.32, 1); }
+
+/* Headings never leave a one-word straggler; paragraphs avoid orphans. */
+.site .rf :is(h1, h2, h3) { text-wrap: balance; }
+.site .rf p, .site .rf li { text-wrap: pretty; }
+
+/* Kicker words stay, but as quiet type, not a shouting orange tag. Orange is kept for actions and the one emphasis per heading. */
+.site .rf .eyebrow { color: var(--color-sub); font-weight: 500; letter-spacing: 0.08em; font-size: 12px; margin-bottom: 14px; display: flex; align-items: center; gap: 10px; }
+.site .rf .eyebrow::before { content: ""; width: 16px; height: 1px; background: var(--color-mars); flex: none; }
+.site .rf .rf-label { font-size: 11px; line-height: 16px; font-weight: 500; letter-spacing: 0.08em; color: var(--color-sub); }
+
+/* One app/media frame style: hairline + the one soft shadow, 12px. */
+.site .rf .rf-frame { border-radius: 12px; box-shadow: inset 0 0 0 1px var(--rf-hair-strong), var(--rf-shadow); }
+
+/* Buttons: short, eased state changes; press feedback; no sticky hover on touch. */
+.site .rf .btn-pri, .site .rf .btn-sec { transition: background-color .18s var(--rf-ease), border-color .18s var(--rf-ease), transform .16s var(--rf-ease); }
+.site .rf .btn-pri:active, .site .rf .btn-sec:active { transform: scale(0.97); }
+@media (hover: none) { .site .rf .btn-pri:hover { background: var(--color-mars); } .site .rf .btn-sec:hover { background: transparent; border-color: var(--rf-hair-strong); } }
+.site .rf .rf-play { transition: transform .2s var(--rf-ease); }
+@media (hover: hover) { .site .rf button:hover > .rf-play { transform: translate(-50%, -50%) scale(1.06); } }
+
+/* Underline that draws in on hover. */
+.site .rf .rf-underline { background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size .25s var(--rf-ease); padding-bottom: 2px; }
+.site .rf .rf-link:hover .rf-underline, .site .rf .rf-link:focus-visible .rf-underline { background-size: 100% 1px; }
+
+/* Motion budget: the hero enters once and the orbit is the one scroll moment. Nothing else waits at opacity 0. */
+.site .rf .reveal { opacity: 1; transform: none; transition: none; }
+.site .rf .pulse { animation: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .site .rf .rf-enter { animation: rf-enter .6s var(--rf-ease) both; }
+  .site .rf .rf-enter-2 { animation-delay: .08s; }
+}
+@keyframes rf-enter { from { opacity: 0; transform: translateY(8px); } }
+
+/* Inputs: 16px on phones so iOS never zooms. */
+.site .rf :is(input, select, textarea) { font-size: 16px; }
+
+/* The one inverted panel: the closing CTA reads as a deliberate full stop, not another dark box. */
+.site .rf .rf-invert { background: var(--color-ivory); color: var(--color-space); }
+.site .rf .rf-invert .rf-invert-sub { color: rgba(16, 8, 6, 0.72); }
+.site .rf .rf-invert .btn-sec { color: var(--color-space); border-color: rgba(16, 8, 6, 0.22); }
+.site .rf .rf-invert .btn-sec:hover { background: rgba(16, 8, 6, 0.06); border-color: rgba(16, 8, 6, 0.4); }
+.site .rf .rf-invert :focus-visible { outline-color: var(--color-space); }

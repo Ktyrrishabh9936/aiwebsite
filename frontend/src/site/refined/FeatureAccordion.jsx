@@ -58,14 +58,14 @@ function Dashboard() {
       <div className="mt-4 flex flex-col gap-2">
         {SOURCES.map(([s, v]) => (<div key={s} className="flex items-center gap-3 text-[13px]">
             <span className="w-[110px] flex-none text-site-sub">{s}</span>
-            <span className="h-2 flex-1 overflow-hidden rounded-full bg-site-hover"><span className="block h-full rounded-full bg-gradient-to-r from-site-mars to-site-amber" style={{ width: `${v}%` }}/></span>
+            <span className="h-2 flex-1 overflow-hidden rounded-full bg-site-hover"><span className="block h-full rounded-full bg-site-mars" style={{ width: `${v}%` }}/></span>
             <span className="w-9 text-right font-medium">{v}%</span>
           </div>))}
       </div>
     </div>);
 }
 function Card({ f }) {
-    return (<div className="rf-soft rounded-[12px] border border-site-line bg-site-bg2 p-5 sm:p-6">
+    return (<div className="rf-frame bg-site-bg2 p-5 sm:p-6">
       <div className="flex items-center justify-between gap-3 border-b border-site-line pb-4">
         <p className="flex items-center gap-3 text-lg font-semibold"><span className="flex h-9 w-9 items-center justify-center rounded-[6px] bg-site-elevated text-site-amber">{f.icon}</span>{f.card}</p>
         <span aria-hidden="true" className="relative h-6 w-11 flex-none rounded-full bg-site-mars"><span className="absolute right-0.5 top-0.5 h-5 w-5 rounded-full bg-site-ivory"/></span>
@@ -106,8 +106,8 @@ export function FeatureAccordion() {
         })}
       </div>
       <div className="hidden lg:block">
-        <div className="sticky top-28 flex min-h-[480px] items-center justify-center rounded-[12px] bg-site-space p-10 shadow-[inset_0_0_0_1px_rgba(245,240,232,0.08)]">
-          <div key={open} className="rise w-full max-w-[420px]"><Card f={FEATURES[open]}/></div>
+        <div className="sticky top-28 flex min-h-[480px] items-center">
+          <div key={open} className="rise w-full"><Card f={FEATURES[open]}/></div>
         </div>
       </div>
     </div>);

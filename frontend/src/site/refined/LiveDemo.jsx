@@ -68,8 +68,8 @@ export function LiveDemo({ country }) {
     return (<section id="live-demo" aria-labelledby="demo" className="border-t border-site-line">
       <div className="wrap grid gap-10 py-16 md:py-28 lg:grid-cols-[1fr_560px] lg:items-start lg:gap-16">
         <div className="lg:sticky lg:top-28">
-          <p className="eyebrow inline-flex items-center gap-2">
-            <span className="pulse h-2 w-2 rounded-full bg-site-mars"/>LIVE DEMO
+          <p className="eyebrow">
+            LIVE DEMO
           </p>
           <h2 id="demo" className="h2 mb-3">Be the lead. Watch SalesMars close you.</h2>
           <p className="rf-lead max-w-[520px] text-site-sub">
@@ -81,21 +81,21 @@ export function LiveDemo({ country }) {
             <div className="flex flex-col gap-1.5 text-[13px] font-medium text-site-sub">
               <label htmlFor="d-phone">Phone number</label>
               <div className="flex gap-2">
-                <select aria-label="Country code" value={iso} onChange={(e) => setIso(e.target.value)} className="h-12 rounded-[10px] border border-site-muted bg-site-space px-2 text-base text-site-ivory">
+                <select aria-label="Country code" value={iso} onChange={(e) => setIso(e.target.value)} className="h-12 rounded-[6px] border border-site-muted bg-site-space px-2 text-base text-site-ivory">
                   {DIAL_CODES.map((d) => <option key={d.iso} value={d.iso}>{d.iso} {d.dial}</option>)}
                 </select>
-                <input id="d-phone" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="98765 43210" value={local} onChange={(e) => setLocal(e.target.value)} aria-invalid={!!errors.phone} aria-describedby={errors.phone ? "e-phone" : undefined} className="h-12 min-w-0 flex-1 rounded-[10px] border border-site-muted bg-site-space px-3.5 text-base text-site-ivory placeholder:text-site-muted"/>
+                <input id="d-phone" type="tel" inputMode="tel" autoComplete="tel-national" placeholder="98765 43210" value={local} onChange={(e) => setLocal(e.target.value)} aria-invalid={!!errors.phone} aria-describedby={errors.phone ? "e-phone" : undefined} className="h-12 min-w-0 flex-1 rounded-[6px] border border-site-muted bg-site-space px-3.5 text-base text-site-ivory placeholder:text-site-muted"/>
               </div>
               {errors.phone && <Err id="e-phone">{errors.phone}</Err>}
             </div>
             <div className="flex flex-col gap-1.5 text-[13px] font-medium text-site-sub">
               <label htmlFor="d-email">Email</label>
-              <input id="d-email" type="email" autoComplete="email" placeholder="you@company.com" value={email} onChange={(e) => setEmail(e.target.value)} aria-invalid={!!errors.email} aria-describedby={errors.email ? "e-email" : undefined} className="h-12 rounded-[10px] border border-site-muted bg-site-space px-3.5 text-base text-site-ivory placeholder:text-site-muted"/>
+              <input id="d-email" type="email" autoComplete="email" placeholder="you@company.com" value={email} onChange={(e) => setEmail(e.target.value)} aria-invalid={!!errors.email} aria-describedby={errors.email ? "e-email" : undefined} className="h-12 rounded-[6px] border border-site-muted bg-site-space px-3.5 text-base text-site-ivory placeholder:text-site-muted"/>
               {errors.email && <Err id="e-email">{errors.email}</Err>}
             </div>
             <div className="flex flex-col gap-1.5 text-[13px] font-medium text-site-sub">
               <label htmlFor="d-req">What are you looking for? <span className="font-normal">(optional)</span></label>
-              <textarea id="d-req" rows={3} placeholder="e.g. A website redesign and help following up on leads" value={req} onChange={(e) => setReq(e.target.value)} maxLength={500} className="resize-y rounded-[10px] border border-site-muted bg-site-space px-3.5 py-3 text-[15px] leading-[22px] text-site-ivory placeholder:text-site-muted"/>
+              <textarea id="d-req" rows={3} placeholder="e.g. A website redesign and help following up on leads" value={req} onChange={(e) => setReq(e.target.value)} maxLength={500} className="resize-y rounded-[6px] border border-site-muted bg-site-space px-3.5 py-3 text-[15px] leading-[22px] text-site-ivory placeholder:text-site-muted"/>
             </div>
             {/* Honeypot: hidden from people and assistive tech; bots fill it. */}
             <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
