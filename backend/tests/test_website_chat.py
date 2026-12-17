@@ -200,7 +200,9 @@ def test_chat_script_is_served_with_the_app_and_api_addresses(monkeypatch):
 
 
 def test_owner_settings_are_cleaned():
-    widget = wc.clean_widget({"appearance": {"accent": "red", "position": "middle", "greeting": "Hello there"}, "allowed_origins": ["https://Studio.com/"]})
-    assert widget["appearance"]["accent"] == "#FF5A1F" and widget["appearance"]["position"] == "right"
+    with pytest.raises(HTTPException):  # a colour that is not a hex code is refused, not silently replaced
+        wc.clean_widget({"appearance": {"accent": "red"}})
+    widget = wc.clean_widget({"appearance": {"position": "middle", "greeting": "Hello there"}, "allowed_origins": ["https://Studio.com/"]})
+    assert widget["appearance"]["accent"] == "#FF5A1F" and widget["appearance"]["position"] == "right" and widget["appearance"]["mode"] == "auto"
     assert widget["appearance"]["greeting"] == "Hello there" and widget["allowed_origins"] == ["studio.com"]
     assert widget["call_me_enabled"] is False and widget["voice_enabled"] is True and widget["defaults"]["source_label"] == "Website chat"

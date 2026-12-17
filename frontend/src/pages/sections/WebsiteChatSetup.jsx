@@ -7,15 +7,16 @@ import Modal from "../../components/Modal";
 import { apiBase } from "../../components/landingForms/InstallPanel";
 import "./LeadSources.css";
 import { Rows, Card } from "../../components/Skeleton";
+import CalendarConnect from "../../components/CalendarConnect";
+import ThemePicker from "../../components/ThemePicker";
 
-const ACCENTS = ["#FF5A1F", "#4f46e5", "#0057a8", "#0ea5e9", "#059669", "#d97706", "#db2777", "#111827"];
 export const chatUrl = (key) => `${window.location.origin}/chat/${key}`;
 const check = (label, checked, onChange, hint) => <label className="ls-field" style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
   <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} style={{ marginTop: 3 }} />
   <span>{label}{hint && <span className="ls-text" style={{ display: "block" }}>{hint}</span>}</span></label>;
 
 const blank = () => ({ name: "Website chat", allowed_origins: [], booking_page_id: "", booking_enabled: true, voice_enabled: true, call_me_enabled: false, default_country: "IN",
-  appearance: { title: "Chat with us", greeting: "Hi! How can I help you today?", accent: "#FF5A1F", position: "right", theme: "light" },
+  appearance: { title: "Chat with us", greeting: "Hi! How can I help you today?", mode: "auto", accent: "#FF5A1F", radius: "rounded", font: "inherit", position: "right" },
   defaults: { source_label: "Website chat", tags: [], trigger_ai_call: false }, status: "active" });
 
 function Editor({ wsId, widget, pages, callingReady, onClose, onSaved }) {
@@ -30,6 +31,7 @@ function Editor({ wsId, widget, pages, callingReady, onClose, onSaved }) {
     const split = (value) => value.split(",").map((item) => item.trim()).filter(Boolean);
     const body = { ...draft, allowed_origins: split(origins), defaults: { ...draft.defaults, tags: split(tags) } };
     ["id", "widget_key", "stats", "workspace_id", "created_at", "updated_at"].forEach((key) => delete body[key]);
+    body.appearance = { ...body.appearance }; delete body.appearance.theme;
     try {
       const { data } = widget ? await api.patch(`/workspaces/${wsId}/website-chat/${widget.id}`, body) : await api.post(`/workspaces/${wsId}/website-chat`, body);
       toast.success(widget ? "Chat saved" : "Chat created"); onSaved(data);
@@ -39,39 +41,42 @@ function Editor({ wsId, widget, pages, callingReady, onClose, onSaved }) {
   return <Modal title={widget ? `Edit “${widget.name}”` : "New website chat"} size="lg" onClose={onClose} locked={saving}
     footer={<><button type="button" className="st-btn" onClick={onClose} disabled={saving}>Cancel</button>
       <button type="button" className="st-btn" data-kind="primary" onClick={save} disabled={saving}>{saving ? "Saving…" : widget ? "Save" : "Create chat"}</button></>}>
-    <label className="ls-field">Name (only you see it)<input className="sm-input" value={draft.name} maxLength={80} onChange={(event) => set({ name: event.target.value })} /></label>
-
-    <h3 className="ls-sub-head">Look</h3>
-    <label className="ls-field">Heading<input className="sm-input" value={draft.appearance.title} maxLength={60} onChange={(event) => setIn("appearance", { title: event.target.value })} /></label>
-    <label className="ls-field">First message<textarea className="sm-input" rows={2} value={draft.appearance.greeting} maxLength={300} onChange={(event) => setIn("appearance", { greeting: event.target.value })} /></label>
-    <div className="ls-field">Colour<div className="ls-domains">{ACCENTS.map((color) => <button key={color} type="button" aria-label={`Colour ${color}`} aria-pressed={draft.appearance.accent === color}
-      onClick={() => setIn("appearance", { accent: color })} style={{ width: 28, height: 28, borderRadius: "50%", background: color, border: draft.appearance.accent === color ? "3px solid var(--sm-text, #fff)" : "1px solid transparent", cursor: "pointer" }} />)}</div></div>
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-      <label className="ls-field">Bubble position<select className="sm-input" value={draft.appearance.position} onChange={(event) => setIn("appearance", { position: event.target.value })}><option value="right">Bottom right</option><option value="left">Bottom left</option></select></label>
-      <label className="ls-field">Background<select className="sm-input" value={draft.appearance.theme} onChange={(event) => setIn("appearance", { theme: event.target.value })}><option value="light">Light</option><option value="dark">Dark</option></select></label>
+    <div className="ed-grid2">
+      <label className="ls-field">Name (only you see it)<input className="sm-input" value={draft.name} maxLength={80} onChange={(event) => set({ name: event.target.value })} /></label>
+      <label className="ls-field">Heading<input className="sm-input" value={draft.appearance.title} maxLength={60} onChange={(event) => setIn("appearance", { title: event.target.value })} /></label>
     </div>
+    <label className="ls-field">First message<textarea className="sm-input" rows={2} value={draft.appearance.greeting} maxLength={300} onChange={(event) => setIn("appearance", { greeting: event.target.value })} /></label>
 
-    <h3 className="ls-sub-head">What it can do</h3>
-    {check("Book meetings in the chat", draft.booking_enabled, (value) => set({ booking_enabled: value }), "It offers free times and books them. Free times come from the booking page below, or from your meeting hours on the Autonomy page.")}
-    {draft.booking_enabled && <label className="ls-field">Booking page
-      <select className="sm-input" value={draft.booking_page_id} onChange={(event) => set({ booking_page_id: event.target.value })}>
-        <option value="">Use my meeting hours</option>
-        {pages.map((page) => <option key={page.id} value={page.id}>{page.name}{page.status !== "active" ? " (paused)" : ""}</option>)}
-      </select></label>}
-    {check("Voice: visitors can speak and hear the replies", draft.voice_enabled, (value) => set({ voice_enabled: value }), "Uses the visitor's browser (Chrome, Edge, Safari). No extra cost.")}
-    {check("“Call me now” button", draft.call_me_enabled, (value) => set({ call_me_enabled: value }), callingReady
-      ? "The visitor enters a phone number and your AI calling agent calls them straight away. Each call counts like any other AI call."
-      : "Your AI calling agent is not set up, so calls cannot start yet; the visitor's number is still saved and you get a notification to call back.")}
+    <div className="ls-field">Look
+      <ThemePicker kind="chat" value={draft.appearance} onChange={(patch) => setIn("appearance", patch)} /></div>
 
-    <h3 className="ls-sub-head">Where it may run</h3>
-    <label className="ls-field">Allowed websites (comma separated)<input className="sm-input" value={origins} onChange={(event) => setOrigins(event.target.value)} placeholder="e.g. mysite.com, shop.mysite.com" />
-      <span className="ls-text">Leave empty to allow any website. Subdomains of a listed domain are allowed.</span></label>
+    {check("Book meetings in the chat", draft.booking_enabled, (value) => set({ booking_enabled: value }))}
+    {draft.booking_enabled && <CalendarConnect wsId={wsId} why="So the chat offers only your free times and each meeting gets a Google Meet link and an invite." />}
 
-    <h3 className="ls-sub-head">Leads from the chat</h3>
-    <p className="ls-text">A lead is saved only when a visitor gives a phone number or email. The whole conversation is kept on the lead.</p>
-    <label className="ls-field">Source shown on the lead<input className="sm-input" value={draft.defaults.source_label} maxLength={60} onChange={(event) => setIn("defaults", { source_label: event.target.value })} /></label>
-    <label className="ls-field">Tags (comma separated)<input className="sm-input" value={tags} onChange={(event) => setTags(event.target.value)} placeholder="e.g. Website" /></label>
-    {check("Also give new leads the AI qualification call", draft.defaults.trigger_ai_call, (value) => setIn("defaults", { trigger_ai_call: value }))}
+    <details className="mo">
+      <summary>More options</summary>
+      <div className="mo-body">
+        <div className="ed-grid2">
+          {draft.booking_enabled && <label className="ls-field">Free times from
+            <select className="sm-input" value={draft.booking_page_id} onChange={(event) => set({ booking_page_id: event.target.value })}>
+              <option value="">My meeting hours</option>
+              {pages.map((page) => <option key={page.id} value={page.id}>{`${page.name}${page.status !== "active" ? " (paused)" : ""}`}</option>)}
+            </select></label>}
+          <label className="ls-field">Bubble position<select className="sm-input" value={draft.appearance.position} onChange={(event) => setIn("appearance", { position: event.target.value })}><option value="right">Bottom right</option><option value="left">Bottom left</option></select></label>
+        </div>
+        {check("Voice: visitors can speak and hear the replies", draft.voice_enabled, (value) => set({ voice_enabled: value }), "Uses the visitor's browser. No extra cost.")}
+        {check("“Call me now” button", draft.call_me_enabled, (value) => set({ call_me_enabled: value }), callingReady
+          ? "Your AI calling agent calls the visitor straight away. Counts like any other AI call."
+          : "Your AI calling agent is not set up yet: the number is saved and you get a notification to call back.")}
+        <label className="ls-field">Allowed websites<input className="sm-input" value={origins} onChange={(event) => setOrigins(event.target.value)} placeholder="Any website (e.g. mysite.com, shop.mysite.com)" /></label>
+        <div className="ed-grid2">
+          <label className="ls-field">Source shown on the lead<input className="sm-input" value={draft.defaults.source_label} maxLength={60} onChange={(event) => setIn("defaults", { source_label: event.target.value })} /></label>
+          <label className="ls-field">Tags (comma separated)<input className="sm-input" value={tags} onChange={(event) => setTags(event.target.value)} placeholder="e.g. Website" /></label>
+        </div>
+        {check("Also give new leads the AI qualification call", draft.defaults.trigger_ai_call, (value) => setIn("defaults", { trigger_ai_call: value }))}
+        <p className="ls-text">A lead is saved only when a visitor gives a phone number or email; the whole conversation is kept on it.</p>
+      </div>
+    </details>
   </Modal>;
 }
 

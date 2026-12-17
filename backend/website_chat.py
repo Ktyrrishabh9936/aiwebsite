@@ -96,6 +96,21 @@ def slot_label(iso, tz):
 
 
 # ---------------------------------------------------------------- owner settings
+def clean_appearance(incoming, stored):
+    """Heading, greeting, side and the shared embed theme (embed_theme.py). Old widgets only had accent + light/dark."""
+    from embed_theme import clean_theme, legacy_theme_name
+    incoming = incoming if isinstance(incoming, dict) else {}
+    stored = stored if isinstance(stored, dict) else {}
+    raw = {**DEFAULT_APPEARANCE, **stored, **incoming}
+    if not stored and "mode" not in incoming:
+        stored = {"mode": "auto"}
+    theme = clean_theme(incoming, stored, legacy_accent=stored.get("accent"), legacy_theme=stored.get("theme"))
+    return {"title": text(raw.get("title"), 60) or DEFAULT_APPEARANCE["title"],
+            "greeting": str(raw.get("greeting") or "").strip()[:300] or DEFAULT_APPEARANCE["greeting"],
+            "position": raw.get("position") if raw.get("position") in {"left", "right"} else "right",
+            **theme, "theme": legacy_theme_name(theme)}
+
+
 def clean_widget(body, current=None):
     from lead_forms import clean_origins
     base = current or {}
@@ -109,13 +124,7 @@ def clean_widget(body, current=None):
     if "allowed_origins" in body or not current:
         widget["allowed_origins"] = clean_origins(body.get("allowed_origins") or [])
     if "appearance" in body or not current:
-        raw = {**DEFAULT_APPEARANCE, **(base.get("appearance") or {}), **(body.get("appearance") or {})}
-        accent = str(raw.get("accent") or "")
-        widget["appearance"] = {"title": text(raw.get("title"), 60) or DEFAULT_APPEARANCE["title"],
-                                "greeting": str(raw.get("greeting") or "").strip()[:300] or DEFAULT_APPEARANCE["greeting"],
-                                "accent": accent if ACCENT_RE.match(accent) else DEFAULT_APPEARANCE["accent"],
-                                "position": raw.get("position") if raw.get("position") in {"left", "right"} else "right",
-                                "theme": raw.get("theme") if raw.get("theme") in {"light", "dark"} else "light"}
+        widget["appearance"] = clean_appearance(body.get("appearance"), base.get("appearance"))
     if "booking_page_id" in body or not current:
         value = text(body.get("booking_page_id"), 40)
         widget["booking_page_id"] = value if value and ObjectId.is_valid(value) else ""
@@ -164,7 +173,7 @@ async def list_widgets(ws_id: str, request: Request):
     db = db_from(request)
     rows = await db.website_chat_widgets.find({"workspace_id": ws_id}).sort("created_at", 1).to_list(MAX_WIDGETS)
     pages = await db.booking_pages.find({"workspace_id": ws_id}).sort("created_at", 1).to_list(20)
-    return {"items": [doc_out(row) for row in rows], "booking_pages": [{"id": str(p["_id"]), "name": p.get("name"), "status": p.get("status")} for p in pages],
+    return {"items": [widget_out(row) for row in rows], "booking_pages": [{"id": str(p["_id"]), "name": p.get("name"), "status": p.get("status")} for p in pages],
             "calling_ready": await calling_ready(db, ws_id)}
 
 
@@ -185,12 +194,12 @@ async def create_widget(ws_id: str, request: Request, body: dict = Body(default_
         await ensure_agents(db, ws_id)  # the Website chat agent that answers
     except Exception:
         logger.warning("website_chat_agent_ensure_failed workspace=%s", ws_id, exc_info=True)
-    return doc_out(widget)
+    return widget_out(widget)
 
 
 @router.get("/{widget_id}")
 async def get_widget(ws_id: str, widget_id: str, request: Request):
-    return doc_out(await owned_widget(db_from(request), ws_id, widget_id))
+    return widget_out(await owned_widget(db_from(request), ws_id, widget_id))
 
 
 @router.patch("/{widget_id}")
@@ -202,7 +211,7 @@ async def update_widget(ws_id: str, widget_id: str, request: Request, body: dict
         await check_booking_page(db, ws_id, changes["booking_page_id"])
     changes["updated_at"] = now_iso()
     await db.website_chat_widgets.update_one({"_id": widget["_id"]}, {"$set": changes})
-    return doc_out({**widget, **changes})
+    return widget_out({**widget, **changes})
 
 
 @router.delete("/{widget_id}")
@@ -219,7 +228,7 @@ async def rotate_key(ws_id: str, widget_id: str, request: Request):
     widget = await owned_widget(db, ws_id, widget_id)
     key = new_key()
     await db.website_chat_widgets.update_one({"_id": widget["_id"]}, {"$set": {"widget_key": key, "updated_at": now_iso()}})
-    return doc_out({**widget, "widget_key": key})
+    return widget_out({**widget, "widget_key": key})
 
 
 def conversation_row(row):
@@ -717,7 +726,7 @@ async def get_public_chat(key: str, request: Request, parent: str = ""):
     ws = await load_ws(db, widget["workspace_id"])
     from countries import BY_ISO, COUNTRIES
     return {"name": widget.get("name"), "status": widget.get("status"), "business": ws.get("name") or "",
-            "appearance": {**DEFAULT_APPEARANCE, **(widget.get("appearance") or {})}, "voice_enabled": bool(widget.get("voice_enabled", True)),
+            "appearance": clean_appearance(None, {**DEFAULT_APPEARANCE, **(widget.get("appearance") or {})}), "voice_enabled": bool(widget.get("voice_enabled", True)),
             "call_me_enabled": bool(widget.get("call_me_enabled")), "booking_enabled": bool(widget.get("booking_enabled", True)),
             "default_country": widget.get("default_country") or "IN", "countries": [BY_ISO[iso] for iso, _, _ in COUNTRIES]}
 
@@ -792,18 +801,21 @@ CHAT_JS = r"""
   var me = document.currentScript || document.querySelector("script[data-salesmars-chat],script[data-key][src*='chat.js']");
   var key = me && (me.getAttribute("data-salesmars-chat") || me.getAttribute("data-key"));
   if (!key || window.__smChat) return; window.__smChat = true;
-  var look = {accent: "#FF5A1F", position: "right", title: "Chat with us"}, open = false, frame = null, button = null, panel = null;
+  var look = {accent: "#FF5A1F", on: "#ffffff", card: "#ffffff", position: "right", title: "Chat with us"}, open = false, frame = null, button = null, panel = null;
+__HOST_LOOK__
+__RESOLVE__
   function frameUrl(){
     var url = new URL(APP + "/chat/" + encodeURIComponent(key)), query = new URLSearchParams(location.search);
     KEYS.forEach(function(name){ var value = query.get(name); if (value) url.searchParams.set(name, value); });
     url.searchParams.set("embed", "1"); url.searchParams.set("parent", location.origin); url.searchParams.set("page_url", location.href);
+    smAddLook(url, document.body);
     return url.toString();
   }
   function place(){
     var small = window.innerWidth < 520, side = look.position === "left" ? "left" : "right";
     button.style.cssText = "position:fixed;bottom:20px;" + side + ":20px;width:58px;height:58px;border-radius:50%;border:0;cursor:pointer;z-index:2147483000;" +
-      "background:" + look.accent + ";color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center";
-    panel.style.cssText = "position:fixed;z-index:2147483001;overflow:hidden;background:#fff;box-shadow:0 16px 48px rgba(0,0,0,.3);display:" + (open ? "block" : "none") + ";" +
+      "background:" + look.accent + ";color:" + look.on + ";box-shadow:0 8px 24px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center";
+    panel.style.cssText = "position:fixed;z-index:2147483001;overflow:hidden;background:" + look.card + ";box-shadow:0 16px 48px rgba(0,0,0,.3);display:" + (open ? "block" : "none") + ";" +
       (small ? "inset:0;width:100%;height:100%;border-radius:0" : "bottom:90px;" + side + ":20px;width:380px;height:min(620px,calc(100vh - 120px));border-radius:16px");
   }
   function toggle(show){
@@ -823,7 +835,9 @@ CHAT_JS = r"""
     window.addEventListener("resize", place);
     fetch(API + "/public/chat/" + encodeURIComponent(key) + "?parent=" + encodeURIComponent(location.origin)).then(function(r){ return r.ok ? r.json() : null; }).then(function(data){
       if (!data || data.status !== "active") { button.remove(); panel.remove(); return; }
-      look = {accent: data.appearance.accent, position: data.appearance.position, title: data.appearance.title}; place();
+      var r = {accent: "#FF5A1F", on: "#ffffff", card: "#ffffff"};
+      try { var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches; r = smResolve(data.appearance || {}, smLook(document.body), prefersDark); } catch(e) {}
+      look = {accent: r.accent, on: r.on, card: r.card, position: data.appearance.position, title: data.appearance.title}; place();
     }).catch(function(){});
   }
   window.addEventListener("message", function(event){
@@ -842,5 +856,7 @@ CHAT_JS = r"""
 async def embed_chat_js(request: Request):
     from lead_forms import backend_base
     from mailer import frontend_url
-    source = CHAT_JS.replace("__API__", backend_base(request) + "/api").replace("__APP__", frontend_url())
+    from embed_theme import HOST_LOOK_JS, RESOLVE_JS
+    source = (CHAT_JS.replace("__API__", backend_base(request) + "/api").replace("__APP__", frontend_url())
+              .replace("__HOST_LOOK__", HOST_LOOK_JS).replace("__RESOLVE__", RESOLVE_JS))
     return Response(source, media_type="application/javascript", headers={"Cache-Control": "public, max-age=300", "Access-Control-Allow-Origin": "*"})

@@ -5,6 +5,7 @@ import api, { formatError } from "../lib/api";
 import BookingChat, { bookedText } from "../components/booking/BookingChat";
 import "./BookMeeting.css";
 import { Bone } from "../components/Skeleton";
+import { hostFromParams, prefersDarkScheme, resolveTheme, themeVars } from "../lib/embedTheme";
 
 const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const UTM = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "fbclid"];
@@ -83,9 +84,9 @@ export default function BookMeeting() {
   }, [slots, loadingSlots, byDay, month, jumped]);
 
   const zones = useMemo(() => { const list = allZones(); return list.includes(zone) ? list : [zone, ...list]; }, [zone]);
-  const accent = config?.appearance?.accent || "#FF5A1F";
-  const theme = config?.appearance?.theme || "light";
-  const shell = (children) => <main className="bk" data-theme={theme} data-embedded={embedded ? "" : undefined} style={{ "--bk-accent": accent }}>
+  // Auto theme: inside a website the loader passes the site's colours and font (sm_* params); a direct link follows light/dark.
+  const look = useMemo(() => resolveTheme(config?.appearance, { host: embedded ? hostFromParams(params) : null, prefersDark: prefersDarkScheme() }), [config, embedded, params]);
+  const shell = (children) => <main className="bk" data-theme={look.dark ? "dark" : "light"} data-embedded={embedded ? "" : undefined} data-blend={look.blend ? "" : undefined} style={themeVars(look, "bk")}>
     <div className="bk-card">{children}</div>
     <p className="bk-powered">Powered by <a href="https://salesmars.si" target="_blank" rel="noreferrer">SalesMars</a></p>
   </main>;

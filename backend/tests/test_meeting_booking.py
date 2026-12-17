@@ -84,6 +84,27 @@ def test_owner_settings_are_checked():
             mb.clean_page(bad, page, ws)
 
 
+def test_booking_needs_google_calendar_before_it_can_take_bookings(monkeypatch):
+    monkeypatch.setattr(connectors, "calendar_for", AsyncMock(return_value=None))
+    with pytest.raises(HTTPException) as refused:
+        asyncio.run(mb.require_calendar(FakeDb(), "w1"))
+    assert refused.value.status_code == 409 and "Google Calendar" in refused.value.detail
+    monkeypatch.setattr(connectors, "calendar_for", AsyncMock(return_value=object()))
+    asyncio.run(mb.require_calendar(FakeDb(), "w1"))  # connected: no error
+
+
+def test_page_look_uses_the_shared_theme_and_reads_old_pages():
+    page = mb.clean_page({"name": "Demo"}, None, {})
+    assert page["appearance"]["mode"] == "auto" and page["appearance"]["radius"] == "rounded"
+    custom = mb.clean_page({"appearance": {"mode": "custom", "background": "#101820", "text": "#F5F5F5", "radius": "pill"}}, page, {})
+    assert custom["appearance"]["background"] == "#101820" and custom["appearance"]["theme"] == "dark" and custom["appearance"]["radius"] == "pill"
+    with pytest.raises(HTTPException):
+        mb.clean_page({"appearance": {"mode": "neon"}}, page, {})
+    old = {"appearance": {"title": "Book", "accent": "#123456", "theme": "dark"}}
+    look = mb.public_appearance(old)
+    assert look["mode"] == "dark" and look["accent"] == "#123456" and look["title"] == "Book"
+
+
 # ------------------------------------------------------------ booking
 @pytest.fixture
 def world(monkeypatch):

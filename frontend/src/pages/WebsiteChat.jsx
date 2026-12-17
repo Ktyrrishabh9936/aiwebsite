@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { CalendarCheck, Loader2, Mic, MicOff, Phone, Send, Volume2, VolumeX, X } from "lucide-react";
 import api, { formatError } from "../lib/api";
 import "./WebsiteChat.css";
 import { Lines } from "../components/Skeleton";
+import { hostFromParams, prefersDarkScheme, resolveTheme, themeVars } from "../lib/embedTheme";
 
 const UTM = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "gclid", "fbclid"];
 const HINT = { name: "Your name", phone: "Your phone number with country code", email: "Your email" };
@@ -141,13 +142,15 @@ export default function WebsiteChat() {
   };
 
   const look = config?.appearance || {};
-  const style = { "--wc-accent": look.accent || "#FF5A1F" };
+  // Auto theme: chat.js passes the website's colours and font (sm_* params); a direct link follows light/dark.
+  const resolved = useMemo(() => resolveTheme(config?.appearance, { host: embedded ? hostFromParams(params) : null, prefersDark: prefersDarkScheme() }), [config, embedded, params]);
+  const style = { ...themeVars(resolved, "wc"), "--wc-bg": resolved.card };
   if (error) return <div className="wc" data-theme="light" style={style}><div className="wc-wait">{error}</div></div>;
   if (!config) return <div className="wc" data-theme="light" style={style}><div className="wc-wait" role="status" aria-label="Loading"><Lines count={3} /></div></div>;
   const paused = config.status !== "active";
   const done = state.messages.some((item) => item.booked);
 
-  return <div className="wc" data-theme={look.theme || "light"} data-embedded={embedded ? "" : undefined} style={style}>
+  return <div className="wc" data-theme={resolved.dark ? "dark" : "light"} data-embedded={embedded ? "" : undefined} style={style}>
     <header className="wc-head">
       <div className="wc-avatar" aria-hidden="true">{(config.business || look.title || "S").slice(0, 1).toUpperCase()}</div>
       <div className="wc-title"><b>{look.title || "Chat with us"}</b><span>{config.business}</span></div>

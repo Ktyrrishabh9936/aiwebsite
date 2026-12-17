@@ -128,18 +128,43 @@ def clean_page(body, current=None, ws=None):
                              "note_enabled": bool(raw.get("note_enabled", DEFAULT_QUESTIONS["note_enabled"])),
                              "note_label": text(raw.get("note_label") or DEFAULT_QUESTIONS["note_label"], 120), "custom": custom}
     if "appearance" in body or not current:
-        raw = {**DEFAULT_APPEARANCE, **(base.get("appearance") or {}), **(body.get("appearance") or {})}
-        accent = str(raw.get("accent") or "")
-        page["appearance"] = {"title": text(raw.get("title"), 80) or DEFAULT_APPEARANCE["title"],
-                              "description": text(raw.get("description"), 300),
-                              "accent": accent if re.match(r"^#[0-9a-fA-F]{6}$", accent) else DEFAULT_APPEARANCE["accent"],
-                              "theme": raw.get("theme") if raw.get("theme") in {"light", "dark"} else "light"}
+        page["appearance"] = clean_appearance(body.get("appearance"), base.get("appearance"))
     if "defaults" in body or not current:
         raw = {**DEFAULT_DEFAULTS, **(base.get("defaults") or {}), **(body.get("defaults") or {})}
         tags = [text(tag, 40) for tag in (raw.get("tags") or []) if text(tag, 40)][:10]
         page["defaults"] = {"source_label": text(raw.get("source_label"), 60) or DEFAULT_DEFAULTS["source_label"], "tags": tags,
                             "trigger_ai_call": bool(raw.get("trigger_ai_call"))}
     return page
+
+
+def clean_appearance(incoming, stored):
+    """Heading, description and the shared embed theme (embed_theme.py). Old pages only had accent + light/dark."""
+    from embed_theme import clean_theme, legacy_theme_name
+    incoming = incoming if isinstance(incoming, dict) else {}
+    stored = stored if isinstance(stored, dict) else {}
+    raw = {**DEFAULT_APPEARANCE, **stored, **incoming}
+    if not stored and "mode" not in incoming:
+        stored = {"mode": "auto"}
+    theme = clean_theme(incoming, stored, legacy_accent=stored.get("accent"), legacy_theme=stored.get("theme"))
+    return {"title": text(raw.get("title"), 80) or DEFAULT_APPEARANCE["title"], "description": text(raw.get("description"), 300),
+            **theme, "theme": legacy_theme_name(theme)}
+
+
+def public_appearance(page):
+    from embed_theme import clean_theme, legacy_theme_name
+    stored = {**DEFAULT_APPEARANCE, **(page.get("appearance") or {})}
+    theme = clean_theme(None, stored, legacy_accent=stored.get("accent"), legacy_theme=stored.get("theme"))
+    return {"title": stored.get("title") or DEFAULT_APPEARANCE["title"], "description": stored.get("description") or "", **theme,
+            "theme": legacy_theme_name(theme)}
+
+
+NO_CALENDAR = "Connect Google Calendar first: it gives the free times, the Google Meet link and the calendar invite for each booking."
+
+
+async def require_calendar(db, ws_id):
+    from connectors import calendar_for
+    if not await calendar_for(db, ws_id):
+        raise HTTPException(409, NO_CALENDAR)
 
 
 async def load_ws(db, ws_id):
@@ -157,7 +182,9 @@ async def owned_page(db, ws_id, page_id):
 
 
 def page_out(page):
-    return doc_out(page)
+    out = doc_out(page)
+    out["appearance"] = public_appearance(page)  # older pages only had accent + light/dark
+    return out
 
 
 @router.get("")
@@ -174,6 +201,7 @@ async def create_page(ws_id: str, request: Request, body: dict = Body(default_fa
     ws = await load_ws(db, ws_id)
     if await db.booking_pages.count_documents({"workspace_id": ws_id}) >= MAX_PAGES:
         raise HTTPException(409, f"A workspace can have up to {MAX_PAGES} booking pages")
+    await require_calendar(db, ws_id)
     now = now_iso()
     page = {**clean_page(body, None, ws), "workspace_id": ws_id, "page_key": new_key(), "status": "active",
             "stats": {"bookings": 0, "last_booking_at": None}, "created_at": now, "updated_at": now}
@@ -192,6 +220,8 @@ async def get_page(ws_id: str, page_id: str, request: Request):
 async def update_page(ws_id: str, page_id: str, request: Request, body: dict = Body(default_factory=dict)):
     db = db_from(request)
     page = await owned_page(db, ws_id, page_id)
+    if body.get("status") == "active" and page.get("status") != "active":
+        await require_calendar(db, ws_id)
     changes = clean_page(body, page, await load_ws(db, ws_id))
     changes["updated_at"] = now_iso()
     await db.booking_pages.update_one({"_id": page["_id"]}, {"$set": changes})
@@ -515,7 +545,7 @@ def public_config(page, ws):
     return {"name": page.get("name"), "status": page.get("status"), "business": ws.get("name") or "", "duration_minutes": settings["duration_minutes"],
             "timezone": settings["timezone"], "max_days_ahead": settings["max_days_ahead"], "min_notice_hours": settings["min_notice_hours"],
             "days": settings["days"], "questions": {**DEFAULT_QUESTIONS, **(page.get("questions") or {})},
-            "appearance": {**DEFAULT_APPEARANCE, **(page.get("appearance") or {})}, "default_country": page.get("default_country") or "IN",
+            "appearance": public_appearance(page), "default_country": page.get("default_country") or "IN",
             "countries": [BY_ISO[iso] for iso, _, _ in COUNTRIES]}
 
 
@@ -611,6 +641,7 @@ BOOKING_JS = r"""
   var APP = "__APP__";
   var KEYS = ["utm_source","utm_medium","utm_campaign","utm_term","utm_content","gclid","fbclid"];
   var frames = [];
+__HOST_LOOK__
   function setup(box){
     if (box.__smBooking) return; box.__smBooking = true;
     var key = box.getAttribute("data-salesmars-booking"); if (!key) return;
@@ -618,6 +649,7 @@ BOOKING_JS = r"""
     KEYS.forEach(function(name){ var value = query.get(name); if (value) url.searchParams.set(name, value); });
     url.searchParams.set("embed", "1");
     url.searchParams.set("page_url", location.href);
+    smAddLook(url, box);
     var frame = document.createElement("iframe");
     frame.src = url.toString(); frame.title = box.getAttribute("data-title") || "Book a meeting"; frame.loading = "lazy";
     frame.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
@@ -642,5 +674,6 @@ BOOKING_JS = r"""
 @public_router.get("/embed/booking.js")
 async def embed_booking_js(request: Request):
     from mailer import frontend_url
-    return Response(BOOKING_JS.replace("__APP__", frontend_url()), media_type="application/javascript",
+    from embed_theme import HOST_LOOK_JS
+    return Response(BOOKING_JS.replace("__APP__", frontend_url()).replace("__HOST_LOOK__", HOST_LOOK_JS), media_type="application/javascript",
                     headers={"Cache-Control": "public, max-age=300", "Access-Control-Allow-Origin": "*"})

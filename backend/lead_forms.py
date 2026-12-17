@@ -21,6 +21,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pymongo.errors import DuplicateKeyError
 
 from countries import BY_ISO, COUNTRIES, dial_code
+from embed_theme import clean_theme, legacy_theme_name
 from crm import build_manual_lead, db_from, doc_out, ensure_crm_settings, require_workspace_access
 from models import now_iso
 
@@ -159,11 +160,28 @@ def clean_appearance(values, current):
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
             raise HTTPException(422, "Accent colour must be a hex value like #4f46e5")
         merged["accent_color"] = color
-    if "theme" in values:
+    if "theme" in values and "mode" not in values:
         merged["theme"] = "dark" if values["theme"] == "dark" else "light"
-    if "rounded" in values:
+        merged["mode"] = merged["theme"]
+    if "rounded" in values and "radius" not in values:
         merged["rounded"] = bool(values["rounded"])
+        merged["radius"] = "rounded" if merged["rounded"] else "square"
+    # The shared embed theme (embed_theme.py); accent_color / theme / rounded stay in step for older readers.
+    incoming = {key: values[key] for key in ("mode", "accent", "background", "text", "radius", "font") if key in values}
+    if "accent" not in incoming and "accent_color" in values:
+        incoming["accent"] = merged["accent_color"]
+    theme = theme_of(merged, incoming)
+    merged.update(theme)
+    merged["accent_color"] = theme["accent"]
+    merged["theme"] = legacy_theme_name(theme)
+    merged["rounded"] = theme["radius"] != "square"
     return merged
+
+
+def theme_of(appearance, incoming=None):
+    stored = appearance or {}
+    return clean_theme(incoming, stored, legacy_accent=stored.get("accent_color"), legacy_theme=stored.get("theme"),
+                       legacy_rounded=stored.get("rounded"))
 
 
 def clean_after_submit(values, current):
@@ -203,7 +221,7 @@ async def create_form(ws_id: str, request: Request, body: dict = Body(default={}
     doc = {
         "workspace_id": ws_id, "name": name, "form_key": new_form_key(), "status": "active",
         "allowed_origins": [], "fields": fields,
-        "defaults": clean_defaults({}, None, settings), "appearance": deepcopy(DEFAULT_APPEARANCE),
+        "defaults": clean_defaults({}, None, settings), "appearance": {**deepcopy(DEFAULT_APPEARANCE), "mode": "auto"},
         "after_submit": deepcopy(DEFAULT_AFTER_SUBMIT),
         "stats": {"submissions": 0, "leads": 0, "duplicates": 0, "last_submission_at": None},
         "created_at": now_iso(), "updated_at": now_iso(),
@@ -546,8 +564,14 @@ async def public_form(db, key):
     return form
 
 
+def public_appearance(form):
+    appearance = {**DEFAULT_APPEARANCE, **(form.get("appearance") or {})}
+    theme = theme_of(appearance)
+    return {**appearance, **theme, "accent_color": theme["accent"], "theme": legacy_theme_name(theme), "rounded": theme["radius"] != "square"}
+
+
 def public_config(form):
-    return {"name": form["name"], "status": form["status"], "fields": form["fields"], "appearance": form.get("appearance") or DEFAULT_APPEARANCE,
+    return {"name": form["name"], "status": form["status"], "fields": form["fields"], "appearance": public_appearance(form),
             "after_submit": form.get("after_submit") or DEFAULT_AFTER_SUBMIT,
             "countries": [BY_ISO[iso] for iso, _, _ in COUNTRIES]}
 
@@ -700,26 +724,34 @@ EMBED_JS = r"""
     return out;
   }
   window.AreveiAttribution = attribution;
+__HOST_LOOK__
+__RESOLVE__
+  function hostOf(mount){
+    var q = null; try { q = new URLSearchParams(location.search); } catch(e) {}
+    if (window.parent !== window) return q && q.get("sm_bg") ? {bg: q.get("sm_bg"), fg: q.get("sm_fg"), font: q.get("sm_font"), accent: q.get("sm_accent")} : null;
+    try { return smLook(mount); } catch(e) { return null; }
+  }
   function uid(){ return (Date.now().toString(36) + Math.random().toString(36).slice(2, 10)); }
   function el(tag, attrs, kids){ var n=document.createElement(tag); for (var k in (attrs||{})) { if (k==="text") n.textContent=attrs[k]; else n.setAttribute(k, attrs[k]); } (kids||[]).forEach(function(c){ if(c) n.appendChild(c); }); return n; }
-  function css(id, accent, dark, rounded){
-    var r = rounded ? "12px" : "4px", bg = dark ? "#0f172a" : "#ffffff", fg = dark ? "#f8fafc" : "#0f172a", mute = dark ? "#94a3b8" : "#64748b", line = dark ? "#334155" : "#e2e8f0", field = dark ? "#1e293b" : "#ffffff";
-    return "#"+id+"{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;max-width:480px;background:"+bg+";color:"+fg+";border:1px solid "+line+";border-radius:"+(rounded?"18px":"6px")+";padding:28px;box-shadow:0 10px 30px rgba(15,23,42,.08);box-sizing:border-box}"+
+  function css(id, t){
+    var accent = t.accent, r = t.ctl, bg = t.card, fg = t.text, mute = t.muted, line = t.line, field = t.field;
+    return "#"+id+"{font-family:"+t.font+";max-width:480px;background:"+bg+";color:"+fg+";border:1px solid "+line+";border-radius:"+t.box+";padding:28px;box-shadow:0 10px 30px rgba(15,23,42,.08);box-sizing:border-box;color-scheme:"+(t.dark?"dark":"light")+"}"+
       "#"+id+" *{box-sizing:border-box}#"+id+" h3{margin:0 0 6px;font-size:22px;line-height:1.25}#"+id+" .sub{margin:0 0 20px;color:"+mute+";font-size:14px;line-height:1.5}"+
       "#"+id+" label{display:block;font-size:13px;font-weight:600;margin:0 0 6px}#"+id+" .f{margin-bottom:14px}"+
       "#"+id+" input,#"+id+" textarea,#"+id+" select{width:100%;font:inherit;font-size:15px;color:"+fg+";background:"+field+";border:1px solid "+line+";border-radius:"+r+";padding:11px 12px;outline:none;transition:border-color .15s,box-shadow .15s}"+
       "#"+id+" input:focus,#"+id+" textarea:focus,#"+id+" select:focus{border-color:"+accent+";box-shadow:0 0 0 3px "+accent+"33}"+
       "#"+id+" textarea{min-height:92px;resize:vertical}#"+id+" .ph{display:flex;gap:8px}#"+id+" .ph select{width:116px;flex:none}"+
       "#"+id+" .err{color:#dc2626;font-size:12px;margin-top:5px;display:none}#"+id+" .f.bad .err{display:block}#"+id+" .f.bad input,#"+id+" .f.bad textarea{border-color:#dc2626}"+
-      "#"+id+" button{width:100%;border:0;border-radius:"+r+";padding:13px 16px;font:inherit;font-weight:700;font-size:15px;color:#fff;background:"+accent+";cursor:pointer;transition:filter .15s,transform .05s}"+
+      "#"+id+" button{width:100%;border:0;border-radius:"+r+";padding:13px 16px;font:inherit;font-weight:700;font-size:15px;color:"+t.on+";background:"+accent+";cursor:pointer;transition:filter .15s,transform .05s}"+
       "#"+id+" button:hover{filter:brightness(1.07)}#"+id+" button:active{transform:translateY(1px)}#"+id+" button[disabled]{opacity:.7;cursor:wait}"+
       "#"+id+" .ok{text-align:center;padding:18px 4px}#"+id+" .ok .i{width:56px;height:56px;border-radius:50%;margin:0 auto 14px;display:grid;place-items:center;background:"+accent+"1f;color:"+accent+";font-size:28px}"+
       "#"+id+" .gen{color:#dc2626;font-size:13px;margin:4px 0 12px;display:none}#"+id+" .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}"+
       "#"+id+" .pw{margin-top:12px;text-align:center;font-size:11px;color:"+mute+"}";
   }
   function render(mount, key, cfg){
-    var id = "arevei-form-" + uid(), a = cfg.appearance || {}, F = cfg.fields || {}, accent = a.accent_color || "#4f46e5";
-    var style = el("style"); style.textContent = css(id, accent, a.theme === "dark", a.rounded !== false);
+    var id = "arevei-form-" + uid(), a = cfg.appearance || {}, F = cfg.fields || {};
+    var dark = false; try { dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches; } catch(e) {}
+    var style = el("style"); style.textContent = css(id, smResolve(a, hostOf(mount), dark));
     var form = el("form", {id: id, novalidate: "novalidate"});
     if (cfg.status !== "active") { form.appendChild(el("p", {"class": "sub", text: "This form is not accepting submissions right now."})); mount.appendChild(style); mount.appendChild(form); return; }
     if (a.title) form.appendChild(el("h3", {text: a.title}));
@@ -830,6 +862,7 @@ FRAME_JS = r"""
 (function(){
   var KEYS = ["utm_source","utm_medium","utm_campaign","utm_term","utm_content","gclid","fbclid"];
   var frames = [];
+__HOST_LOOK__
   function setup(frame){
     if (frame.__areveiFrame) return; frame.__areveiFrame = true;
     var source = frame.getAttribute("data-src") || frame.getAttribute("src"); if (!source) return;
@@ -838,6 +871,7 @@ FRAME_JS = r"""
       KEYS.forEach(function(key){ var value=query.get(key); if(value) url.searchParams.set(key,value); });
       url.searchParams.set("arevei_page_url", location.href);
       if (document.referrer) url.searchParams.set("arevei_referrer", document.referrer);
+      smAddLook(url, frame.parentElement);
       frame.src = url.toString(); frame.__areveiOrigin = url.origin; frames.push(frame);
     } catch(e) { frame.src = source; }
   }
@@ -855,6 +889,8 @@ FRAME_JS = r"""
 
 
 def js_response(source, request):
+    from embed_theme import HOST_LOOK_JS, RESOLVE_JS
+    source = source.replace("__HOST_LOOK__", HOST_LOOK_JS).replace("__RESOLVE__", RESOLVE_JS)
     return Response(source.replace("__API__", backend_base(request) + "/api"), media_type="application/javascript",
                     headers={"Cache-Control": "public, max-age=300", "Access-Control-Allow-Origin": "*"})
 

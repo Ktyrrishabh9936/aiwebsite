@@ -8,6 +8,8 @@ import FormPreview from "../../components/landingForms/FormPreview";
 import InstallPanel from "../../components/landingForms/InstallPanel";
 import "./LeadSources.css";
 import { Rows, Card } from "../../components/Skeleton";
+import ThemePicker from "../../components/ThemePicker";
+import { withLegacy } from "../../lib/embedTheme";
 
 const FIELD_META = [
   { key: "full_name", label: "Name" },
@@ -17,7 +19,6 @@ const FIELD_META = [
 ];
 const UTM = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"];
 const TABS = [["fields", "Fields"], ["defaults", "Lead defaults"], ["design", "Design"], ["submissions", "Submissions"]];
-const ACCENTS = ["#4f46e5", "#0057a8", "#0ea5e9", "#059669", "#d97706", "#dc2626", "#db2777", "#111827"];
 const RESULT_TONE = { created: "ok", duplicate: "warn", test: "amber" };
 const DEDUPE = [[0, "Always create a new lead"], [7, "Update lead if seen in last 7 days"], [30, "Update lead if seen in last 30 days"], [90, "Update lead if seen in last 90 days"]];
 
@@ -143,6 +144,14 @@ export default function LeadSourceForms({ onDirtyChange }) {
   };
 
   const setField = (key, attr, value) => setDraft((d) => ({ ...d, fields: { ...d.fields, [key]: { ...d.fields[key], [attr]: value, ...(attr === "enabled" && !value ? { required: false } : {}) } } }));
+  // Theme changes keep the older keys (accent_color, theme, rounded) in step, as the backend does.
+  const setLook = (patch) => setDraft((d) => {
+    const next = { ...d.appearance, ...patch };
+    if (patch.accent) next.accent_color = patch.accent;
+    if (patch.mode) next.theme = patch.mode === "dark" ? "dark" : "light";
+    if (patch.radius) next.rounded = patch.radius !== "square";
+    return { ...d, appearance: next };
+  });
   const setGroup = (group, attr, value) => setDraft((d) => ({ ...d, [group]: { ...d[group], [attr]: value } }));
   const formLine = (form) => [form.status === "active" ? "Live" : form.status === "paused" ? "Paused" : "Draft", `${form.stats?.leads || 0} lead${form.stats?.leads === 1 ? "" : "s"}`,
     form.stats?.last_submission_at ? `last ${formatDateTime(form.stats.last_submission_at)}` : "no submissions"].join(" · ");
@@ -208,18 +217,13 @@ export default function LeadSourceForms({ onDirtyChange }) {
         </div>}
 
         {tab === "design" && <div role="tabpanel" aria-label="Design">
-          <p className="ls-text">Applies to the form SalesMars draws (share page, iframe and JavaScript form).</p>
-          <div className="ls-col" style={{ gap: 12, marginTop: 12 }}>
-            <label className="ls-field">Heading<input className="sm-input" value={draft.appearance.title} onChange={(event) => setGroup("appearance", "title", event.target.value)} /></label>
-            <label className="ls-field">Subheading<input className="sm-input" value={draft.appearance.subtitle} onChange={(event) => setGroup("appearance", "subtitle", event.target.value)} /></label>
+          <div className="ls-col" style={{ gap: 12 }}>
             <div className="ls-g2">
+              <label className="ls-field">Heading<input className="sm-input" value={draft.appearance.title} onChange={(event) => setGroup("appearance", "title", event.target.value)} /></label>
               <label className="ls-field">Button text<input className="sm-input" value={draft.appearance.button_label} onChange={(event) => setGroup("appearance", "button_label", event.target.value)} /></label>
-              <div className="ls-field">Theme<div className="ls-tabs" role="group" aria-label="Theme">{["light", "dark"].map((theme) => <button key={theme} type="button" aria-pressed={draft.appearance.theme === theme} onClick={() => setGroup("appearance", "theme", theme)} style={{ flex: 1, textTransform: "capitalize" }}>{theme}</button>)}</div></div>
             </div>
-            <div className="ls-field">Accent colour<div className="ls-swatches">
-              {ACCENTS.map((color) => <button key={color} type="button" className="ls-swatch" aria-label={`Accent ${color}`} aria-pressed={draft.appearance.accent_color === color} onClick={() => setGroup("appearance", "accent_color", color)}><span style={{ background: color }} /></button>)}
-              <label className="ls-custom"><input type="color" value={draft.appearance.accent_color} onChange={(event) => setGroup("appearance", "accent_color", event.target.value)} aria-label="Custom accent colour" />{draft.appearance.accent_color}</label></div></div>
-            <div className="ls-row"><div><p>Rounded corners</p><p>Softer fields and button.</p></div><Toggle checked={draft.appearance.rounded !== false} onChange={(value) => setGroup("appearance", "rounded", value)} label="Rounded corners" /></div>
+            <label className="ls-field">Subheading<input className="sm-input" value={draft.appearance.subtitle} onChange={(event) => setGroup("appearance", "subtitle", event.target.value)} /></label>
+            <ThemePicker kind="form" value={withLegacy(draft.appearance)} onChange={setLook} />
           </div>
         </div>}
 

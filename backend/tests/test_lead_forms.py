@@ -216,3 +216,14 @@ def test_product_knowledge_finds_relevant_feature():
     assert product_knowledge.search("How do I connect my landing page form?")[0]["title"] == "Landing Page Forms"
     assert product_knowledge.is_help_question("What can you do?")
     assert product_knowledge.help_context("Show me hot leads from today") == ""
+
+def test_form_look_uses_the_shared_theme_and_keeps_old_keys_in_step():
+    old = {"theme": "dark", "accent_color": "#4F46E5", "rounded": False}
+    look = lead_forms.public_appearance({"appearance": old})
+    assert look["mode"] == "dark" and look["accent"] == "#4F46E5" and look["radius"] == "square"
+    new = lead_forms.clean_appearance({"mode": "custom", "background": "#0B0D12", "text": "#F3F4F6", "accent": "#16A34A", "radius": "pill"}, old)
+    assert new["accent_color"] == "#16A34A" and new["theme"] == "dark" and new["rounded"] is True and new["radius"] == "pill"
+    legacy_client = lead_forms.clean_appearance({"accent_color": "#DB2777"}, new)
+    assert legacy_client["accent"] == "#DB2777" and legacy_client["mode"] == "custom"
+    with pytest.raises(HTTPException):
+        lead_forms.clean_appearance({"accent": "pink"}, old)
