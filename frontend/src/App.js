@@ -11,6 +11,7 @@ import TimezoneBoundary from "./components/TimezoneBoundary";
 // The public SalesMars site (src/site): home, calculator, legal pages and the live demo.
 const SiteLayout = lazy(() => import("./site/SiteLayout"));
 const SiteHome = lazy(() => import("./site/pages/Home"));
+const SiteHomePreview = lazy(() => import("./site/refined/RefinedHome"));
 const SiteCalculator = lazy(() => import("./site/pages/CalculatorPage"));
 const SiteDemo = lazy(() => import("./site/pages/Demo"));
 const Terms = lazy(() => import("./site/pages/Terms"));
@@ -110,6 +111,7 @@ function App() {
             <Routes>
               <Route element={<SiteLayout />}>
                 <Route path="/" element={<SiteHome />} />
+                <Route path="/preview/landing" element={<SiteHomePreview />} />
                 <Route path="/calculator" element={<SiteCalculator />} />
                 <Route path="/terms" element={<Terms />} />
                 <Route path="/privacy" element={<Privacy />} />

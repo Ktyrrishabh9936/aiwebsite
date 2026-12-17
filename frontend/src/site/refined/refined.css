@@ -1,0 +1,33 @@
+/* Refined landing preview (/preview/landing). Everything is scoped under .rf so nothing leaks into the live site or the app. */
+.site .rf {
+  --rf-hair: rgba(245, 240, 232, 0.08);
+  --rf-hair-strong: rgba(245, 240, 232, 0.16);
+  /* One soft shadow token, tuned for the dark surface. */
+  --rf-shadow: 0 1px 2px rgba(0, 0, 0, 0.22), 0 6px 16px -8px rgba(0, 0, 0, 0.5);
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+/* Type carries the hierarchy: lighter, tighter display headings instead of extra-bold. */
+.site .rf .h2 { font-size: 44px; line-height: 1.08; font-weight: 500; letter-spacing: -0.035em; }
+@media (max-width: 680px) { .site .rf .h2 { font-size: 30px; line-height: 1.12; letter-spacing: -0.03em; } }
+.site .rf .rf-display { font-weight: 500; letter-spacing: -0.045em; }
+.site .rf .rf-lead { font-size: 18px; line-height: 1.45; }
+.site .rf .eyebrow { font-weight: 500; letter-spacing: 0.1em; }
+.site .rf h3 { letter-spacing: -0.02em; }
+
+/* Pill only for buttons; secondary buttons are a hairline, not a filled box. */
+.site .rf .btn-pri, .site .rf .btn-sec { border-radius: 999px; }
+.site .rf .btn-sec { background: transparent; border-color: var(--rf-hair-strong); }
+.site .rf .btn-sec:hover { background: var(--rf-hair); border-color: rgba(245, 240, 232, 0.3); }
+
+/* Panels: 12px radius, hairline edge, the one soft shadow. */
+.site .rf .card { border-radius: 12px; border-color: var(--rf-hair); box-shadow: var(--rf-shadow); }
+.site .rf .rf-panel { border-radius: 12px; background: var(--color-elevated); box-shadow: inset 0 0 0 1px var(--rf-hair), var(--rf-shadow); }
+.site .rf .rf-soft { box-shadow: var(--rf-shadow); }
+
+/* Hairline grid: cells share 1px rules over a tinted background instead of floating cards. */
+.site .rf .rf-grid { gap: 1px; padding: 1px; background: var(--rf-hair-strong); border-radius: 12px; overflow: hidden; }
+
+/* Section rhythm close to the current py-16 / md:py-28. */
+.site .rf .rf-section { padding-block: clamp(64px, 6.5vw, 112px); }
