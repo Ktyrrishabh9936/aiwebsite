@@ -168,6 +168,7 @@
 /* The floating AI Manager button sits over the bottom-right corner: every page can scroll its last row clear of it. */
 @media (min-width: 761px) {
   .sh-main > .sm:not([data-split]) { padding-bottom: 96px; }
+  .sh-main.sh-main-fixed > .sm:not([data-split]) { padding-bottom: 0; }
 }
 
 /* Loading outline: same places as the real sidebar and plan card (components/Skeleton.jsx). */
