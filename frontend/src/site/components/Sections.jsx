@@ -329,7 +329,7 @@ export function FinalCta() {
       </Reveal>
     </section>);
 }
-export function Footer() {
+export function Footer({ game = true }) {
     const cols = [
         ["Product", [["Live demo", "/#live-demo"], ["Pricing", "/#pricing"], ["Lead loss calculator", "/calculator"], ["FAQ", "/#faq"], ["Start free", "/register?plan=free"]]],
         ["Legal", [["Privacy policy", "/privacy"], ["Terms of service", "/terms"], ["Data policy", "/data-policy"]]],
@@ -352,7 +352,7 @@ export function Footer() {
           <p className="leading-5">{COMPANY.operationalAddress}</p>
         </div>
       </div>
-      <MarsRunner />
+      {game && <MarsRunner />}
       <div>
         <p className="wrap py-5 text-center text-[12px] text-site-muted">© 2026 {COMPANY.legalName}. {COMPANY.brand} by {COMPANY.tradeName}.</p>
       </div>

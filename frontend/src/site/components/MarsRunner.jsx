@@ -7,7 +7,7 @@ import { useEffect, useRef } from "react";
 const MARS = "#ff5a1f", AMBER = "#ff9a30", SPACE = "#100806";
 const BEST_KEY = "salesmars.runner.best";
 
-export function MarsRunner() {
+export function MarsRunner({ className = "h-[180px] sm:h-[220px]" }) {
   const wrap = useRef(null);
   const canvas = useRef(null);
   const api = useRef(null);
@@ -167,7 +167,7 @@ export function MarsRunner() {
   return (<div ref={wrap} role="button" tabIndex={0} aria-label="Mars runner mini game. Press to start, press again to jump over cacti and rocks."
       onPointerDown={press}
       onKeyDown={(e) => { if (e.key === " " || e.key === "Enter" || e.key === "ArrowUp") press(e); }}
-      className="relative h-[180px] w-full cursor-pointer select-none outline-none [touch-action:manipulation] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-site-mars sm:h-[220px]">
+      className={`relative w-full ${className} cursor-pointer select-none outline-none [touch-action:manipulation] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-site-mars`}>
       <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 block" />
     </div>);
 }

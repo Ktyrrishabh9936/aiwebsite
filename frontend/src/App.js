@@ -12,6 +12,7 @@ import TimezoneBoundary from "./components/TimezoneBoundary";
 const SiteLayout = lazy(() => import("./site/SiteLayout"));
 const SiteHomeOld = lazy(() => import("./site/pages/Home"));
 const SiteHomePreview = lazy(() => import("./site/refined/RefinedHome"));
+const SiteNotFound = lazy(() => import("./site/pages/NotFound"));
 const SiteHomeV3 = lazy(() => import("./site/v3/V3Home"));
 const SiteCalculator = lazy(() => import("./site/pages/CalculatorPage"));
 const SiteDemo = lazy(() => import("./site/pages/Demo"));
@@ -121,6 +122,7 @@ function App() {
                 <Route path="/privacy" element={<Privacy />} />
                 <Route path="/data-policy" element={<DataPolicy />} />
                 <Route path="/demo/:id" element={<SiteDemo />} />
+                <Route path="*" element={<SiteNotFound />} />
               </Route>
               <Route path="/signup" element={<SignupRedirect />} />
               <Route path="/check-demo" element={<CheckDemo />} />

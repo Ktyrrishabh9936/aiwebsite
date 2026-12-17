@@ -130,3 +130,18 @@ test("the build step writes valid structured data and the home page text from th
   expect(html).toContain('location.pathname!=="/"');
   expect(seo.jsonLd(false)).not.toContain("FAQPage");
 });
+
+test("unknown addresses show the 404 page with the Mars runner, not indexed", async () => {
+  // eslint-disable-next-line global-require
+  const NotFound = require("./pages/NotFound").default;
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  const el = document.createElement("div");
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  await act(async () => root.render(<NotFound />));
+  expect(el.querySelector("h1").textContent).toMatch(/off the map/);
+  expect(el.querySelectorAll('[aria-label^="Mars runner"]').length).toBe(1); // the page's game; the footer skips its own here
+  expect(document.head.querySelector('meta[name="robots"]').getAttribute("content")).toBe("noindex");
+  act(() => root.unmount());
+  el.remove();
+});
