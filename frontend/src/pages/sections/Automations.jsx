@@ -116,16 +116,15 @@ export default function Automations() {
     try { await api.post(`/workspaces/${ws.id}/automations/outbox/${run.id}/sent`); await load(); } catch (e) { toast.error(problem(e)); }
   };
 
-  const crumb = <p className="am-crumb"><Link to={base}>AI crew</Link> › Automations</p>;
   const head = <header className="am-head"><div><h1>Automations</h1><p>When the AI calls, messages and reminds, by stage. Ping runs them.</p></div>
     <div className="am-actions"><button type="button" className="am-btn" disabled={!data} onClick={() => setDialog("new")}>+ New automation</button>
       <Link className="am-btn" data-kind="primary" to={`${base}/automations/setup`}>Set up with AI Manager</Link></div></header>;
-  if (!data) return <div className="sm am">{crumb}{head}{error ? <p role="alert" className="sm-alert">{error}</p> : <div className="sk-stack" role="status" aria-label="Loading"><div className="sk-card"><Rows count={4} rowHeight={64} /></div></div>}</div>;
+  if (!data) return <div className="sm am">{head}{error ? <p role="alert" className="sm-alert">{error}</p> : <div className="sk-stack" role="status" aria-label="Loading"><div className="sk-card"><Rows count={4} rowHeight={64} /></div></div>}</div>;
 
   const { stats, rules, plan } = data;
   const questions = data.outbox.filter((run) => run.ask === "no_show"), toSend = data.outbox.filter((run) => !run.ask);
   return <div className="sm am">
-    {crumb}{head}
+    {head}
     <section className="am-stats" aria-label="Automation figures">
       <div className="am-stat"><span>Active automations</span><strong data-testid="am-active">{stats.active} <small>of {stats.limit ?? "unlimited"}</small></strong></div>
       <div className="am-stat"><span>Touches sent this week</span><strong>{stats.touches_week}</strong></div>

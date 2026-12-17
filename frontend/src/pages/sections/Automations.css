@@ -1,5 +1,5 @@
 /* Automations: list, editor (Grid and AI chat) and the chat setup. SalesMars tokens only. */
-.sm.am { display: flex; flex-direction: column; gap: 20px; color: var(--sm-warm-ivory); font-family: var(--sm-font); }
+.sm.am { box-sizing: border-box; min-height: 100%; padding: 24px 28px; display: flex; flex-direction: column; gap: 20px; background-image: radial-gradient(ellipse 50% 40% at 20% 30%, rgba(255, 90, 31, 0.08), rgba(16, 8, 6, 0) 70%); color: var(--sm-warm-ivory); font-family: var(--sm-font); }
 .sm .am-crumb { margin: 0; font-size: 13px; line-height: 18px; color: var(--sm-text-muted); }
 .sm .am-crumb a { color: var(--sm-text-secondary); text-decoration: none; }
 .sm .am-crumb a:hover { color: var(--sm-warm-ivory); }
@@ -164,6 +164,7 @@
   .sm .am-card[data-sticky] { position: static; }
 }
 @media (max-width: 760px) {
+  .sm.am { padding: 16px; }
   .sm .am-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sm .am-head h1 { font-size: 22px; line-height: 30px; }
 }

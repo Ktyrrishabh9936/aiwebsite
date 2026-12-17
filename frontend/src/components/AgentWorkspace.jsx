@@ -215,11 +215,11 @@ export function AgentWorkspace({ ws, active }) {
   const prompts = shared ? MEMBER_PROMPTS : OWNER_PROMPTS;
 
   return (
-    <div className="sm agent-space am" data-galaxy={panels.galaxy || undefined} data-activity={panels.activity || undefined} data-busy={busy || undefined}>
+    <div className="sm agent-space am-root" data-galaxy={panels.galaxy || undefined} data-activity={panels.activity || undefined} data-busy={busy || undefined}>
       <div className="am-grid">
-        <section id="agent-visual-workspace" className="am-card am-galaxy am-side" data-side="left" aria-label="Workspace galaxy" inert={!panels.galaxy}>
+        <section id="agent-visual-workspace" className="amw-card am-galaxy am-side" data-side="left" aria-label="Workspace galaxy" inert={!panels.galaxy}>
           <div className="am-side-head"><p className="am-eyebrow">WHERE IT WORKS</p>
-            <button type="button" className="am-icon" onClick={() => togglePanel("galaxy")} aria-label="Close where it works"><X size={16} /></button></div>
+            <button type="button" className="amw-icon" onClick={() => togglePanel("galaxy")} aria-label="Close where it works"><X size={16} /></button></div>
           <div className="am-map-wrap"><div className="am-map">
             <svg viewBox="0 0 420 460" aria-hidden="true">
               <defs><radialGradient id="amCore" cx="50%" cy="40%" r="60%"><stop offset="0%" stopColor="#FF9A30" /><stop offset="60%" stopColor="#FF5A1F" /><stop offset="100%" stopColor="#7A2A10" /></radialGradient>
@@ -243,15 +243,15 @@ export function AgentWorkspace({ ws, active }) {
                 <i /><span>{section.label}</span></button>;
             })}
           </div></div>
-          <p className="am-note">{completedWrites} saved changes · {delegated.length} pending delegations</p>
+          <p className="amw-note">{completedWrites} saved changes · {delegated.length} pending delegations</p>
         </section>
 
-        <section className="am-card am-chat" aria-label="Conversation with the AI Manager">
+        <section className="amw-card amw-chat" aria-label="Conversation with the AI Manager">
           <header className="am-chat-head">
-            <button type="button" className="am-icon" data-on={panels.galaxy || undefined} onClick={() => togglePanel("galaxy")} aria-label="Where it works" aria-pressed={panels.galaxy} aria-controls="agent-visual-workspace" title="Where it works"><Orbit size={17} /></button>
+            <button type="button" className="amw-icon" data-on={panels.galaxy || undefined} onClick={() => togglePanel("galaxy")} aria-label="Where it works" aria-pressed={panels.galaxy} aria-controls="agent-visual-workspace" title="Where it works"><Orbit size={17} /></button>
             <div className="am-chat-id"><span className="am-orb" data-busy={busy || undefined} aria-hidden="true"><i /></span>
               <div className="am-chat-title"><h1>AI Manager <span className="am-chat-ws">· {ws.name}</span></h1><p role="status"><span className="am-state" data-busy={busy || undefined}><i className="am-dot" data-busy={busy || undefined} />{headStatus}</span></p></div></div>
-            <button type="button" className="am-icon" data-on={panels.activity || undefined} onClick={() => togglePanel("activity")} aria-label="Activity" aria-pressed={panels.activity} aria-controls="agent-activity" title="Activity"><ListChecks size={17} />{operations.length > 0 && <b className="am-count">{Math.min(operations.length, 99)}</b>}</button>
+            <button type="button" className="amw-icon" data-on={panels.activity || undefined} onClick={() => togglePanel("activity")} aria-label="Activity" aria-pressed={panels.activity} aria-controls="agent-activity" title="Activity"><ListChecks size={17} />{operations.length > 0 && <b className="am-count">{Math.min(operations.length, 99)}</b>}</button>
           </header>
           <div className="am-progress" aria-hidden="true" />
           <div className="am-feed" ref={scrollRef} role="log" aria-label="Messages" aria-live="polite" aria-busy={busy}>
@@ -269,12 +269,12 @@ export function AgentWorkspace({ ws, active }) {
           </div>
           <form className="am-composer" onSubmit={send}>
             {(voiceError || status.detail) && <p className="sm-alert" role="alert">{voiceError || status.detail}</p>}
-            {(selected || !messages.length) && <div className="am-chips">
+            {(selected || !messages.length) && <div className="amw-chips">
               {selected && <button type="button" data-focus onClick={() => { setInput(selected.prompt); inputRef.current?.focus(); }}>Ask about {selected.label} ↗</button>}
               {selected && <button type="button" onClick={() => selectSection(null)} title={shared ? "Reset to all your leads" : "Reset to the whole workspace"}>Focus: {selected.label} ×</button>}
               {!messages.length && prompts.map((prompt) => <button type="button" key={prompt} onClick={() => { setInput(prompt); inputRef.current?.focus(); }}>{prompt}</button>)}
             </div>}
-            <div className="am-input">
+            <div className="amw-input">
               <label><span className="am-hidden">Tell the AI Manager what to do</span>
                 <textarea ref={inputRef} rows={1} value={input} onChange={(event) => setInput(event.target.value)} placeholder={selected ? `Tell me what to do in ${selected.label.toLowerCase()}…` : "Tell me what to do…"}
                   onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send(event); } }} /></label>
@@ -284,12 +284,12 @@ export function AgentWorkspace({ ws, active }) {
           </form>
         </section>
 
-        <section id="agent-activity" className="am-card am-activity am-side" data-side="right" aria-label="Team activity" inert={!panels.activity}>
+        <section id="agent-activity" className="amw-card am-activity am-side" data-side="right" aria-label="Team activity" inert={!panels.activity}>
           <div className="am-side-head"><h2>Activity</h2>
-            <button type="button" className="am-icon" onClick={() => togglePanel("activity")} aria-label="Close activity"><X size={16} /></button></div>
+            <button type="button" className="amw-icon" onClick={() => togglePanel("activity")} aria-label="Close activity"><X size={16} /></button></div>
           {activityError && <p className="sm-alert" role="alert">{activityError}</p>}
           <div className="am-activity-list">
-            {!loaded ? <div className="am-skel am-skel-list" aria-hidden="true"><i /><i /><i /></div> : !operations.length ? <p className="am-note am-empty">Reads, saved changes and hand-overs show here as the AI works.</p> :
+            {!loaded ? <div className="am-skel am-skel-list" aria-hidden="true"><i /><i /><i /></div> : !operations.length ? <p className="amw-note amw-empty">Reads, saved changes and hand-overs show here as the AI works.</p> :
               <ul aria-live="polite">{operations.slice(-24).reverse().map((operation) => {
                 const waiting = operation.status === "delegated";
                 const failed = operation.status === "failed" || waiting && ["failed", "cancelled", "no_answer", "busy"].includes(operation.job_status);
