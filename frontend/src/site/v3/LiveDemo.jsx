@@ -62,6 +62,7 @@ export function LiveDemo({ country }) {
     <div className="wrap">
       <div className="v3-frame v3-split">
         <div className="txt">
+          <p className="v3-live mb-6"><span className="v3-live-dot" aria-hidden="true" />Live demo</p>
           <h2 id="demo" className="v3-h2 sm">Be the lead. <span className="dim">Watch SalesMars close you.</span></h2>
           <p className="v3-lead mt-6 max-w-[460px]">Enter your details and follow one lead from enquiry to closed deal, live in the SalesMars app. The AI does the work; it hands over to a human only where it matters.</p>
         </div>

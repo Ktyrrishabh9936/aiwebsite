@@ -81,8 +81,8 @@
 .site .v3 .v3-hero .ln { display: block; overflow: hidden; padding-bottom: .06em; }
 .site .v3 .v3-hero .ln > span { display: block; }
 .site .v3 .v3-hero-row { display: grid; grid-template-columns: repeat(12, 1fr); column-gap: 24px; align-items: end; margin-top: 40px; }
-.site .v3 .v3-hero-row > p { grid-column: 1 / span 6; max-width: 560px; }
-.site .v3 .v3-hero-row > .acts { grid-column: 7 / span 6; display: flex; flex-direction: column; align-items: flex-end; gap: 14px; }
+.site .v3 .v3-hero-row > p { grid-column: 1 / span 5; max-width: 520px; }
+.site .v3 .v3-hero-row > .acts { grid-column: 6 / span 7; display: flex; flex-direction: column; align-items: flex-end; gap: 14px; }
 .site .v3 .v3-stage { margin-top: 64px; min-height: 560px; border-radius: 28px; display: grid; place-items: center; padding: 72px 0; }
 .site .v3 .v3-cmp { width: min(620px, calc(100% - 40px)); display: grid; gap: 12px; }
 .site .v3 .v3-cmp-card { background: rgba(20, 10, 7, .84); border: 1px solid rgba(255, 214, 190, .12); border-radius: 20px; padding: 22px 24px; box-shadow: 0 30px 60px -30px rgba(0, 0, 0, .6); }
@@ -197,3 +197,75 @@
   .site .v3 .v3-feat-view .v3-content { padding: 44px 32px; }
 }
 @media (max-width: 860px) { .site .v3 .v3-feat-view .v3-content { padding: 36px 24px; } }
+
+/* Industries: a tabbed board (numbered tabs, big statement, points) with the photo inside the signature field. */
+.site .v3 .v3-board { background: #0c0605; border: 1px solid var(--v-line); border-radius: 28px; overflow: hidden; }
+.site .v3 .v3-tabs { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--v-line); padding: 0 24px; }
+.site .v3 .v3-tabs button { position: relative; display: flex; align-items: baseline; gap: 12px; padding: 24px 16px 22px; text-align: left; color: var(--v-muted); transition: color .15s var(--v-ease); }
+.site .v3 .v3-tabs button + button { border-left: 1px solid var(--v-line); }
+.site .v3 .v3-tabs button .mono { font-size: 13px; }
+.site .v3 .v3-tabs button b { font-weight: 450; font-size: 17px; letter-spacing: -.015em; }
+.site .v3 .v3-tabs button::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--v-ink); transform: scaleX(0); transform-origin: left; transition: transform .35s var(--v-ease); }
+.site .v3 .v3-tabs button[aria-selected="true"] { color: var(--v-ink); }
+.site .v3 .v3-tabs button[aria-selected="true"]::after { transform: scaleX(1); }
+@media (hover: hover) { .site .v3 .v3-tabs button:hover { color: var(--v-sub); } }
+.site .v3 .v3-board-body { display: grid; grid-template-columns: repeat(12, 1fr); column-gap: 24px; padding: 56px 40px 48px; align-items: end; }
+.site .v3 .v3-board-body .lead-col { grid-column: 1 / span 7; }
+.site .v3 .v3-board-say { font-size: clamp(28px, 3vw, 44px); line-height: 1.1; letter-spacing: -.035em; font-weight: 420; text-wrap: balance; }
+.site .v3 .v3-board-body .pts { grid-column: 9 / span 4; }
+.site .v3 .v3-board-body .pts li { padding: 12px 0; border-top: 1px solid var(--v-line); font-size: 15px; line-height: 1.5; color: var(--v-sub); }
+.site .v3 .v3-board-media { margin: 0 8px 8px; border-radius: 20px; height: clamp(320px, 42vw, 560px); }
+.site .v3 .v3-photo { position: absolute; inset: 72px; z-index: 1; border-radius: 14px; overflow: hidden; border: 1px solid rgba(255, 214, 190, .18); box-shadow: 0 40px 80px -40px rgba(0, 0, 0, .7); }
+@media (max-width: 860px) {
+  .site .v3 .v3-tabs { grid-template-columns: repeat(4, minmax(160px, 1fr)); overflow-x: auto; scrollbar-width: none; padding: 0 8px; }
+  .site .v3 .v3-board-body { grid-template-columns: 1fr; row-gap: 24px; padding: 28px 20px; }
+  .site .v3 .v3-board-body > * { grid-column: 1 / -1 !important; }
+  .site .v3 .v3-photo { inset: 36px; }
+}
+
+/* Crew: the SalesMars icon in motion; satellites join as agents are added. */
+.site .v3 .v3-core { position: relative; width: 240px; height: 240px; margin: 24px auto 0; }
+@media (max-width: 860px) { .site .v3 .v3-core { width: 200px; height: 200px; } }
+.site .v3 .v3-core-svg { width: 100%; height: 100%; overflow: visible; }
+.site .v3 .v3-core-ring { fill: none; stroke: rgba(255, 154, 48, .45); stroke-width: 1.5; }
+.site .v3 .v3-core-band { transform-origin: 100px 100px; }
+.site .v3 .v3-sat { position: absolute; inset: 0; opacity: 0; transition: opacity .5s var(--v-ease); }
+.site .v3 .v3-sat.on { opacity: 1; }
+.site .v3 .v3-sat i { position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: var(--v-amber); box-shadow: 0 0 0 4px rgba(255, 154, 48, .18); }
+.site .v3 .v3-core-pulse { position: absolute; left: 50%; top: 50%; width: 92px; height: 92px; margin: -46px; border-radius: 50%; border: 1.5px solid var(--v-mars); opacity: 0; pointer-events: none; }
+.site .v3 .v3-agent { padding: 24px 28px; opacity: .38; transition: opacity .5s var(--v-ease), border-color .5s var(--v-ease), transform .5s var(--v-ease); transform: translateY(6px); }
+.site .v3 .v3-agent.on { opacity: 1; transform: none; }
+.site .v3 .v3-agent.new { border-color: rgba(255, 90, 31, .5); }
+.site .v3 .v3-agent-state { height: 26px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--v-muted); border: 1px solid var(--v-line2); }
+.site .v3 .v3-agent.on .v3-agent-state { color: #47c78a; border-color: rgba(71, 199, 138, .35); }
+.site .v3 .v3-agent.new .v3-agent-state { color: var(--v-amber); border-color: rgba(255, 154, 48, .4); }
+.site .v3 .v3-barv { border-radius: 3px 3px 0 0; transform-origin: bottom; }
+@media (prefers-reduced-motion: no-preference) {
+  .site .v3 .v3-core-svg { animation: v3-float 5s ease-in-out infinite; }
+  .site .v3 .v3-core-ring { transform-origin: 100px 100px; animation: v3-tilt 9s ease-in-out infinite; }
+  .site .v3 .v3-core-svg > ellipse { transform-box: fill-box; }
+  .site .v3 .v3-sat i { animation: v3-orbit 7s linear infinite; }
+  .site .v3 .v3-sat-1 i { animation-delay: -2.33s; }
+  .site .v3 .v3-sat-2 i { animation-delay: -4.66s; }
+  .site .v3 .v3-core-pulse { animation: v3-pulse 1.1s var(--v-ease) 1; }
+  .site .v3 .v3-swap .v3-barv { animation: v3-grow .6s var(--v-ease) both; }
+}
+@keyframes v3-float { 50% { transform: translateY(-6px); } }
+@keyframes v3-tilt { 50% { transform: rotate(6deg); } }
+/* Satellites travel the tilted ellipse (rx 92, ry 30 of a 200 box). */
+@keyframes v3-orbit {
+  0% { transform: translate(110px, -27px); } 25% { transform: translate(8px, 35px); } 50% { transform: translate(-110px, 27px); } 75% { transform: translate(-8px, -35px); } 100% { transform: translate(110px, -27px); }
+}
+@keyframes v3-pulse { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(2.1); } }
+@keyframes v3-grow { from { transform: scaleY(0); } }
+
+/* Live demo: a blinking "on air" dot, in the hero button and the live demo badge. */
+.site .v3 .v3-live-dot { position: relative; width: 8px; height: 8px; border-radius: 50%; background: #ff3b30; flex: none; }
+.site .v3 .v3-live-dot::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 1.5px solid #ff3b30; opacity: 0; }
+.site .v3 .v3-live { display: inline-flex; align-items: center; gap: 10px; height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(255, 59, 48, .35); background: rgba(255, 59, 48, .08); color: var(--v-ink); font-size: 14px; font-weight: 500; }
+@media (prefers-reduced-motion: no-preference) {
+  .site .v3 .v3-live-dot { animation: v3-blink 1.2s steps(1, end) infinite; }
+  .site .v3 .v3-live-dot::after { animation: v3-ping 1.2s var(--v-ease) infinite; }
+}
+@keyframes v3-blink { 50% { opacity: .25; } }
+@keyframes v3-ping { 0% { opacity: .8; transform: scale(.6); } 100% { opacity: 0; transform: scale(1.6); } }

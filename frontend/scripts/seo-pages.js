@@ -5,6 +5,7 @@
  */
 const fs = require("fs");
 const path = require("path");
+const vm = require("vm");
 
 const SITE = (process.env.REACT_APP_SITE_URL || "https://salesmars.si").replace(/\/+$/, "");
 const BUILD = path.join(__dirname, "..", "build");
@@ -35,14 +36,86 @@ function pageHtml(base, route, title, description) {
   return html;
 }
 
+/** Load one of the site's plain data modules (content, pricing, company) without a bundler: same texts the page shows. */
+function siteData(file) {
+  const src = fs.readFileSync(path.join(__dirname, "..", "src", "site", "lib", file), "utf8")
+    .replace(/^import .*$/gm, "").replace(/^export (const|function) /gm, "$1 ");
+  const names = [...src.matchAll(/^(?:const|function) (\w+)/gm)].map((m) => m[1]);
+  const box = {};
+  vm.runInNewContext(`${src}\n;__out = { ${names.join(", ")} };`, box);
+  return box.__out;
+}
+
+/** Structured data for search engines and AI assistants. The FAQ and product entries are for the home page only. */
+function jsonLd(home) {
+  const { FAQS, DESCRIPTION } = siteData("content.js");
+  const { COMPANY } = siteData("company.js");
+  const { REGIONS } = siteData("pricing.js");
+  const org = {
+    "@type": "Organization", "@id": `${SITE}/#org`, name: COMPANY.brand, legalName: COMPANY.legalName, url: `${SITE}/`,
+    logo: `${SITE}/site/logo.png`, email: COMPANY.email, telephone: COMPANY.phone,
+    address: { "@type": "PostalAddress", streetAddress: "7th Avenue, Gaur City 1", addressLocality: "Greater Noida West", addressRegion: "Uttar Pradesh", addressCountry: "IN" },
+  };
+  const graph = [org, { "@type": "WebSite", "@id": `${SITE}/#website`, url: `${SITE}/`, name: COMPANY.brand, publisher: { "@id": `${SITE}/#org` }, inLanguage: "en" }];
+  if (home) {
+    const us = REGIONS.US, num = (v) => v.replace(/[^0-9.]/g, "");
+    graph.push({
+      "@type": "SoftwareApplication", name: COMPANY.brand, url: `${SITE}/`, description: DESCRIPTION,
+      applicationCategory: "BusinessApplication", operatingSystem: "Web, Android, iOS", publisher: { "@id": `${SITE}/#org` },
+      offers: [["Free", us.free], ["Growth", us.growth], ["Growth Pro", us.growthPro]].map(([name, price]) => ({ "@type": "Offer", name, price: num(price), priceCurrency: "USD" })),
+    });
+    graph.push({ "@type": "FAQPage", mainEntity: FAQS.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) });
+  }
+  const tag = (g, attr = "") => `<script type="application/ld+json"${attr}>${JSON.stringify({ "@context": "https://schema.org", "@graph": g }).replace(/</g, "\\u003c")}</script>`;
+  // Product and FAQ entries carry data-home so the shell can drop them on app routes (login, signup, app).
+  return tag(graph.slice(0, 2)) + (home ? tag(graph.slice(2), " data-home") : "");
+}
+
+/**
+ * The home page's words as plain HTML inside #root, for crawlers that do not run JavaScript (AI assistants, social previews).
+ * People never see it: it sits off screen and React replaces it on load. Every line here is on the page itself.
+ */
+function homeText() {
+  const { FAQS, HERO_LINE, DESCRIPTION } = siteData("content.js");
+  const e = escape;
+  const sections = [
+    ["Watch SalesMars work a lead from start to finish.", []],
+    ["Run your sales pipeline the Superintelligence way.", ["SalesMars doesn’t just track your leads. It understands your business, builds your sales strategy, drives execution, and keeps your pipeline moving, even when you’re not watching."]],
+    ["You don’t have a lead problem. You have a response-time problem.", ["Leads arrive when you’re busy: in a client meeting, on a call, or asleep.", "Follow-ups slip through: WhatsApp messages, spreadsheets and scattered notes.", "You can’t see where deals stall."]],
+    ["How much do slow replies cost you?", ["Leads called within 5 minutes are far more likely to qualify. The lead loss calculator shows what waiting costs each month."]],
+    ["From new lead to qualified in minutes.", ["A lead comes in from your ads, website form or sheet.", "The AI calls within minutes, in your business’s name, day or night.", "It asks your questions: budget, timeline, need, decision-maker.", "You get the hot ones: qualified leads land in your pipeline with a call summary."]],
+    ["Be the lead. Watch SalesMars close you.", ["Enter your details and follow one lead from enquiry to closed deal, live in the SalesMars app."]],
+    ["Build a sales team that runs the pipeline.", ["An AI Manager learns your business, builds the strategy, plans every day and asks for your approval before anything important goes out.", "A qualification agent calls and qualifies every new lead. A follow-up agent follows up at every stage. An insights agent spots bottlenecks and reports."]],
+    ["Founders whose time is worth more than chasing leads.", ["For consultants, agencies, AI-native startups and real estate teams."]],
+    ["Everything you need to close more deals.", ["AI voice agents, chat-driven CRM, industry workflows, pipeline intelligence, mobile access, integrations, qualification rules and an analytics dashboard."]],
+    ["Start free. Grow when it works.", ["Free: a free trial with 5 AI calls, then keep your CRM and AI Manager free. Growth and Growth Pro: your own voice agent, more team members and leads. Custom: as many workspaces and leads as you need."]],
+  ];
+  const body = [
+    `<h1>${e(HERO_LINE)}</h1>`, `<p>${e(DESCRIPTION)}</p>`,
+    `<p><a href="/register?plan=free">Start free: 5 AI calls included</a> · <a href="/calculator">Calculate your lead loss</a></p>`,
+    ...sections.map(([h, ps]) => `<section><h2>${e(h)}</h2>${ps.map((p) => `<p>${e(p)}</p>`).join("")}</section>`),
+    `<section><h2>Questions, answered.</h2>${FAQS.map(([q, a]) => `<h3>${e(q)}</h3><p>${e(a)}</p>`).join("")}</section>`,
+  ].join("");
+  return `<div id="seo-home" style="position:absolute;left:-10000px;top:0;width:1px;height:1px;overflow:hidden">${body}</div>`;
+}
+
+/** Home (build/index.html, also the shell for app routes): crawlable text and full structured data. */
+function homeHtml(base) {
+  if (!base.includes('<div id="root"></div>')) throw new Error("seo-pages: empty #root not found in index.html");
+  // Vercel serves this same file for app routes; there the home-only text and entries remove themselves before anything renders.
+  const onlyHome = `<script>if(location.pathname!=="/"){var h=document.getElementById("seo-home");if(h)h.remove();document.querySelectorAll("script[data-home]").forEach(function(n){n.remove()})}</script>`;
+  return base.replace("</head>", `${jsonLd(true)}</head>`).replace('<div id="root"></div>', `<div id="root">${homeText()}</div>${onlyHome}`);
+}
+
 function main() {
   const base = fs.readFileSync(path.join(BUILD, "index.html"), "utf8");
   for (const [route, title, description] of PAGES) {
     fs.mkdirSync(path.join(BUILD, route), { recursive: true });
-    fs.writeFileSync(path.join(BUILD, route, "index.html"), pageHtml(base, route, title, description));
+    fs.writeFileSync(path.join(BUILD, route, "index.html"), pageHtml(base, route, title, description).replace("</head>", `${jsonLd(false)}</head>`));
   }
-  console.log(`seo-pages: wrote ${PAGES.length} pages`);
+  fs.writeFileSync(path.join(BUILD, "index.html"), homeHtml(base));
+  console.log(`seo-pages: wrote ${PAGES.length} pages and the home page text`);
 }
 
 if (require.main === module) main();
-module.exports = { pageHtml, PAGES };
+module.exports = { pageHtml, homeHtml, jsonLd, siteData, PAGES };

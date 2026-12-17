@@ -1,3 +1,4 @@
+import { MarsRunner } from "./MarsRunner";
 import { useState } from "react";
 import { SignupLink, SetupButton } from "./Links";
 import { Reveal } from "./Reveal";
@@ -351,8 +352,9 @@ export function Footer() {
           <p className="leading-5">{COMPANY.operationalAddress}</p>
         </div>
       </div>
-      <div className="border-t border-site-hover">
-        <p className="wrap py-5 text-[12px] text-site-muted">© 2026 {COMPANY.legalName}. {COMPANY.brand} by {COMPANY.tradeName}.</p>
+      <MarsRunner />
+      <div>
+        <p className="wrap py-5 text-center text-[12px] text-site-muted">© 2026 {COMPANY.legalName}. {COMPANY.brand} by {COMPANY.tradeName}.</p>
       </div>
     </footer>);
 }

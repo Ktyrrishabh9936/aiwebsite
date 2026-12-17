@@ -33,8 +33,9 @@ test("/preview/v3 renders every section in the home page order, one heading styl
   expect(h).toEqual(expect.arrayContaining(["Be the lead. Watch SalesMars close you.", "Questions, answered.", "Start free. Grow when it works."]));
   // No uppercase kicker labels above headings.
   expect(el.querySelector("main .eyebrow")).toBeNull();
-  // All four industries are stacked (no tabs), and the live demo form keeps its real fields.
+  // All four industries stay in the page (one tab shown at a time), and the live demo form keeps its real fields.
   expect([...el.querySelectorAll("#industries h3")].map(text)).toEqual(["For Consultants", "For Agencies", "For AI-native startups", "For Real estate"]);
+  expect(el.querySelectorAll("#industries [role=tab]").length).toBe(4);
   ["d-phone", "d-email", "d-req"].forEach((id) => expect(el.querySelector(`#${id}`)).not.toBeNull());
   expect(document.head.querySelector('meta[name="robots"]').getAttribute("content")).toBe("noindex");
   act(() => root.unmount());

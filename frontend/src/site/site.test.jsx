@@ -116,3 +116,17 @@ test("the site shell sets the dark page and structured data", async () => {
   act(() => root.unmount()); root = createRoot(container);
   expect(document.documentElement.classList.contains("site-html")).toBe(false);
 });
+
+test("the build step writes valid structured data and the home page text from the site's own copy", () => {
+  // eslint-disable-next-line global-require
+  const seo = require("../../scripts/seo-pages.js");
+  const html = seo.homeHtml('<html><head></head><body><div id="root"></div></body></html>');
+  const blocks = [...html.matchAll(/<script type="application\/ld\+json"[^>]*>(.*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+  const types = blocks.flatMap((b) => b["@graph"].map((n) => n["@type"]));
+  expect(types).toEqual(["Organization", "WebSite", "SoftwareApplication", "FAQPage"]);
+  const { FAQS } = seo.siteData("content.js");
+  expect(blocks[1]["@graph"][1].mainEntity.map((q) => q.name)).toEqual(FAQS.map(([q]) => q));
+  expect(html).toContain("<h1>Qualify every lead in 5 minutes, while you focus on strategy.</h1>");
+  expect(html).toContain('location.pathname!=="/"');
+  expect(seo.jsonLd(false)).not.toContain("FAQPage");
+});

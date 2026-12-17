@@ -28,8 +28,8 @@ export const FEATURES = [
         rows: [["Leads called", "Within 5 minutes", "Running"], ["Qualified", "38% of calls", "+6%"], ["Meetings booked", "14 this week", "+3"], ["Top source", "Website form", "52%"]] },
 ];
 // Example numbers for the analytics preview.
-const DAYS = [["Mon", 18, 3], ["Tue", 24, 4], ["Wed", 21, 2], ["Thu", 30, 5], ["Fri", 27, 4], ["Sat", 12, 1], ["Sun", 9, 1]];
-const SOURCES = [["Website form", 52], ["Meta lead ads", 28], ["Referrals", 12], ["Imports", 8]];
+export const DAYS = [["Mon", 18, 3], ["Tue", 24, 4], ["Wed", 21, 2], ["Thu", 30, 5], ["Fri", 27, 4], ["Sat", 12, 1], ["Sun", 9, 1]];
+export const SOURCES = [["Website form", 52], ["Meta lead ads", 28], ["Referrals", 12], ["Imports", 8]];
 function Dashboard() {
     const max = Math.max(...DAYS.map((d) => d[1]));
     return (<div className="rise pt-4">
