@@ -111,6 +111,13 @@ def clean_appearance(incoming, stored):
             **theme, "theme": legacy_theme_name(theme)}
 
 
+def widget_out(row):
+    """A widget for the owner's screens, its look always in the current theme shape (old widgets had accent + light/dark only)."""
+    out = doc_out(row)
+    out["appearance"] = clean_appearance(None, row.get("appearance"))
+    return out
+
+
 def clean_widget(body, current=None):
     from lead_forms import clean_origins
     base = current or {}

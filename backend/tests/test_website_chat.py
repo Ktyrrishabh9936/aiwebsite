@@ -206,3 +206,20 @@ def test_owner_settings_are_cleaned():
     assert widget["appearance"]["accent"] == "#FF5A1F" and widget["appearance"]["position"] == "right" and widget["appearance"]["mode"] == "auto"
     assert widget["appearance"]["greeting"] == "Hello there" and widget["allowed_origins"] == ["studio.com"]
     assert widget["call_me_enabled"] is False and widget["voice_enabled"] is True and widget["defaults"]["source_label"] == "Website chat"
+
+
+def test_creating_and_listing_chats_returns_the_widget(world, monkeypatch):
+    """The owner's create and list calls (a missing widget_out once made both fail with 500 on live)."""
+    async def no_agents(db, ws_id):
+        return None
+    import ai_agents
+    monkeypatch.setattr(ai_agents, "ensure_agents", no_agents)
+    monkeypatch.setattr(wc, "load_ws", AsyncMock(return_value=world.ws))
+    monkeypatch.setattr(wc, "calling_ready", AsyncMock(return_value=False))
+    request = type("Req", (), {})()
+    monkeypatch.setattr(wc, "db_from", lambda _request: world.db)
+    body = {"name": "Website chat", "booking_enabled": False, "appearance": {"mode": "auto", "accent": "#FF5A1F", "radius": "rounded", "font": "inherit"}}
+    created = asyncio.run(wc.create_widget(world.ws_id, request, body))
+    assert created["name"] == "Website chat" and created["widget_key"] and created["appearance"]["mode"] == "auto"
+    listed = asyncio.run(wc.list_widgets(world.ws_id, request))
+    assert len(listed["items"]) == 2 and all("appearance" in item for item in listed["items"])
