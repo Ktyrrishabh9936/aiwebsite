@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>SalesMars · AI crew redesign boards</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+:root{--bg:#100806;--bg2:#17110F;--surface:#1D1411;--elev:#24120D;--hover:#2C1B15;--line:#3A2A23;--text:#F5F0E8;--sub:#B9A99C;--muted:#817268;--mars:#FF5A1F;--amber:#FF9A30;--ok:#47C78A;--warn:#F4B44D;--danger:#FF5B52;--info:#64A9FF;--canvas:#0A0504}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--canvas);color:var(--text);font:14px/1.5 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+/* canvas chrome */
+.top{position:sticky;top:0;z-index:20;background:rgba(10,5,4,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.top-in{max-width:1360px;margin:0 auto;padding:12px 24px;display:flex;gap:20px;align-items:center}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;white-space:nowrap}
+.dot{width:14px;height:14px;border-radius:50%;background:var(--mars)}
+.tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.tabs a{padding:8px 12px;border-radius:8px;color:var(--sub);white-space:nowrap;font-size:13px}
+.tabs a:hover{background:var(--hover);color:var(--text)}
+.page{max-width:1360px;margin:0 auto;padding:32px 24px 120px}
+.board{margin-top:72px;scroll-margin-top:72px}
+.board:first-child{margin-top:8px}
+.board-h{display:flex;align-items:baseline;gap:12px;margin-bottom:6px}
+.board-n{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.board-t{font-size:22px;font-weight:600;letter-spacing:-.02em}
+.board-d{color:var(--sub);max-width:820px;margin-bottom:18px;font-size:15px}
+.frame{background:var(--bg);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.split{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+.notes{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:16px;font-size:13px;color:var(--sub);position:sticky;top:76px}
+.notes h4{color:var(--text);font-size:13px;margin-bottom:8px}
+.notes ul{padding-left:16px;display:grid;gap:8px}
+.notes li b{color:var(--text);font-weight:600}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
+.tag i{width:6px;height:6px;border-radius:50%}
+.t-real i{background:var(--ok)}.t-real{color:var(--ok)}
+.t-build i{background:var(--warn)}.t-build{color:var(--warn)}
+.t-show i{background:var(--info)}.t-show{color:var(--info)}
+/* app pieces */
+.app{display:grid;grid-template-columns:200px minmax(0,1fr);min-height:560px}
+.side{background:var(--bg2);border-right:1px solid var(--line);padding:16px 10px;display:flex;flex-direction:column;gap:2px}
+.side .logo{display:flex;gap:8px;align-items:center;font-weight:700;padding:4px 10px 14px}
+.side a{padding:8px 10px;border-radius:8px;color:var(--sub);font-size:13px}
+.side a.on{background:var(--hover);color:var(--text)}
+.main{padding:24px 28px;min-width:0}
+.h1{font-size:24px;font-weight:600;letter-spacing:-.02em}
+.sub{color:var(--sub)}
+.muted{color:var(--muted)}
+.row{display:flex;align-items:center;gap:10px}
+.between{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
+.label{font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+.btn{height:36px;padding:0 14px;border-radius:10px;font-weight:600;font-size:13px;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.pri{background:var(--mars);color:#fff}
+.sec{border:1px solid var(--line);color:var(--text)}
+.ghost{color:var(--sub)}
+.pill{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:500;background:var(--hover);color:var(--sub);white-space:nowrap}
+.pill.ok{color:var(--ok)}.pill.warn{color:var(--warn)}.pill.bad{color:var(--danger)}.pill.mars{color:var(--amber)}
+.pill .d{width:6px;height:6px;border-radius:50%;background:currentColor}
+.av{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font-weight:700;font-size:14px;flex:none}
+.av.s{width:24px;height:24px;border-radius:7px;font-size:11px}
+.a-rova{background:#3b1a10;color:#FF8A5C}.a-ping{background:#10283a;color:#64A9FF}.a-pitch{background:#2c2210;color:#F4B44D}.a-halo{background:#10301f;color:#47C78A}.a-orbit{background:#2a1838;color:#C89BFF}.a-echo{background:#0f2e30;color:#5AD1D1}.a-bolt{background:#33300f;color:#E6DC5A}.a-you{background:#2C1B15;color:#F5F0E8}
+.grid{display:grid;gap:12px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.num{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;font-size:13px}
+.kv dt{color:var(--muted)}
+.hr{height:1px;background:var(--line);margin:14px 0}
+.edit{color:var(--amber);font-size:12px;font-weight:600}
+/* swimlane */
+.lane{display:grid;grid-template-columns:120px repeat(11,minmax(0,1fr));border-top:1px solid var(--line);min-height:54px;align-items:center}
+.lane.head{border-top:0;min-height:28px;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.lane .who{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:500}
+.lane .cell{height:100%;border-left:1px dashed #2a1d18;position:relative}
+.chip{position:absolute;top:10px;left:4px;right:-118px;z-index:1;height:34px;border-radius:8px;padding:0 8px;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;border:1px solid var(--line);background:var(--elev)}
+.chip.done{opacity:.55}.chip.now{border-color:var(--mars);box-shadow:0 0 0 3px rgba(255,90,31,.15)}
+.chip.wait{border-style:dashed;border-color:var(--warn)}
+.nowline{position:absolute;top:0;bottom:0;left:40%;width:2px;background:var(--mars);z-index:2}
+/* step chart */
+.steps{display:grid;gap:0}
+.step{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px}
+.rail{display:flex;flex-direction:column;align-items:center}
+.node{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);background:var(--bg);margin-top:16px;flex:none}
+.node.done{background:var(--ok);border-color:var(--ok)}.node.now{background:var(--mars);border-color:var(--mars);box-shadow:0 0 0 4px rgba(255,90,31,.18)}
+.wire{flex:1;width:2px;background:var(--line)}
+.wire.done{background:var(--ok)}
+.step .card{margin:6px 0}
+/* modal */
+.modal-bg{background:rgba(0,0,0,.55);padding:36px;display:grid;place-items:center}
+.modal{width:560px;max-width:100%;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:22px}
+.field{display:grid;gap:6px;margin-top:14px}
+.input{min-height:40px;border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:var(--bg2);font-size:14px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg span{padding:8px 12px;font-size:13px;color:var(--sub)}
+.seg span.on{background:var(--hover);color:var(--text);font-weight:600}
+/* email */
+.mail{background:#F6F3EE;color:#231915;border-radius:14px;padding:20px;font-size:14px;line-height:1.55}
+.mail .var{background:#FFE3D6;border-radius:4px;padding:0 4px}
+.mail .cta{display:inline-block;margin-top:12px;background:#FF5A1F;color:#fff;font-weight:600;border-radius:8px;padding:9px 14px}
+.mail small{color:#7a6a60}
+/* chat */
+.msg{max-width:78%;padding:10px 14px;border-radius:14px;font-size:14px}
+.msg.ai{background:var(--surface);border:1px solid var(--line)}
+.msg.me{background:var(--hover);margin-left:auto}
+.composer{border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:10px;color:var(--muted);background:var(--bg2)}
+.learn{border-left:2px solid var(--ok);padding:2px 0 2px 10px;font-size:13px;color:var(--sub)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--muted);font-weight:500;padding:8px 10px;border-bottom:1px solid var(--line);font-size:12px}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
+@media(max-width:1100px){.split{grid-template-columns:1fr}.notes{position:static}.g4{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:760px){.app{grid-template-columns:1fr}.side{display:none}.g2,.g3,.g4{grid-template-columns:1fr}.main{padding:18px}.lane{min-width:900px}.scroll-x{overflow-x:auto}}
+</style>
+</head>
+<body>
+<header class="top"><div class="top-in">
+  <span class="brand"><span class="dot"></span>SalesMars · AI crew redesign</span>
+  <nav class="tabs">
+    <a href="#b0">0 Why</a><a href="#b1">1 Crew</a><a href="#b2">2 Agent</a><a href="#b3">3 Schedule</a><a href="#b4">4 Edit a step</a><a href="#b5">5 Lead page</a><a href="#b6">6 Emails</a><a href="#b7">7 First set-up</a><a href="#b8">8 Home</a><a href="#b9">9 Build plan</a>
+  </nav>
+</div></header>
+
+<div class="page">
+
+<!-- 0 -->
+<section class="board" id="b0">
+  <div class="board-h"><span class="board-n">00</span><h2 class="board-t">Why it feels fake today, and the idea</h2></div>
+  <p class="board-d">Checked in the code on 18 Dec 2026. The agents do real work, but the screens hide it. The redesign shows three things everywhere: <b>who</b> acts, <b>when</b>, and <b>why</b>, and lets the owner change any of them in one click. Sample names and numbers on these boards are examples.</p>
+  <div class="grid g2">
+    <div class="card">
+      <p class="label">What is wrong today</p>
+      <table style="margin-top:8px">
+        <tr><td>First call and retries have <b>no agent recorded</b>. Rova's instructions and memory are not used on the first call.</td></tr>
+        <tr><td>AI crew page is only a chat. The API already returns each agent's stages, actions, status and 7-day results, but <b>the page shows none of it</b>.</td></tr>
+        <tr><td>Upcoming work lives in 4 places (call retries, daily plan, lead plans, automations). <b>No screen shows all of it</b>; steps 20–48 hours ahead are invisible.</td></tr>
+        <tr><td>Voice set-up (Sarvam agent, language, voice, hours, questions) is in Settings, <b>not on the calling agent</b>.</td></tr>
+        <tr><td>Two different calling hours exist (09:30–19:00 for qualification, 10:00–19:00 for automations).</td></tr>
+        <tr><td>Orbit, Bolt and Echo have no stages or actions, and "Pulse" is only a face.</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <p class="label">Design rules for every board</p>
+      <table style="margin-top:8px">
+        <tr><td><b>One line per fact.</b> The owner has no time to read. Details open on click.</td></tr>
+        <tr><td><b>Every step names its agent, time and reason.</b> "Rova · call · today 4:30 pm · asked to call back".</td></tr>
+        <tr><td><b>Everything scheduled can be edited</b> in a modal: time, agent, channel, text, or skip.</td></tr>
+        <tr><td><b>An agent's page shows what it is connected to</b> (Sarvam, phone number, email, calendar) and what it does on its own.</td></tr>
+        <tr><td><b>Nothing for show.</b> An agent that does no lead work is shown as a helper, not as a worker.</td></tr>
+        <tr><td><b>Short emails.</b> 3 lines and one button. Only the highlighted parts change.</td></tr>
+      </table>
+      <div class="row" style="margin-top:14px;flex-wrap:wrap">
+        <span class="tag t-real"><i></i>Data exists today</span>
+        <span class="tag t-show"><i></i>Exists, only needs showing</span>
+        <span class="tag t-build"><i></i>Needs backend work</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 1 -->
+<section class="board" id="b1">
+  <div class="board-h"><span class="board-n">01</span><h2 class="board-t">AI crew: the team board</h2></div>
+  <p class="board-d">Replaces the chat-only page. One card per agent that works leads: its job in one line, what it is connected to, what it is doing now, what is next, and last 7 days. Click a card to open the agent.</p>
+  <div class="split">
+    <div class="frame"><div class="app">
+      <aside class="side"><span class="logo"><span class="dot"></span>SalesMars</span><a>Home</a><a>Leads</a><a>Schedule</a><a class="on">AI crew</a><a>Business brain</a><a>Reports</a><a>Settings</a></aside>
+      <div class="main">
+        <div class="between"><div><h3 class="h1">AI crew</h3><p class="sub">4 agents working your leads · 3 helpers</p></div><button class="btn sec">+ New agent</button></div>
+
+        <div class="card" style="margin-top:18px;border-color:#5a2a18">
+          <div class="between"><div class="row"><span class="av a-rova">R</span><div><b>Rova is calling Meera Shah</b><p class="sub" style="font-size:13px">New lead from Meta ad · started 1 min ago</p></div></div><span class="pill mars"><span class="d"></span>Live now</span></div>
+        </div>
+
+        <div class="grid g2" style="margin-top:12px">
+          <div class="card">
+            <div class="between"><div class="row"><span class="av a-rova">R</span><div><b>Rova</b> <span class="muted">· Calling agent</span><p class="sub" style="font-size:13px">Calls every new lead and qualifies it.</p></div></div><span class="pill ok"><span class="d"></span>Working</span></div>
+            <div class="hr"></div>
+            <dl class="kv"><dt>Works on</dt><dd>New leads</dd><dt>Connected</dt><dd>Sarvam voice · +91 120 453 4296</dd><dt>Next</dt><dd>Call Arjun Rao · 4:30 pm <span class="muted">(retry 2 of 5)</span></dd></dl>
+            <div class="hr"></div>
+            <div class="grid g3"><div><p class="num">42</p><p class="muted" style="font-size:12px">calls · 7 days</p></div><div><p class="num">27</p><p class="muted" style="font-size:12px">reached</p></div><div><p class="num">11</p><p class="muted" style="font-size:12px">qualified</p></div></div>
+          </div>
+          <div class="card">
+            <div class="between"><div class="row"><span class="av a-ping">P</span><div><b>Ping</b> <span class="muted">· Follow-up agent</span><p class="sub" style="font-size:13px">Follows up contacted and qualified leads.</p></div></div><span class="pill ok"><span class="d"></span>Working</span></div>
+            <div class="hr"></div>
+            <dl class="kv"><dt>Works on</dt><dd>Contacted, Qualified</dd><dt>Connected</dt><dd>Email · Sarvam voice · Calendar</dd><dt>Next</dt><dd>Email Kavya Nair · 5:10 pm</dd></dl>
+            <div class="hr"></div>
+            <div class="grid g3"><div><p class="num">31</p><p class="muted" style="font-size:12px">emails · 7 days</p></div><div><p class="num">9</p><p class="muted" style="font-size:12px">calls</p></div><div><p class="num">4</p><p class="muted" style="font-size:12px">meetings</p></div></div>
+          </div>
+          <div class="card">
+            <div class="between"><div class="row"><span class="av a-pitch">P</span><div><b>Pitch</b> <span class="muted">· Proposal agent</span><p class="sub" style="font-size:13px">Moves qualified leads to a proposal.</p></div></div><span class="pill"><span class="d"></span>Idle · no leads</span></div>
+            <div class="hr"></div>
+            <dl class="kv"><dt>Works on</dt><dd>Qualified</dd><dt>Connected</dt><dd>Email · Calendar</dd><dt>Next</dt><dd class="muted">Nothing scheduled</dd></dl>
+          </div>
+          <div class="card">
+            <div class="between"><div class="row"><span class="av a-halo">H</span><div><b>Halo</b> <span class="muted">· Customer care</span><p class="sub" style="font-size:13px">Checks in with customers and reminds payments.</p></div></div><span class="pill warn"><span class="d"></span>Needs email set-up</span></div>
+            <div class="hr"></div>
+            <dl class="kv"><dt>Works on</dt><dd>Customers</dd><dt>Connected</dt><dd><span class="edit">Connect your email →</span></dd><dt>Next</dt><dd class="muted">Waiting for set-up</dd></dl>
+          </div>
+        </div>
+
+        <p class="label" style="margin-top:22px">Helpers · you ask them, they do not work leads on their own</p>
+        <div class="grid g3" style="margin-top:8px">
+          <div class="card row"><span class="av a-orbit">O</span><div><b>Orbit</b><p class="sub" style="font-size:13px">Writes the daily strategy</p></div></div>
+          <div class="card row"><span class="av a-bolt">B</span><div><b>Bolt</b><p class="sub" style="font-size:13px">Builds automations</p></div></div>
+          <div class="card row"><span class="av a-echo">E</span><div><b>Echo</b><p class="sub" style="font-size:13px">Answers your website chat</p></div></div>
+        </div>
+      </div>
+    </div></div>
+    <aside class="notes"><h4>Notes</h4><ul>
+      <li><span class="tag t-show"><i></i>Only showing</span> Status, stages, actions, 7-day numbers and "unassigned stages" already come from <b>GET /ai-agents</b>.</li>
+      <li><span class="tag t-build"><i></i>Build</span> "Live now" and "Next" need one feed of running and upcoming steps (board 9, item 2).</li>
+      <li>Workers and helpers are separated, so nothing looks like it works leads when it does not. "Pulse" is removed.</li>
+      <li>If a stage has no agent, a warning row appears at the top: "No agent covers Lost leads".</li>
+    </ul></aside>
+  </div>
+</section>
+
+<!-- 2 -->
+<section class="board" id="b2">
+  <div class="board-h"><span class="board-n">02</span><h2 class="board-t">Agent page: Rova, the calling agent</h2></div>
+  <p class="board-d">Chat stays simple on the left (train it by talking). The right side answers: what is this agent connected to, what does it do on its own, what has it learned, what is next. Each block has one Edit that opens a modal.</p>
+  <div class="split">
+    <div class="frame"><div class="main" style="padding:22px">
+      <div class="between"><div class="row"><span class="av a-rova">R</span><div><b style="font-size:17px">Rova</b> <span class="muted">· Calling agent</span><p class="sub" style="font-size:13px">Calls every new lead within 5 minutes and qualifies it.</p></div></div><div class="row"><span class="pill ok"><span class="d"></span>Working</span><button class="btn sec">Pause</button></div></div>
+      <div class="grid" style="grid-template-columns:minmax(0,1fr) 340px;margin-top:16px;gap:16px">
+        <div style="display:flex;flex-direction:column;gap:10px;min-height:520px">
+          <div class="msg me">Don't offer a discount on the first call. Ask their budget first.</div>
+          <div class="msg ai">Understood. On first calls I will ask the budget before talking price, and never offer a discount.</div>
+          <div class="learn">Saved to memory: "No discount on first call; ask budget first."  <span class="edit">Undo</span></div>
+          <div class="msg me">How many leads did you reach yesterday?</div>
+          <div class="msg ai">I called 9 new leads and reached 6. 3 are qualified, 2 asked for a call back today, 1 was a wrong number.</div>
+          <div style="flex:1"></div>
+          <div class="composer"><span>＋</span><span style="flex:1">Tell Rova how to work, or ask what it did…</span><span class="btn pri" style="height:30px">Send</span></div>
+        </div>
+        <div class="grid" style="align-content:start">
+          <div class="card">
+            <div class="between"><p class="label">Voice set-up</p><span class="edit">Edit</span></div>
+            <dl class="kv" style="margin-top:10px"><dt>Provider</dt><dd>Sarvam · your own agent</dd><dt>Speaks as</dt><dd>"Priya from Ayurooms"</dd><dt>Language</dt><dd>Hindi, English</dd><dt>Calls from</dt><dd>+91 120 453 4296 (Plivo)</dd><dt>Inbound</dt><dd>On · answers call-backs</dd></dl>
+          </div>
+          <div class="card">
+            <div class="between"><p class="label">What Rova does on its own</p><span class="edit">Edit</span></div>
+            <table style="margin-top:6px">
+              <tr><td>New lead arrives</td><td>Calls after 5 min</td></tr>
+              <tr><td>No answer</td><td>Retries after 30 min, 3 h, 20 h, 1 day, 2 days</td></tr>
+              <tr><td>Busy</td><td>Retries after 20 min</td></tr>
+              <tr><td>Asked to call back</td><td>Calls at the time they said</td></tr>
+              <tr><td>Calling hours</td><td>9:30 am – 7:00 pm, Mon–Sat</td></tr>
+              <tr><td>After 5 tries</td><td>Stops and gives you a task</td></tr>
+            </table>
+          </div>
+          <div class="card">
+            <div class="between"><p class="label">Asks on every call</p><span class="edit">Edit</span></div>
+            <ol style="padding-left:18px;margin-top:8px;display:grid;gap:4px;font-size:13px"><li>What are you looking for?</li><li>What is your budget?</li><li>When do you want to start?</li><li>Who else decides?</li></ol>
+          </div>
+          <div class="card">
+            <div class="between"><p class="label">Trained on</p><span class="edit">Open</span></div>
+            <p style="margin-top:8px;font-size:13px">Business brain · 6 memories · 3 files · 1 link</p>
+          </div>
+        </div>
+      </div>
+    </div></div>
+    <aside class="notes"><h4>Notes</h4><ul>
+      <li><span class="tag t-real"><i></i>Real</span> Voice profile, language, inbound, call mode, delay, calling window, max attempts, questions: all have APIs today. This board only moves them from Settings onto the agent.</li>
+      <li><span class="tag t-build"><i></i>Build</span> First call and retries must <b>use Rova's instructions and memory</b> and record Rova as the agent. Today only planned calls do.</li>
+      <li><span class="tag t-build"><i></i>Build</span> The retry table must show the real ladder. The per-outcome retry settings saved today are not used; remove or wire them.</li>
+      <li>Other agents get the same layout with their own blocks: Ping shows "Email from", "Follow-up rhythm"; Halo shows "Payment reminders".</li>
+      <li>On trial the Voice block says "SalesMars trial agent · 3 of 5 calls left · Get your own agent".</li>
+    </ul></aside>
+  </div>
+</section>
+
+<!-- 3 -->
+<section class="board" id="b3">
+  <div class="board-h"><span class="board-n">03</span><h2 class="board-t">Schedule: who does what, when</h2></div>
+  <p class="board-d">One new page replacing Today's plan and the AI part of Follow-ups. Lanes are agents, columns are hours. Done, running, upcoming and waiting-for-you are all on one chart. Click any step to change it. A list view below it works on phones.</p>
+  <div class="split">
+    <div class="frame"><div class="main">
+      <div class="between"><div><h3 class="h1">Schedule</h3><p class="sub">Today, 18 Dec · 14 done · 1 running · 9 to come · <span style="color:var(--warn)">2 need you</span></p></div><div class="row"><span class="seg"><span class="on">Today</span><span>Tomorrow</span><span>Week</span></span><span class="seg"><span class="on">Chart</span><span>List</span></span></div></div>
+      <div class="card scroll-x" style="margin-top:16px;padding:8px 14px;position:relative">
+        <div class="lane head"><span></span><span>9 am</span><span>10</span><span>11</span><span>12 pm</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7 pm</span></div>
+        <div class="lane"><span class="who"><span class="av s a-rova">R</span>Rova</span>
+          <span class="cell"><span class="chip done">✓ Call · Dev</span></span><span class="cell"></span><span class="cell"><span class="chip done">✓ Call · Sana</span></span><span class="cell"></span><span class="cell"><span class="chip now">● Calling Meera</span></span><span class="cell"></span><span class="cell"></span><span class="cell"><span class="chip">Call · Arjun (retry 2)</span></span><span class="cell"></span><span class="cell"></span><span class="cell"></span></div>
+        <div class="lane"><span class="who"><span class="av s a-ping">P</span>Ping</span>
+          <span class="cell"></span><span class="cell"><span class="chip done">✓ Email · Rohit</span></span><span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="cell"><span class="chip wait">Email · Kavya · needs OK</span></span><span class="cell"></span><span class="cell"></span><span class="cell"><span class="chip">Call · Rohit</span></span><span class="cell"></span><span class="cell"></span></div>
+        <div class="lane"><span class="who"><span class="av s a-pitch">P</span>Pitch</span>
+          <span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="cell"><span class="chip done">✓ Proposal · Zed Labs</span></span><span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="cell"></span></div>
+        <div class="lane"><span class="who"><span class="av s a-halo">H</span>Halo</span>
+          <span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="cell"><span class="chip">Payment reminder · Nisha</span></span><span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="cell"></span></div>
+        <div class="lane"><span class="who"><span class="av s a-you">Y</span>You</span>
+          <span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="cell"></span><span class="cell"><span class="chip">Meeting · Sana · 4:00</span></span><span class="cell"></span><span class="cell"><span class="chip wait">Task · call Dev yourself</span></span><span class="cell"></span></div>
+      </div>
+
+      <p class="label" style="margin-top:20px">Up next</p>
+      <div class="card" style="margin-top:8px;padding:0">
+        <table>
+          <tr><th>When</th><th>Who</th><th>What</th><th>Why</th><th></th></tr>
+          <tr><td>2:10 pm</td><td><span class="row"><span class="av s a-ping">P</span>Ping</span></td><td>Email Kavya Nair</td><td class="sub">Asked for pricing on the call</td><td><span class="pill warn">Needs OK</span></td></tr>
+          <tr><td>3:00 pm</td><td><span class="row"><span class="av s a-halo">H</span>Halo</span></td><td>Payment reminder to Nisha</td><td class="sub">Instalment due tomorrow</td><td><span class="edit">Change</span></td></tr>
+          <tr><td>4:30 pm</td><td><span class="row"><span class="av s a-rova">R</span>Rova</span></td><td>Call Arjun Rao</td><td class="sub">No answer at 1:30 pm · retry 2 of 5</td><td><span class="edit">Change</span></td></tr>
+          <tr><td>Tomorrow 11:00</td><td><span class="row"><span class="av s a-ping">P</span>Ping</span></td><td>Call Rohit Mehta</td><td class="sub">Step 2 of his plan · 20 h after last call</td><td><span class="edit">Change</span></td></tr>
+        </table>
+      </div>
+    </div></div>
+    <aside class="notes"><h4>Notes</h4><ul>
+      <li><span class="tag t-build"><i></i>Build</span> Needs one API that merges the 4 sources: call retries (on the lead), daily plan actions, lead-plan steps, automation runs. Each row: agent, kind, time, status, reason, lead.</li>
+      <li><span class="tag t-real"><i></i>Real</span> Daily-plan and lead-plan steps already store agent, time, reason and status, and can be edited by API.</li>
+      <li><span class="tag t-build"><i></i>Build</span> Automation steps cannot be rescheduled one by one today; call retries can only be cancelled. Add "change time".</li>
+      <li>Dashed amber = waiting for the owner. Orange ring = running now. Faded = done; click to see the result.</li>
+      <li>Phone: the list is the default view; the chart scrolls sideways.</li>
+    </ul></aside>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="board" id="b4">
+  <div class="board-h"><span class="board-n">04</span><h2 class="board-t">Change a step (modal)</h2></div>
+  <p class="board-d">Opens from any step on the Schedule, the lead page or Home. The owner can move it, give it to another agent, switch call to email, edit the short text, or skip it. Nothing opens below the page.</p>
+  <div class="split">
+    <div class="frame"><div class="modal-bg"><div class="modal">
+      <div class="between"><b style="font-size:17px">Email to Kavya Nair</b><span class="muted">✕</span></div>
+      <p class="sub" style="font-size:13px;margin-top:4px">Planned by Ping because she asked for pricing on today's call.</p>
+      <div class="grid g2">
+        <div class="field"><span class="label">When</span><div class="input">Today · 2:10 pm</div></div>
+        <div class="field"><span class="label">Who</span><div class="input row"><span class="av s a-ping">P</span>Ping · Follow-up</div></div>
+      </div>
+      <div class="field"><span class="label">How</span><span class="seg" style="width:max-content"><span class="on">Email</span><span>AI call</span><span>WhatsApp (you send)</span><span>Task for me</span></span></div>
+      <div class="field"><span class="label">Subject</span><div class="input">Pricing for your 2 BHK enquiry</div></div>
+      <div class="field"><span class="label">Message · 42 words</span><div class="input" style="min-height:108px">Hi Kavya, thanks for your time today. As promised, here is the price sheet for the 2 BHK in Sector 76. Would Saturday 11 am work for a site visit?<br><br>Priya, Ayurooms</div><span class="muted" style="font-size:12px">Keep it under 60 words. <span class="edit">Shorten</span> · <span class="edit">Rewrite</span></span></div>
+      <div class="between" style="margin-top:18px"><button class="btn ghost" style="color:var(--danger)">Skip this step</button><div class="row"><button class="btn sec">Save</button><button class="btn pri">Approve and send at 2:10</button></div></div>
+    </div></div></div>
+    <aside class="notes"><h4>Notes</h4><ul>
+      <li><span class="tag t-real"><i></i>Real</span> PATCH on a planned action already accepts kind, agent, time (within 7 days), subject, body and reason. Approve, cancel and done exist.</li>
+      <li><span class="tag t-build"><i></i>Build</span> Word counter, Shorten and Rewrite buttons; same modal for call retries and automation steps.</li>
+      <li>For a call the text box becomes "Talking points" (3 bullets).</li>
+      <li>WhatsApp is never sent by the app; the step gives the owner a ready message to send.</li>
+    </ul></aside>
+  </div>
+</section>
+
+<!-- 5 -->
+<section class="board" id="b5">
+  <div class="board-h"><span class="board-n">05</span><h2 class="board-t">Lead page: the journey as a step chart</h2></div>
+  <p class="board-d">The first thing on a lead is its journey: what happened, what is happening, what is next, each with the agent and the time. Qualification is a compact card with answers, not a long panel. Other tabs stay.</p>
+  <div class="split">
+    <div class="frame"><div class="main">
+      <div class="between"><div><h3 class="h1">Arjun Rao</h3><p class="sub">+91 98xxx xx412 · Meta ad "2 BHK Noida" · added today 1:24 pm</p></div><div class="row"><span class="pill warn"><span class="d"></span>Warm · 62</span><span class="pill">Stage: Contacted</span><button class="btn sec">Call now</button></div></div>
+      <div class="grid" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;margin-top:16px">
+        <div>
+          <p class="label">Journey</p>
+          <div class="steps" style="margin-top:4px">
+            <div class="step"><div class="rail"><span class="node done"></span><span class="wire done"></span></div><div class="card"><div class="between"><span class="row"><span class="av s a-rova">R</span><b>Rova called</b></span><span class="muted">Today 1:29 pm</span></div><p class="sub" style="font-size:13px;margin-top:4px">No answer. 5 minutes after the lead arrived.</p></div></div>
+            <div class="step"><div class="rail"><span class="node done"></span><span class="wire done"></span></div><div class="card"><div class="between"><span class="row"><span class="av s a-rova">R</span><b>Rova called again</b></span><span class="muted">Today 2:00 pm</span></div><p class="sub" style="font-size:13px;margin-top:4px">Spoke for 2 min 10 s. Wants a 2 BHK, budget ₹80–90 lakh, asked to call back after 4 pm. <span class="edit">Summary · Recording</span></p></div></div>
+            <div class="step"><div class="rail"><span class="node now"></span><span class="wire"></span></div><div class="card" style="border-color:#5a2a18"><div class="between"><span class="row"><span class="av s a-rova">R</span><b>Rova will call back</b></span><span style="color:var(--amber)">Today 4:30 pm</span></div><p class="sub" style="font-size:13px;margin-top:4px">Because he asked to be called after 4 pm.</p><div class="row" style="margin-top:10px"><span class="edit">Change time</span><span class="edit">Give to another agent</span><span class="edit" style="color:var(--danger)">Skip</span></div></div></div>
+            <div class="step"><div class="rail"><span class="node"></span><span class="wire"></span></div><div class="card"><div class="between"><span class="row"><span class="av s a-ping">P</span><b>Ping emails the price sheet</b></span><span class="muted">Tomorrow 10:00 am</span></div><p class="sub" style="font-size:13px;margin-top:4px">If the call is answered and he is still interested. <span class="edit">Read email</span></p></div></div>
+            <div class="step"><div class="rail"><span class="node"></span></div><div class="card"><div class="between"><span class="row"><span class="av s a-ping">P</span><b>Ping calls to book a site visit</b></span><span class="muted">Sat 11:00 am</span></div><p class="sub" style="font-size:13px;margin-top:4px">At least 20 hours after the last call.</p></div></div>
+          </div>
+          <div class="row" style="margin-top:8px"><button class="btn sec">+ Add a step</button><button class="btn ghost">Pause all steps for this lead</button></div>
+        </div>
+        <div class="grid" style="align-content:start">
+          <div class="card">
+            <div class="between"><p class="label">Qualification</p><span class="pill warn">Warm · 62 / 100</span></div>
+            <table style="margin-top:8px">
+              <tr><td class="muted">Need</td><td>2 BHK to live in</td><td style="color:var(--ok)">✓</td></tr>
+              <tr><td class="muted">Budget</td><td>₹80–90 lakh</td><td style="color:var(--ok)">✓</td></tr>
+              <tr><td class="muted">Timeline</td><td>Not asked yet</td><td style="color:var(--warn)">?</td></tr>
+              <tr><td class="muted">Decides</td><td>With wife</td><td style="color:var(--ok)">✓</td></tr>
+            </table>
+            <p class="sub" style="font-size:13px;margin-top:10px">Rova will ask the timeline on the 4:30 call.</p>
+            <div class="row" style="margin-top:10px"><span class="edit">Correct an answer</span><span class="edit">Why this score</span></div>
+          </div>
+          <div class="card"><p class="label">Tabs</p><p class="sub" style="font-size:13px;margin-top:6px">Details · Notes · Payments · Receipts · Invoice (unchanged)</p></div>
+        </div>
+      </div>
+    </div></div>
+    <aside class="notes"><h4>Notes</h4><ul>
+      <li><span class="tag t-real"><i></i>Real</span> Lead plan steps (agent, channel, hours after, status), call results, summary, score and category exist today.</li>
+      <li><span class="tag t-build"><i></i>Build</span> Past steps need an agent name saved on notes and call records, so "Rova called" is true and not guessed.</li>
+      <li><span class="tag t-build"><i></i>Build</span> Retries and automation steps for this lead must appear in the same chart (same feed as the Schedule, filtered by lead).</li>
+      <li>"Not asked yet" turns a missing answer into the next call's question, so the owner sees the AI's plan in one line.</li>
+      <li>When a plan needs approval, the first upcoming step shows "Approve plan" as the main button.</li>
+    </ul></aside>
+  </div>
+</section>
+
+<!-- 6 -->
+<section class="board" id="b6">
+  <div class="board-h"><span class="board-n">06</span><h2 class="board-t">Emails: short, with only a few parts that change</h2></div>
+  <p class="board-d">Every email to a lead follows one pattern: one line of context, one ask, one button. Under 60 words. Highlighted parts are filled by the agent and can be edited; the rest is fixed. Owner emails get the same treatment: one fact, one button.</p>
+  <div class="split">
+    <div class="frame"><div class="main">
+      <div class="grid g3">
+        <div><p class="label" style="margin-bottom:8px">After a call · Ping</p><div class="mail"><b>Pricing for your 2 BHK enquiry</b><br><br>Hi <span class="var">Kavya</span>,<br><span class="var">as promised on today's call, here is the price sheet for the 2 BHK in Sector 76.</span><br><span class="var">Would Saturday 11 am work for a site visit?</span><br><span class="cta">Pick a time</span><br><br><small>Priya · Ayurooms · +91 120 453 4296</small></div></div>
+        <div><p class="label" style="margin-bottom:8px">Could not reach · Rova</p><div class="mail"><b>We tried calling you</b><br><br>Hi <span class="var">Arjun</span>,<br>we called about <span class="var">your 2 BHK enquiry</span> but could not reach you.<br>When is a good time to talk?<br><span class="cta">Choose a time</span><br><br><small>Priya · Ayurooms</small></div></div>
+        <div><p class="label" style="margin-bottom:8px">Meeting confirmed · fixed</p><div class="mail"><b>Confirmed: Saturday 11:00 am</b><br><br>Hi <span class="var">Sana</span>,<br>your <span class="var">site visit</span> is booked for <span class="var">Sat 20 Dec, 11:00 am</span>.<br><span class="cta">Add to calendar</span><br><br><small>Need to change it? Reply to this email.</small></div></div>
+      </div>
+      <div class="grid g2" style="margin-top:16px">
+        <div class="card"><p class="label">Rules the agents follow</p><table style="margin-top:6px"><tr><td>Under 60 words, 3 lines at most</td></tr><tr><td>Line 1 says why we are writing (from the call or form)</td></tr><tr><td>One question or one button, never both asks</td></tr><tr><td>No "I hope this finds you well", no feature lists</td></tr><tr><td>Signed by the name the lead heard on the call</td></tr></table></div>
+        <div class="card"><div class="between"><p class="label">Settings › Email templates</p><span class="edit">Open</span></div><table style="margin-top:6px"><tr><th>Email</th><th>Who writes</th><th>You can edit</th></tr><tr><td>Follow-up after a call</td><td>Agent, each time</td><td>Before it is sent</td></tr><tr><td>Could not reach you</td><td>Template</td><td>The template</td></tr><tr><td>Meeting confirmed / changed / reminder</td><td>Template</td><td>The template</td></tr><tr><td>Automation emails</td><td>You</td><td>Fully</td></tr></table></div>
+      </div>
+    </div></div>
+    <aside class="notes"><h4>Notes</h4><ul>
+      <li><span class="tag t-real"><i></i>Real</span> Plan emails are AI-written and editable before sending. Automation emails are user templates.</li>
+      <li><span class="tag t-build"><i></i>Build</span> Word limit and the 3-line pattern in the writing prompt; missed-call and meeting emails are fixed in code today, so a template editor is new.</li>
+      <li><span class="tag t-build"><i></i>Build</span> Owner emails (daily brief, plan approval) shortened to: what happened, one number, one button.</li>
+      <li>One page lists every email with who writes it, so the owner knows what leaves in their name.</li>
+    </ul></aside>
+  </div>
+</section>
+
+<!-- 7 -->
+<section class="board" id="b7">
+  <div class="board-h"><span class="board-n">07</span><h2 class="board-t">First set-up: one chat that trains the whole crew</h2></div>
+  <p class="board-d">The owner answers a few questions in a chat (or pastes a website). At the end they see exactly what each agent learned and what will happen to the first lead. So the product is trained before the first call.</p>
+  <div class="split">
+    <div class="frame"><div class="main">
+      <div class="grid" style="grid-template-columns:minmax(0,1fr) 360px;gap:16px">
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div class="msg ai">I read ayurooms.com. You sell 2 and 3 BHK flats in Noida, mostly to families buying their first home. Right?</div>
+          <div class="msg me">Yes. Also plots in Greater Noida West.</div>
+          <div class="msg ai">Added. What must I know before a lead is worth your time?</div>
+          <div class="msg me">Budget above 60 lakh and buying within 6 months.</div>
+          <div class="msg ai">Got it. When a lead asks the price, should I share it on the call?</div>
+          <div class="msg me">Only the range. Full sheet after a site visit is booked.</div>
+          <div class="composer"><span>＋</span><span style="flex:1">Answer, or add a brochure or price list…</span><span class="btn pri" style="height:30px">Send</span></div>
+          <p class="muted" style="font-size:12px">4 of 6 questions · about 2 minutes left · <span class="edit">Skip, I'll train later</span></p>
+        </div>
+        <div class="grid" style="align-content:start">
+          <div class="card"><p class="label">What your crew learned</p>
+            <div style="display:grid;gap:10px;margin-top:10px">
+              <div class="row" style="align-items:flex-start"><span class="av s a-rova">R</span><p style="font-size:13px"><b>Rova</b> asks budget (60 lakh+), timeline (6 months), configuration. Shares only the price range.</p></div>
+              <div class="row" style="align-items:flex-start"><span class="av s a-ping">P</span><p style="font-size:13px"><b>Ping</b> follows up to book a site visit; sends the full sheet only after it is booked.</p></div>
+              <div class="row" style="align-items:flex-start"><span class="av s a-pitch">P</span><p style="font-size:13px"><b>Pitch</b> knows your projects: 2/3 BHK Noida, plots Greater Noida West.</p></div>
+              <div class="row" style="align-items:flex-start"><span class="av s a-halo">H</span><p style="font-size:13px"><b>Halo</b> will remind instalments once you add payment plans.</p></div>
+            </div>
+          </div>
+          <div class="card"><p class="label">What happens to your first lead</p><p style="font-size:13px;margin-top:8px">Rova calls in 5 min → score and summary → Ping's follow-up plan → you approve → it runs.</p><button class="btn pri" style="margin-top:12px;width:100%;justify-content:center">Try it on my number</button></div>
+        </div>
+      </div>
+    </div></div>
+    <aside class="notes"><h4>Notes</h4><ul>
+      <li><span class="tag t-real"><i></i>Real</span> Quick start already saves company, offer, ideal customer and questions to the Business brain, and all agents read the brain live.</li>
+      <li><span class="tag t-build"><i></i>Build</span> The chat format, and writing a short instruction for each agent from the answers (today set-up never writes to the agents).</li>
+      <li><span class="tag t-show"><i></i>Only showing</span> An unused interview API exists in the backend; check if it can power this chat.</li>
+      <li>The "learned" panel fills live as the owner answers, so they see training happen.</li>
+    </ul></aside>
+  </div>
+</section>
+
+<!-- 8 -->
+<section class="board" id="b8">
+  <div class="board-h"><span class="board-n">08</span><h2 class="board-t">Home: a live strip of the crew</h2></div>
+  <p class="board-d">A strip at the top of Home: what is running now, what needs the owner, and the next three steps. It reads like the Schedule in three lines, and every row opens the same edit modal.</p>
+  <div class="split">
+    <div class="frame"><div class="main">
+      <div class="grid g3">
+        <div class="card" style="border-color:#5a2a18"><div class="between"><p class="label">Now</p><span class="pill mars"><span class="d"></span>Live</span></div><div class="row" style="margin-top:10px"><span class="av a-rova">R</span><div><b>Rova is calling Meera Shah</b><p class="sub" style="font-size:13px">New lead · 1 min</p></div></div></div>
+        <div class="card"><div class="between"><p class="label">Needs you</p><span class="pill warn">2</span></div><div style="display:grid;gap:8px;margin-top:10px;font-size:13px"><div class="between"><span>Ping's email to Kavya</span><span class="edit">Review</span></div><div class="between"><span>Plan for Rohit Mehta (3 steps)</span><span class="edit">Approve</span></div></div></div>
+        <div class="card"><div class="between"><p class="label">Next</p><a class="edit">Open schedule</a></div><div style="display:grid;gap:8px;margin-top:10px;font-size:13px"><div class="between"><span class="row"><span class="av s a-halo">H</span>Payment reminder · Nisha</span><span class="muted">3:00</span></div><div class="between"><span class="row"><span class="av s a-rova">R</span>Call · Arjun</span><span class="muted">4:30</span></div><div class="between"><span class="row"><span class="av s a-ping">P</span>Call · Rohit</span><span class="muted">5:00</span></div></div></div>
+      </div>
+      <div class="card" style="margin-top:12px"><div class="between"><p class="label">Today so far</p><span class="muted" style="font-size:12px">updates live</span></div>
+        <div class="grid g4" style="margin-top:10px"><div><p class="num">9</p><p class="muted" style="font-size:12px">new leads</p></div><div><p class="num">9</p><p class="muted" style="font-size:12px">called by Rova</p></div><div><p class="num">3</p><p class="muted" style="font-size:12px">qualified</p></div><div><p class="num">1</p><p class="muted" style="font-size:12px">meeting booked</p></div></div>
+      </div>
+    </div></div>
+    <aside class="notes"><h4>Notes</h4><ul>
+      <li>Sits above the existing Home sections; nothing else on Home changes.</li>
+      <li><span class="tag t-build"><i></i>Build</span> Same feed as the Schedule. "Now" needs running calls and emails to be marked with their agent.</li>
+      <li>Empty state: "Nothing running. Next: Rova calls Arjun at 4:30 pm."</li>
+    </ul></aside>
+  </div>
+</section>
+
+<!-- 9 -->
+<section class="board" id="b9">
+  <div class="board-h"><span class="board-n">09</span><h2 class="board-t">Build plan</h2></div>
+  <p class="board-d">Backend first, so every screen shows true data. Each phase can go live on its own.</p>
+  <div class="frame"><div class="main">
+    <table>
+      <tr><th style="width:40px">#</th><th>What</th><th>Why</th><th style="width:150px">Type</th></tr>
+      <tr><td>1</td><td><b>Every action records its agent.</b> First call, retries and call-backs = Rova; missed-call email = Rova; automation steps = the agent of that stage; notes and call records keep the agent name.</td><td class="sub">So "who did it" is true on every screen.</td><td><span class="tag t-build"><i></i>Backend</span></td></tr>
+      <tr><td>2</td><td><b>One schedule feed.</b> One API returning done, running and upcoming steps from call retries, daily plan, lead plans and automations; filter by day, agent or lead.</td><td class="sub">Powers Schedule, Home strip, the crew cards' "Next" and the lead journey.</td><td><span class="tag t-build"><i></i>Backend</span></td></tr>
+      <tr><td>3</td><td><b>Rova's training reaches every call.</b> First calls and retries use the calling agent's instructions and memory, not only the voice profile.</td><td class="sub">Training Rova in chat must change real calls.</td><td><span class="tag t-build"><i></i>Backend</span></td></tr>
+      <tr><td>4</td><td><b>One set of calling hours and one retry rule,</b> owned by the calling agent; remove the unused retry settings.</td><td class="sub">What the agent page shows is what happens.</td><td><span class="tag t-build"><i></i>Backend</span></td></tr>
+      <tr><td>5</td><td><b>Change any step:</b> reschedule a retry or an automation step, give it to another agent, skip it.</td><td class="sub">Board 4 works on every kind of step.</td><td><span class="tag t-build"><i></i>Backend</span></td></tr>
+      <tr><td>6</td><td>AI crew team board (board 1) and agent page (board 2).</td><td class="sub">Mostly data the API already returns.</td><td><span class="tag t-show"><i></i>Frontend</span></td></tr>
+      <tr><td>7</td><td>Schedule page (board 3) with the edit modal (board 4); retire Today's plan and the AI half of Follow-ups.</td><td class="sub">One place for "what happens when".</td><td><span class="tag t-build"><i></i>Frontend</span></td></tr>
+      <tr><td>8</td><td>Lead journey and compact qualification (board 5); Home strip (board 8).</td><td class="sub">Same feed, filtered.</td><td><span class="tag t-build"><i></i>Frontend</span></td></tr>
+      <tr><td>9</td><td>Short-email rules, template editor and email list (board 6).</td><td class="sub">Owner controls what leaves in their name.</td><td><span class="tag t-build"><i></i>Both</span></td></tr>
+      <tr><td>10</td><td>Chat set-up that writes each agent's first instructions (board 7).</td><td class="sub">Crew is trained before the first lead.</td><td><span class="tag t-build"><i></i>Both</span></td></tr>
+    </table>
+    <div class="grid g3" style="margin-top:18px">
+      <div class="card"><p class="label">Phase A · truth</p><p style="margin-top:6px;font-size:13px">Items 1–5. No new screens; existing pages already become more honest.</p></div>
+      <div class="card"><p class="label">Phase B · see and change</p><p style="margin-top:6px;font-size:13px">Items 6–8. Crew, Schedule, lead journey, Home strip.</p></div>
+      <div class="card"><p class="label">Phase C · voice of the product</p><p style="margin-top:6px;font-size:13px">Items 9–10. Emails and first set-up.</p></div>
+    </div>
+    <p class="label" style="margin-top:20px">Questions for you</p>
+    <table style="margin-top:6px">
+      <tr><td>1. Should the Schedule replace Today's plan fully, or stay next to it for a while?</td></tr>
+      <tr><td>2. Helpers (Orbit, Bolt, Echo): keep them as separate agents, or fold Orbit and Bolt into the AI Manager?</td></tr>
+      <tr><td>3. Emails: is 60 words the right limit, and may agents send follow-ups without approval once a template is approved?</td></tr>
+      <tr><td>4. Which board should change most? Mark anything that still feels fake.</td></tr>
+    </table>
+  </div></div>
+</section>
+
+</div>
+</body>
+</html>
