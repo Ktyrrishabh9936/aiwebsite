@@ -15,6 +15,8 @@ const SiteHomePreview = lazy(() => import("./site/refined/RefinedHome"));
 const SiteAudience = lazy(() => import("./site/v3/AudiencePage"));
 const SitePricing = lazy(() => import("./site/v3/AudiencePage").then((m) => ({ default: m.PricingPage })));
 const SiteAbout = lazy(() => import("./site/v3/AudiencePage").then((m) => ({ default: m.AboutPage })));
+const SiteGuides = lazy(() => import("./site/v3/GuidePage").then((m) => ({ default: m.GuidesIndex })));
+const SiteGuide = lazy(() => import("./site/v3/GuidePage"));
 const SiteNotFound = lazy(() => import("./site/pages/NotFound"));
 const SiteHomeV3 = lazy(() => import("./site/v3/V3Home"));
 const SiteCalculator = lazy(() => import("./site/pages/CalculatorPage"));
@@ -128,6 +130,8 @@ function App() {
                 {["agencies", "real-estate", "consultants", "startups", "india"].map((slug) => <Route key={slug} path={`/${slug}`} element={<SiteAudience slug={slug} />} />)}
                 <Route path="/pricing" element={<SitePricing />} />
                 <Route path="/about" element={<SiteAbout />} />
+                <Route path="/guides" element={<SiteGuides />} />
+                <Route path="/guides/:slug" element={<SiteGuide />} />
                 <Route path="*" element={<SiteNotFound />} />
               </Route>
               <Route path="/signup" element={<SignupRedirect />} />

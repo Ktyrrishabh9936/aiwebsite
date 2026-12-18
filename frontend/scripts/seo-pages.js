@@ -72,7 +72,20 @@ function jsonLd(home, page) {
   if (page) {
     const url = `${SITE}/${page.route}`;
     graph.push({ "@type": "WebPage", "@id": `${url}#page`, url, name: page.title, description: page.description, isPartOf: { "@id": `${SITE}/#website` }, about: { "@id": `${SITE}/#org` }, inLanguage: page.route === "india" ? "en-IN" : "en" });
-    graph.push({ "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: COMPANY.brand, item: `${SITE}/` }, { "@type": "ListItem", position: 2, name: page.title.split(" · ")[0], item: url }] });
+    const guide = guideFor(page.route);
+    const crumbs = [[COMPANY.brand, `${SITE}/`], ...(guide ? [["Guides", `${SITE}/guides`]] : []), [page.title.split(" · ")[0], url]];
+    graph.push({ "@type": "BreadcrumbList", itemListElement: crumbs.map(([name, item], i) => ({ "@type": "ListItem", position: i + 1, name, item })) });
+    if (guide) {
+      const { GUIDES_CHECKED } = siteData("guides.js");
+      const day = new Date(`${GUIDES_CHECKED} UTC`).toISOString().slice(0, 10);
+      graph.push({
+        "@type": "Article", "@id": `${url}#article`, headline: guide.h1.join(" "), description: guide.description, url, mainEntityOfPage: { "@id": `${url}#page` },
+        datePublished: day, dateModified: day, inLanguage: "en", image: `${SITE}/site/og-image.png`,
+        author: { "@type": "Organization", "@id": `${SITE}/#org`, name: `${COMPANY.brand} team` }, publisher: { "@id": `${SITE}/#org` },
+        citation: guide.sources.map(([, href]) => href),
+      });
+      graph.push({ "@type": "FAQPage", mainEntity: guide.faqs.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) });
+    }
   }
   const tag = (g, attr = "") => `<script type="application/ld+json"${attr}>${JSON.stringify({ "@context": "https://schema.org", "@graph": g }).replace(/</g, "\\u003c")}</script>`;
   // Product and FAQ entries carry data-home so the shell can drop them on app routes (login, signup, app).
@@ -111,7 +124,7 @@ function homeText() {
 /** Links every pre-rendered page carries, so crawlers can reach all of them. */
 function pageLinks() {
   const { AUDIENCE_PAGES } = siteData("pages.js");
-  return `<nav><a href="/">Home</a> · ${AUDIENCE_PAGES.map((p) => `<a href="/${p.slug}">${escape(p.nav)}</a>`).join(" · ")} · <a href="/pricing">Pricing</a> · <a href="/about">About</a> · <a href="/calculator">Lead loss calculator</a></nav>`;
+  return `<nav><a href="/">Home</a> · ${AUDIENCE_PAGES.map((p) => `<a href="/${p.slug}">${escape(p.nav)}</a>`).join(" · ")} · <a href="/pricing">Pricing</a> · <a href="/about">About</a> · <a href="/guides">Guides</a> · <a href="/calculator">Lead loss calculator</a></nav>`;
 }
 
 /** Pre-rendered text for the other site pages (same words the page shows), placed in #root and replaced by React on load. */
@@ -130,6 +143,16 @@ function pageText(route) {
     body = `<h1>${e(PRICING_PAGE.h1.join(" "))}</h1><p>${e(PRICING_PAGE.lead)}</p>${planText()}<section><h2>What a call costs at the voice providers.</h2>${CALL_COSTS.rows.map(([n, p, t]) => `<h3>${e(n)}: ${e(p)}</h3><p>${e(t)}</p>`).join("")}<p>${e(CALL_COSTS.example)} Prices checked on ${e(CALL_COSTS.checked)}; GST extra.</p></section>${faq}`;
   } else if (route === "about") {
     body = `<h1>${e(ABOUT_PAGE.h1.join(" "))}</h1><p>${e(ABOUT_PAGE.lead)}</p>${ABOUT_PAGE.points.map(([t, d]) => `<h2>${e(t)}</h2><p>${e(d)}</p>`).join("")}<h2>Talk to the team</h2><p>${e(COMPANY.tradeName)}, a brand of ${e(COMPANY.legalName)}. Office: ${e(COMPANY.operationalAddress)}. SalesMars support: ${e(COMPANY.email)}. Phone: ${e(COMPANY.phone)}.</p>`;
+  } else if (route === "guides") {
+    const { GUIDES, GUIDES_PAGE } = siteData("guides.js");
+    body = `<h1>${e(GUIDES_PAGE.h1.join(" "))}</h1><p>${e(GUIDES_PAGE.lead)}</p><ul>${GUIDES.map((g) => `<li><a href="/guides/${g.slug}">${e(g.h1.join(" "))}</a>: ${e(g.description)}</li>`).join("")}</ul>`;
+  } else if (guideFor(route)) {
+    const g = guideFor(route);
+    const { GUIDES_CHECKED } = siteData("guides.js");
+    const sections = g.sections.map(([h, ps, list]) => `<section>${h ? `<h2>${e(h)}</h2>` : ""}${ps.map((p) => `<p>${e(p)}</p>`).join("")}${list ? `<ul>${list.map((li) => `<li>${e(li)}</li>`).join("")}</ul>` : ""}</section>`).join("");
+    const faqs = `<section><h2>Questions, answered.</h2>${g.faqs.map(([q, a]) => `<h3>${e(q)}</h3><p>${e(a)}</p>`).join("")}</section>`;
+    const sources = `<section><h2>Sources</h2><ol>${g.sources.map(([label, href]) => `<li><a href="${e(href)}">${e(label)}</a></li>`).join("")}</ol><p>Checked on ${e(GUIDES_CHECKED)}.</p></section>`;
+    body = `<h1>${e(g.h1.join(" "))}</h1><p>${e(g.lead)}</p><p>By the SalesMars team · Updated ${e(GUIDES_CHECKED)}</p>${sections}${faqs}${sources}`;
   } else if (route === "calculator") {
     body = "<h1>How much do slow replies cost you?</h1><p>Leads called within 5 minutes are far more likely to qualify. Put in your numbers to see what waiting costs each month.</p>";
   } else {
@@ -192,10 +215,22 @@ function llmsFull(pages) {
   return `${intro}\n\n---\n\n${blocks.join("\n\n---\n\n")}\n`;
 }
 
+/** /guides and one page per guide. */
+function guidePages() {
+  const { GUIDES, GUIDES_PAGE } = siteData("guides.js");
+  return [["guides", GUIDES_PAGE.title, GUIDES_PAGE.description], ...GUIDES.map((g) => [`guides/${g.slug}`, g.title, g.description])];
+}
+
+/** The guide for a route such as "guides/speed-to-lead", or undefined. */
+function guideFor(route) {
+  if (!route || !route.startsWith("guides/")) return undefined;
+  return siteData("guides.js").GUIDES.find((g) => `guides/${g.slug}` === route);
+}
+
 /** All pre-rendered routes: the fixed pages above plus the audience pages and /pricing from src/site/lib/pages.js. */
 function allPages() {
   const { AUDIENCE_PAGES, PRICING_PAGE, ABOUT_PAGE } = siteData("pages.js");
-  return [...AUDIENCE_PAGES.map((p) => [p.slug, p.title, p.description]), ["pricing", PRICING_PAGE.title, PRICING_PAGE.description], ["about", ABOUT_PAGE.title, ABOUT_PAGE.description], ...PAGES];
+  return [...AUDIENCE_PAGES.map((p) => [p.slug, p.title, p.description]), ["pricing", PRICING_PAGE.title, PRICING_PAGE.description], ["about", ABOUT_PAGE.title, ABOUT_PAGE.description], ...guidePages(), ...PAGES];
 }
 
 function subpageHtml(base, route, title, description) {

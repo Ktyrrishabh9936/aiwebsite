@@ -331,7 +331,7 @@ export function FinalCta() {
 }
 export function Footer({ game = true }) {
     const cols = [
-        ["Product", [["Live demo", "/#live-demo"], ["Pricing", "/pricing"], ["Lead loss calculator", "/calculator"], ["FAQ", "/#faq"], ["Start free", "/register?plan=free"]]],
+        ["Product", [["Live demo", "/#live-demo"], ["Pricing", "/pricing"], ["Lead loss calculator", "/calculator"], ["Guides", "/guides"], ["FAQ", "/#faq"], ["Start free", "/register?plan=free"]]],
         ["Solutions", [["Agencies", "/agencies"], ["Real estate", "/real-estate"], ["Consultants", "/consultants"], ["AI-native startups", "/startups"], ["India", "/india"]]],
         ["Legal", [["Privacy policy", "/privacy"], ["Terms of service", "/terms"], ["Data policy", "/data-policy"]]],
     ];

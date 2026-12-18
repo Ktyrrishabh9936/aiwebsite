@@ -6,6 +6,7 @@ jest.mock("react-router-dom", () => ({
   Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a>,
   useLocation: () => ({ pathname: "/preview/v3", hash: "", key: "k" }),
   useNavigate: () => jest.fn(),
+  useParams: () => ({}),
   Outlet: () => <main data-testid="page" />,
 }), { virtual: true });
 jest.mock("../../lib/api", () => ({ __esModule: true, API: "https://api.test/api", default: { post: jest.fn(), get: jest.fn() } }));
@@ -105,4 +106,43 @@ test("audit copy fixes on the home page", async () => {
   expect(el.textContent).toContain("Get a demo call now");
   act(() => root.unmount());
   el.remove();
+});
+
+test("guides: index lists every guide; a guide has its h1, FAQ, linked sources, canonical and related guides", async () => {
+  // eslint-disable-next-line global-require
+  const { default: GuidePage, GuidesIndex } = require("./GuidePage");
+  // eslint-disable-next-line global-require
+  const { GUIDES } = require("../lib/guides");
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  const el = document.createElement("div");
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  await act(async () => root.render(<GuidesIndex />));
+  expect([...el.querySelectorAll('section[aria-label="All guides"] a')].map((a) => a.getAttribute("href"))).toEqual(GUIDES.map((g) => `/guides/${g.slug}`));
+  await act(async () => root.render(<GuidePage slug="speed-to-lead" />));
+  expect(text(el.querySelector("h1"))).toBe("Speed to lead. Why the first 5 minutes decide the sale.");
+  expect(el.querySelector('a[href="https://hbr.org/2011/03/the-short-life-of-online-sales-leads"]')).not.toBeNull();
+  expect(text(el.querySelector("#faqh"))).toBe("Questions, answered.");
+  expect(document.head.querySelector('link[rel="canonical"]').getAttribute("href")).toMatch(/\/guides\/speed-to-lead$/);
+  expect(el.querySelector('a[href="/guides/ai-lead-qualification"]')).not.toBeNull();
+  act(() => root.unmount());
+  el.remove();
+});
+
+test("guides data: every related slug exists, every guide has sources and FAQs, and the build pre-renders them with Article data", () => {
+  // eslint-disable-next-line global-require
+  const { GUIDES } = require("../lib/guides");
+  const slugs = GUIDES.map((g) => g.slug);
+  GUIDES.forEach((g) => {
+    g.related.forEach((r) => expect(slugs).toContain(r));
+    expect(g.sources.length).toBeGreaterThan(0);
+    expect(g.faqs.length).toBeGreaterThan(0);
+  });
+  // eslint-disable-next-line global-require
+  const seo = require("../../../scripts/seo-pages.js");
+  const routes = seo.allPages().map(([r]) => r);
+  expect(routes).toEqual(expect.arrayContaining(["guides", ...slugs.map((s) => `guides/${s}`)]));
+  const ld = seo.jsonLd(false, { route: "guides/speed-to-lead", title: "Speed to lead · SalesMars", description: "d" });
+  expect(ld).toContain('"@type":"Article"');
+  expect(ld).toContain('"@type":"FAQPage"');
 });

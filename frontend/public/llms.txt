@@ -29,6 +29,15 @@ Qualify every lead in 5 minutes, while you focus on strategy. SalesMars (by Arev
 - [Start free](https://salesmars.si/register)
 - [Full text of every page](https://salesmars.si/llms-full.txt): this summary plus each page's text, including plan prices
 
+## Guides
+- [All guides](https://salesmars.si/guides)
+- [Speed to lead](https://salesmars.si/guides/speed-to-lead): what the research says about lead response time and how to reach every lead in 5 minutes
+- [How to qualify leads with an AI voice agent](https://salesmars.si/guides/ai-lead-qualification): questions, call script, hot/warm/cold/junk scoring, testing, calling rules
+- [AI SDR vs hiring a sales rep in India](https://salesmars.si/guides/ai-sdr-vs-sales-rep-india): costs with sources and which work each does best
+- [Real estate lead qualification](https://salesmars.si/guides/real-estate-lead-qualification): questions for property buyers, portal and ad leads, site visits
+- [Lead follow-up for agencies and consultants](https://salesmars.si/guides/lead-follow-up-agencies-consultants): a follow-up cadence and call, email and WhatsApp templates
+- [5 ways to answer new leads fast, compared](https://salesmars.si/guides/ways-to-answer-new-leads): founder, sales hire, auto-reply, call centre, AI voice agent
+
 ## FAQ
 ### Do I need anything to start the free trial?
 No. Your 5 trial calls run on the SalesMars voice agent, so you can test SalesMars on a real lead in about 5 minutes.
