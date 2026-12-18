@@ -27,6 +27,7 @@ Qualify every lead in 5 minutes, while you focus on strategy. SalesMars (by Arev
 - [For India](https://salesmars.si/india): plans in rupees with GST, live demo on +91 numbers
 - [About](https://salesmars.si/about): who makes SalesMars (Arevei, Shakyawar Mediatech LLP, Greater Noida, India) and how to reach SalesMars support
 - [Start free](https://salesmars.si/register)
+- [Full text of every page](https://salesmars.si/llms-full.txt): this summary plus each page's text, including plan prices
 
 ## FAQ
 ### Do I need anything to start the free trial?

@@ -47,7 +47,7 @@ function siteData(file) {
 }
 
 /** Structured data for search engines and AI assistants. The FAQ and product entries are for the home page only. */
-function jsonLd(home) {
+function jsonLd(home, page) {
   const { FAQS, DESCRIPTION } = siteData("content.js");
   const { COMPANY } = siteData("company.js");
   const { REGIONS } = siteData("pricing.js");
@@ -55,7 +55,10 @@ function jsonLd(home) {
     "@type": "Organization", "@id": `${SITE}/#org`, name: COMPANY.brand, legalName: COMPANY.legalName, url: `${SITE}/`,
     logo: `${SITE}/site/logo.png`, email: COMPANY.email, telephone: COMPANY.phone,
     address: { "@type": "PostalAddress", streetAddress: "7th Avenue, Gaur City 1", addressLocality: "Greater Noida West", addressRegion: "Uttar Pradesh", addressCountry: "IN" },
+    parentOrganization: { "@type": "Organization", name: COMPANY.tradeName, legalName: COMPANY.legalName, url: COMPANY.parentUrl },
   };
+  // Official profiles (LinkedIn, Product Hunt, G2, Crunchbase...): tells Google and AI assistants these are all the same SalesMars.
+  if (COMPANY.profiles.length) org.sameAs = COMPANY.profiles;
   const graph = [org, { "@type": "WebSite", "@id": `${SITE}/#website`, url: `${SITE}/`, name: COMPANY.brand, publisher: { "@id": `${SITE}/#org` }, inLanguage: "en" }];
   if (home) {
     const us = REGIONS.US, num = (v) => v.replace(/[^0-9.]/g, "");
@@ -66,9 +69,14 @@ function jsonLd(home) {
     });
     graph.push({ "@type": "FAQPage", mainEntity: FAQS.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) });
   }
+  if (page) {
+    const url = `${SITE}/${page.route}`;
+    graph.push({ "@type": "WebPage", "@id": `${url}#page`, url, name: page.title, description: page.description, isPartOf: { "@id": `${SITE}/#website` }, about: { "@id": `${SITE}/#org` }, inLanguage: page.route === "india" ? "en-IN" : "en" });
+    graph.push({ "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: COMPANY.brand, item: `${SITE}/` }, { "@type": "ListItem", position: 2, name: page.title.split(" · ")[0], item: url }] });
+  }
   const tag = (g, attr = "") => `<script type="application/ld+json"${attr}>${JSON.stringify({ "@context": "https://schema.org", "@graph": g }).replace(/</g, "\\u003c")}</script>`;
   // Product and FAQ entries carry data-home so the shell can drop them on app routes (login, signup, app).
-  return tag(graph.slice(0, 2)) + (home ? tag(graph.slice(2), " data-home") : "");
+  return home ? tag(graph.slice(0, 2)) + tag(graph.slice(2), " data-home") : tag(graph);
 }
 
 /**
@@ -119,7 +127,7 @@ function pageText(route) {
   if (audience) {
     body = `<h1>${e(audience.h1.join(" "))}</h1><p>${e(audience.lead)}</p>${audience.points.map(([t, d]) => `<h2>${e(t)}</h2><p>${e(d)}</p>`).join("")}${steps}${faq}`;
   } else if (route === "pricing") {
-    body = `<h1>${e(PRICING_PAGE.h1.join(" "))}</h1><p>${e(PRICING_PAGE.lead)}</p><p>Plans: Free, Growth, Growth Pro and Custom. Prices are shown in your currency.</p><section><h2>What a call costs at the voice providers.</h2>${CALL_COSTS.rows.map(([n, p, t]) => `<h3>${e(n)}: ${e(p)}</h3><p>${e(t)}</p>`).join("")}<p>${e(CALL_COSTS.example)} Prices checked on ${e(CALL_COSTS.checked)}; GST extra.</p></section>${faq}`;
+    body = `<h1>${e(PRICING_PAGE.h1.join(" "))}</h1><p>${e(PRICING_PAGE.lead)}</p>${planText()}<section><h2>What a call costs at the voice providers.</h2>${CALL_COSTS.rows.map(([n, p, t]) => `<h3>${e(n)}: ${e(p)}</h3><p>${e(t)}</p>`).join("")}<p>${e(CALL_COSTS.example)} Prices checked on ${e(CALL_COSTS.checked)}; GST extra.</p></section>${faq}`;
   } else if (route === "about") {
     body = `<h1>${e(ABOUT_PAGE.h1.join(" "))}</h1><p>${e(ABOUT_PAGE.lead)}</p>${ABOUT_PAGE.points.map(([t, d]) => `<h2>${e(t)}</h2><p>${e(d)}</p>`).join("")}<h2>Talk to the team</h2><p>${e(COMPANY.tradeName)}, a brand of ${e(COMPANY.legalName)}. Office: ${e(COMPANY.operationalAddress)}. SalesMars support: ${e(COMPANY.email)}. Phone: ${e(COMPANY.phone)}.</p>`;
   } else if (route === "calculator") {
@@ -128,6 +136,19 @@ function pageText(route) {
     return "";
   }
   return `<div style="position:absolute;left:-10000px;top:0;width:1px;height:1px;overflow:hidden">${body}${pageLinks()}</div>`;
+}
+
+/** The plans with their prices (same data and wording as the pricing section), in US dollars and Indian rupees. */
+function planText() {
+  const { REGIONS } = siteData("pricing.js");
+  const { US, IN } = REGIONS;
+  const plans = [
+    ["Free", `${US.free}`, "Start with a free trial: 5 AI calls on us. Then keep your CRM and AI Manager free."],
+    ["Growth", `${US.growth}/month (India: ${IN.growth}/month ${IN.taxNote})`, "Qualification within 5 minutes, AI chat, your own voice agent, 3 team members, 500 leads a month."],
+    ["Growth Pro", `${US.growthPro}/month (India: ${IN.growthPro}/month ${IN.taxNote})`, "Sales Superintelligence Pipelines, an AI Manager that runs your pipeline, custom automations, conversion assistance, 7 members, 900 leads."],
+    ["Custom", "quote", "As many workspaces and leads as you need, custom integrations and dedicated support."],
+  ];
+  return `<section><h2>Plans</h2>${plans.map(([n, p, t]) => `<h3>${escape(n)}: ${escape(p)}</h3><p>${escape(t)}</p>`).join("")}<p>Prices are also shown in pounds and UAE dirhams for those regions.</p></section>`;
 }
 
 /** English for everyone at /, English for India at /india. */
@@ -143,12 +164,32 @@ function sitemap(routes) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
 }
 
+/** Search Console / Bing Webmaster ownership tags, only when the build sets them (not needed if verified by DNS). */
+function verification() {
+  const tags = [["google-site-verification", process.env.REACT_APP_GOOGLE_SITE_VERIFICATION], ["msvalidate.01", process.env.REACT_APP_BING_SITE_VERIFICATION]];
+  return tags.filter(([, v]) => v).map(([n, v]) => `<meta name="${n}" content="${escape(v.trim())}" />`).join("");
+}
+
 /** Home (build/index.html, also the shell for app routes): crawlable text and full structured data. */
 function homeHtml(base) {
   if (!base.includes('<div id="root"></div>')) throw new Error("seo-pages: empty #root not found in index.html");
   // Vercel serves this same file for app routes; there the home-only text and entries remove themselves before anything renders.
   const onlyHome = `<script>if(location.pathname!=="/"){var h=document.getElementById("seo-home");if(h)h.remove();document.querySelectorAll("script[data-home]").forEach(function(n){n.remove()})}</script>`;
-  return base.replace("</head>", `${jsonLd(true)}${hreflang()}</head>`).replace('<div id="root"></div>', `<div id="root">${homeText()}</div>${onlyHome}`);
+  return base.replace("</head>", `${verification()}${jsonLd(true)}${hreflang()}</head>`).replace('<div id="root"></div>', `<div id="root">${homeText()}</div>${onlyHome}`);
+}
+
+/** HTML from the pre-rendered texts as plain text, one block per page. */
+function plain(html) {
+  return html.replace(/<nav>.*?<\/nav>/g, "").replace(/<h[1-3]>/g, "\n## ").replace(/<\/(h[1-3]|p|section)>/g, "\n").replace(/<[^>]+>/g, "")
+    .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/** llms.txt (the summary) followed by the full text of every public page, for AI assistants that read one file. */
+function llmsFull(pages) {
+  const intro = fs.readFileSync(path.join(__dirname, "..", "public", "llms.txt"), "utf8").trim();
+  const blocks = [["", "SalesMars home", homeText()], ...pages.map(([r, t]) => [r, t, pageText(r)])].filter(([, , h]) => h)
+    .map(([r, t, h]) => `# ${t}\nURL: ${SITE}/${r}\n\n${plain(h)}`);
+  return `${intro}\n\n---\n\n${blocks.join("\n\n---\n\n")}\n`;
 }
 
 /** All pre-rendered routes: the fixed pages above plus the audience pages and /pricing from src/site/lib/pages.js. */
@@ -158,7 +199,7 @@ function allPages() {
 }
 
 function subpageHtml(base, route, title, description) {
-  const extra = jsonLd(false) + (route === "india" ? hreflang() : "");
+  const extra = jsonLd(false, { route, title, description }) + (route === "india" ? hreflang() : "");
   return pageHtml(base, route, title, description).replace("</head>", `${extra}</head>`).replace('<div id="root"></div>', `<div id="root">${pageText(route)}</div>`);
 }
 
@@ -171,8 +212,9 @@ function main() {
   }
   fs.writeFileSync(path.join(BUILD, "index.html"), homeHtml(base));
   fs.writeFileSync(path.join(BUILD, "sitemap.xml"), sitemap(pages.map(([r]) => r)));
+  fs.writeFileSync(path.join(BUILD, "llms-full.txt"), llmsFull(pages));
   console.log(`seo-pages: wrote ${pages.length} pages, the home page text and the sitemap`);
 }
 
 if (require.main === module) main();
-module.exports = { pageHtml, homeHtml, subpageHtml, jsonLd, siteData, sitemap, allPages, PAGES };
+module.exports = { pageHtml, homeHtml, subpageHtml, jsonLd, siteData, sitemap, allPages, llmsFull, PAGES };

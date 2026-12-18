@@ -10,4 +10,8 @@ export const COMPANY = {
     registration: "",
     jurisdiction: "India",
     updated: "8 December 2026",
+    parentUrl: "https://arevei.com",
+    // Official public profiles, full https addresses (LinkedIn page, Product Hunt, G2, Capterra, Crunchbase, X, YouTube).
+    // Add each one once it exists; they go into the structured data as sameAs so search engines and AI link them to SalesMars.
+    profiles: [],
 };

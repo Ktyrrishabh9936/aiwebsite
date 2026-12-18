@@ -11,7 +11,7 @@ const keyFile = fs.readdirSync(path.join(__dirname, "..", "public")).find((f) =>
 if (!keyFile) throw new Error("No IndexNow key file (32 hex characters .txt) in public/");
 const key = keyFile.replace(".txt", "");
 
-const urls = [`${SITE}/`, ...allPages().map(([route]) => `${SITE}/${route}`), `${SITE}/llms.txt`];
+const urls = [`${SITE}/`, ...allPages().map(([route]) => `${SITE}/${route}`), `${SITE}/llms.txt`, `${SITE}/llms-full.txt`];
 
 (async () => {
   const res = await fetch("https://api.indexnow.org/indexnow", {
