@@ -191,7 +191,7 @@ def knowledge_for(ws, kind="custom"):
     return text
 
 
-def agent_prompt(ws, agent):
+def agent_prompt(ws, agent, meetings=True):
     """Who this agent is, its master instructions, what it was taught and the business facts, as one prompt block.
 
     Used by the agent's own chat, by the AI Manager's hand-overs and by the website chat. Callers add their
@@ -207,7 +207,7 @@ def agent_prompt(ws, agent):
     # The role's playbook (pre-built, with the owner's rewritten sections), so the agent knows its job from day one.
     from agent_playbook import build, prompt_text
     from managed_voice import first_call_questions
-    playbook = prompt_text(build(ws, agent, kind=kind, questions=first_call_questions(ws) if kind == "calling" else ()))
+    playbook = prompt_text(build(ws, agent, kind=kind, questions=first_call_questions(ws) if kind == "calling" else (), meetings=meetings))
     if playbook:
         parts.append("Your playbook:\n" + playbook)
     taught = memory_lines(agent, limit=MEMORY_LIMIT, size=300)

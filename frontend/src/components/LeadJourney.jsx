@@ -12,6 +12,17 @@ const LANES = [["call", "Calls", ["call"]], ["message", "Messages", ["email", "w
   ["meeting", "Meetings", ["meeting"]], ["plan", "AI plan", ["task"]]];
 const laneOf = (row) => (row.source === "action" && !["call", "email", "whatsapp"].includes(row.kind) ? "plan" : (LANES.find(([, , kinds]) => kinds.includes(row.kind)) || LANES[4])[0]);
 const OPEN = new Set(["upcoming", "needs_you", "running"]);
+/** Each stage move: from and to, when, who moved it and why. */
+function StageStory({ rows }) {
+  if (!rows?.length) return null;
+  return <div className="lj-stages" data-testid="lead-stage-story"><h3>How the stage changed</h3>
+    <ol>{rows.map((row, index) => <li key={`${row.at}-${index}`}>
+      <time dateTime={row.at}>{dayText(row.at)}, {new Date(row.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).toLowerCase()}</time>
+      <div><p><b>{row.from_label ? `${row.from_label} → ${row.to_label}` : `Moved to ${row.to_label}`}</b><span className="lj-agent">{row.by}{row.how ? ` · ${row.how}` : ""}</span></p>
+        <p className="lj-text">{row.why ? `Why: ${row.why}` : "No reason was recorded."}</p></div>
+    </li>)}</ol></div>;
+}
+
 const dayText = (value) => new Date(value).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
 
 /** The lead's path as milestones: arrived, calls, qualified?, messages, stage moves, meeting, and the next planned step. */
@@ -109,6 +120,7 @@ export default function LeadJourney({ wsId, leadId, revision = 0 }) {
       <ol className="lj-path" aria-label="The lead's path">{path.map((step) => <li key={step.key} data-state={step.state} data-current={step.current || undefined} data-next={step.isNext || undefined} data-tone={step.tone || undefined}>
         <b>{step.title}</b><small>{step.text}</small>
         {step.isNext && step.next.editable && <button type="button" className="ld-btn" data-size="sm" onClick={() => setChange(rowFor(step.next))}>Change</button>}</li>)}</ol>
+      <StageStory rows={data.stages} />
       <Chart events={data.events} now={data.now} onPick={pick} picked={picked} />
       <div className="lj-list">{days.map((group) => <div key={group.key} className="lj-day"><h3 data-planned={group.key === "Planned" || undefined}>{group.key}</h3>
         <ol>{group.rows.map((row) => {

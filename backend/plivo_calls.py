@@ -2380,10 +2380,12 @@ async def _start_qualification_call(db, ws_id, lead_id, request: Request, auto=F
         context, context_source = await prepare_lead_context(
             lead, profile, settings, ws_id, workspace.get("model_id"), workspace=workspace
         )
-        context = context_with_brief(context, call_brief, questions)
+        from connectors import meetings_ready
+        meetings = await meetings_ready(db, ws_id)  # no calendar or booking link: the agent never brings up a meeting
+        context = context_with_brief(context, call_brief, questions, meetings=meetings)
         base_payload.update({"lead_name": base_payload["customer_name"], "lead_context": context})
         if agent_config.get("payload_mode") == "managed_v1":
-            base_payload["voice_agent_variables"] = call_variables(voice_agent or {}, call_brief, questions, workspace)
+            base_payload["voice_agent_variables"] = call_variables(voice_agent or {}, call_brief, questions, workspace, meetings=meetings)
         await update_call_session(db, ws_id, session_id, {
             "lead_context": context,
             "lead_context_source": context_source,

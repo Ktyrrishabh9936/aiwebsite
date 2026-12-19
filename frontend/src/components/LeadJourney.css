@@ -80,3 +80,11 @@
   .sm .lj-lane-name { width: 72px; font-size: 11px; }
   .sm .lj-axis { margin-left: 72px; }
 }
+
+.lj-stages { margin: 14px 0; padding: 12px 14px; border: 1px solid var(--sm-border); border-radius: 12px; }
+.lj-stages h3 { margin: 0 0 8px; font-size: 14px; }
+.lj-stages ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.lj-stages li { display: grid; grid-template-columns: 150px 1fr; gap: 10px; }
+.lj-stages time { color: var(--sm-text-secondary); font-size: 12.5px; padding-top: 2px; }
+.lj-stages p { margin: 0; }
+@media (max-width: 640px) { .lj-stages li { grid-template-columns: 1fr; gap: 2px; } }

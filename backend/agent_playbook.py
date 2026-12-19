@@ -74,6 +74,19 @@ ROLE_PLAYBOOKS = {
         "handover": [],
     },
 }
+# What an agent does about meetings while no calendar or booking link is connected: it never pushes one.
+NO_MEETING = {
+    "calling": {"goal": "Call every new lead within minutes, find out what they need and whether {company} is a fit, and agree the next step when they are interested.",
+                "how": {"If they are interested, collect two or three times that suit them for a meeting.":
+                        "If they are interested, agree the next step (what to send them, when to talk again). Do not offer a meeting: none can be booked yet."},
+                "handover": {"Qualified: a meeting is booked or offered at once.": "Qualified: you are told at once, so you can fix the next step with them."}},
+    "follow_up": {"goal": "Keep every contacted lead moving until there is a clear yes or no.",
+                  "handover": {"Wants to meet: a meeting is booked.": "Wants to meet: you are told, and you fix the time with them."}},
+    "proposal": {},
+}
+MEETING_RULES = {True: "Meetings can be booked: offer one when the lead is interested, and collect two or three times that suit them.",
+                 False: "No calendar or booking link is connected, so meetings cannot be booked yet. Never offer, suggest or push a meeting. "
+                        "If a lead asks for one, note what they want and when suits them, and say the team will get back to them to fix it."}
 TONE_DEFAULT = "Warm, confident and brief, like a helpful person from the team."
 TITLES = {"goal": "Goal", "business": "What it sells", "customers": "Who the customers are", "questions": "Questions it asks on a call",
           "how": "How it works", "objections": "Objections and answers", "tone": "Tone", "rules": "Rules it follows", "handover": "What happens next"}
@@ -90,7 +103,7 @@ def _lines(text):
     return [line.strip(" -•\t") for line in str(text or "").splitlines() if line.strip(" -•\t")]
 
 
-def build(ws, agent, *, kind, questions=(), max_attempts=None):
+def build(ws, agent, *, kind, questions=(), max_attempts=None, meetings=True):
     """The playbook as sections and a readiness check. ``kind`` is ai_agents.kind_of(agent)."""
     data = facts(ws)
     brain = (ws or {}).get("brain") or {}
@@ -100,6 +113,11 @@ def build(ws, agent, *, kind, questions=(), max_attempts=None):
     values = {"company": company, "attempts": max_attempts or 5, "offer_hint": f" ({'; '.join(offers[:3])})" if offers else "",
               "description": (agent.get("description") or "").strip() or "Do the job the owner describes in this agent's instructions."}
     role = ROLE_PLAYBOOKS.get(kind, ROLE_PLAYBOOKS["custom"])
+    if not meetings and kind in NO_MEETING:
+        swap = NO_MEETING[kind]
+        role = {**role, "goal": swap.get("goal") or role["goal"],
+                "how": [swap.get("how", {}).get(line, line) for line in role["how"]],
+                "handover": [swap.get("handover", {}).get(line, line) for line in role["handover"]]}
     edits = agent.get("playbook_edits") or {}
     sections = []
 
@@ -128,7 +146,7 @@ def build(ws, agent, *, kind, questions=(), max_attempts=None):
     add("objections", [f"Expect: {item}" for item in expected] + OBJECTIONS, "brain" if expected else "pre-built")
     voice = " ".join(filter(None, [str(brand.get("voice") or "").strip(), ", ".join(map(str, brand.get("tone_words") or []))])).strip()
     add("tone", [voice or TONE_DEFAULT], "brain" if voice else "pre-built")
-    add("rules", [*(data.get("rules") or []), *(data.get("sales_rules") or [])[:4], *COMMON_RULES], "brain" if data.get("rules") or data.get("sales_rules") else "pre-built")
+    add("rules", [*(data.get("rules") or []), *(data.get("sales_rules") or [])[:4], *COMMON_RULES, MEETING_RULES[bool(meetings)]], "brain" if data.get("rules") or data.get("sales_rules") else "pre-built")
     add("handover", [_fill(line, values) for line in role["handover"]], "pre-built")
 
     checks = [("offer", "What you sell", bool(offers or data.get("what_they_do")), "brain"),

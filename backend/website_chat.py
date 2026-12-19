@@ -418,7 +418,8 @@ async def system_prompt(db, scope, session, tz):
     agent = await website_agent(db, scope.ws_id)
     now = utcnow().astimezone(tz)
     scope.agent_id = str(agent["_id"]) if agent and agent.get("knowledge") else ""
-    lines = [agent_prompt(scope.ws, agent), VISITOR_RULES if scope.kind == "widget" else BOOKING_RULES,
+    from connectors import meetings_ready
+    lines = [agent_prompt(scope.ws, agent, meetings=await meetings_ready(db, scope.ws_id)), VISITOR_RULES if scope.kind == "widget" else BOOKING_RULES,
              f"Business name: {scope.ws.get('name') or 'the business'}.",
              f"Now for the visitor: {now.strftime('%A %d %B %Y, %H:%M')} ({tz.key}). Meetings last {int(scope.page.get('duration_minutes') or 30)} minutes."]
     if not scope.booking:

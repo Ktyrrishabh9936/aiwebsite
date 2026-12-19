@@ -108,6 +108,14 @@ def questions_text(questions):
 MEETING_RULE = ("IF THE CUSTOMER WANTS A MEETING, DEMO OR VISIT: ask which days and times suit them and get two or three options or a time window "
                 "(for example 'Thursday after 3 pm or Friday morning'). Repeat the options back to confirm them. Say the team will confirm the time "
                 "shortly by phone or email. Do not promise a fixed time yourself.")
+# When no calendar or booking link is connected the business cannot book meetings yet, so the agent never brings one up.
+NO_MEETING_RULE = ("MEETINGS ARE NOT SET UP YET: do not offer, suggest or push a meeting, demo or visit, and do not ask for times. Move the lead forward "
+                   "on this call instead (answer their questions, agree when to talk again or what to send them). Only if the customer asks for a "
+                   "meeting themselves: note what they want and when suits them, and say the team will get back to them to fix it. Never promise a time.")
+
+
+def meeting_rule(meetings=True):
+    return MEETING_RULE if meetings else NO_MEETING_RULE
 
 
 def brief_text(call_brief):
@@ -130,7 +138,7 @@ def business_text(profile, business=""):
     return (business or extra)[:MAX_DETAILS] or "No additional business details."
 
 
-def agent_brief(profile, call_brief=None, questions=None, business=""):
+def agent_brief(profile, call_brief=None, questions=None, business="", meetings=True):
     """What the trial (master) agent is told for this call.
 
     `business` is the Business brain summary (business_facts), read when the call starts, so brain edits reach the
@@ -148,20 +156,20 @@ def agent_brief(profile, call_brief=None, questions=None, business=""):
         behaviour = f"{behaviour}\n\nFOR THIS CALL\n{text}"
     if asked:
         behaviour = f"{behaviour}\n\nQUESTIONS THE BUSINESS WANTS ANSWERED ON THIS CALL (skip any that lead_context already answers)\n{asked}"
-    return f"BUSINESS DETAILS\n{details}\n\nCALLING BEHAVIOUR SET BY THE BUSINESS\n{behaviour}\n\n{MEETING_RULE}"
+    return f"BUSINESS DETAILS\n{details}\n\nCALLING BEHAVIOUR SET BY THE BUSINESS\n{behaviour}\n\n{meeting_rule(meetings)}"
 
 
-def call_variables(profile, call_brief=None, questions=None, workspace=None):
+def call_variables(profile, call_brief=None, questions=None, workspace=None, meetings=True):
     """Agent variables the master agent needs for this workspace and this call."""
     from business_facts import business_facts
     business = business_facts(workspace, limit=MAX_DETAILS) if workspace else ""
     name = clean(profile.get("business_name"), 120) or clean((((workspace or {}).get("brain") or {}).get("business_profile") or {}).get("company_name")
                                                             or (workspace or {}).get("name"), 120)
     return {"agent_name": clean(profile.get("agent_name"), 50), "business_name": name,
-            "agent_brief": agent_brief(profile, call_brief, questions, business)}
+            "agent_brief": agent_brief(profile, call_brief, questions, business, meetings)}
 
 
-def context_with_brief(context, call_brief=None, questions=None, limit=6000):
+def context_with_brief(context, call_brief=None, questions=None, limit=6000, meetings=True):
     """lead_context for one call. Own Sarvam agents receive nothing else per call, so the reason for the call leads it."""
     parts, text = [], brief_text(call_brief)
     if text:
@@ -170,7 +178,7 @@ def context_with_brief(context, call_brief=None, questions=None, limit=6000):
     asked = questions_text(questions) if is_first_call(call_brief) else ""
     if asked:
         parts.append(f"Questions the business wants answered on this call when not answered yet:\n{asked}")
-    parts.append(MEETING_RULE)
+    parts.append(meeting_rule(meetings))
     head = "\n\n".join(parts)
     return f"{head}\n\n{context}"[:max(limit, len(head) + 200)]
 

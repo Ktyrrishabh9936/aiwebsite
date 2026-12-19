@@ -416,7 +416,8 @@ async def flow(db, ws_id, ws):
                      "why": first_call_text(next_call.get("qualification_call") or {})} if next_call else None,
         },
         "qualify": {"today": qualified},
-        "meeting": {"mode": settings.get("meeting_mode"), "calendar": channels.get("calendar") or {}, "upcoming": len(booked),
+        # ready: a calendar or booking link is connected; without one no agent offers or pushes a meeting
+        "meeting": {"mode": settings.get("meeting_mode"), "calendar": channels.get("calendar") or {}, "upcoming": len(booked), "ready": await meetings_ready(db, ws_id),
                     "next": {"at": booked[0].get("start"), "lead_name": booked[0].get("lead_name") or "Lead"} if booked else None,
                     "needs_you": len(proposed), "reminder_hours": 24},
         "automations": [{"id": str(row["_id"]), "name": row.get("name") or "Automation", "enabled": bool(row.get("enabled")), "template": row.get("template") or "",
@@ -553,6 +554,41 @@ async def node_runs(db, ws_id, ws, node, limit=40):
 
 
 # ---------------------------------------------------------------- one lead's whole story
+STAGE_SOURCE = {"ai_call": "after an AI call", "ai": "after an AI call", "ai_meeting": "after a meeting", "junk": "marked as junk",
+                "ai_manager": "by the AI manager", "manual": "by hand", "kanban": "by hand on the board", "import": "on import"}
+
+
+def stage_story(lead, sessions, meetings, labels):
+    """Each stage move of one lead: from, to, when, who and why (newest last).
+
+    The why comes from what happened at that moment: the call's result for a move after a call, the meeting for a
+    move after a meeting, and the owner's lost reason for the latest move to Lost.
+    """
+    rows, history = [], [row for row in lead.get("stage_history") or [] if isinstance(row, dict) and row.get("to")]
+    last_lost = max((index for index, row in enumerate(history) if row.get("to") == "lost"), default=-1)
+    for index, row in enumerate(history):
+        at, source, by = parse(row.get("at")), str(row.get("source") or ""), str(row.get("by") or "")
+        why = ""
+        if at and (source.startswith("ai_call") or source == "ai"):
+            near = [s for s in sessions if parse(s.get("created_at")) and timedelta(0) <= at - parse(s.get("created_at")) <= timedelta(hours=6)]
+            if near:
+                result = near[-1].get("engine_result") or {}
+                why = result.get("qualification_reason") or result.get("disqualification_reason") or result.get("summary") or \
+                    OUTCOME_TEXT.get(result.get("call_outcome"), "")
+        elif at and source == "ai_meeting":
+            met = [m for m in meetings if parse(m.get("start")) and parse(m.get("start")) <= at]
+            if met:
+                why = "Meeting " + {"done": "held", "no_show": "missed by the lead", "cancelled": "cancelled"}.get(met[-1].get("status"), str(met[-1].get("status") or ""))
+        if not why and index == last_lost and lead.get("lost_reason"):
+            why = lead["lost_reason"]
+        ai = source.startswith("ai") or by in ("AI", "AI Manager")
+        rows.append({"at": iso(at) if at else row.get("at"), "from": row.get("from"), "to": row.get("to"),
+                     "from_label": labels.get(row.get("from"), str(row.get("from") or "").replace("_", " ").title()) if row.get("from") else "",
+                     "to_label": labels.get(row.get("to"), str(row.get("to") or "").replace("_", " ").title()),
+                     "by": "AI" if ai else by or "Someone on your team", "how": STAGE_SOURCE.get(source, ""), "why": str(why or "")[:300]})
+    return rows
+
+
 async def lead_journey(db, ws_id, ws, lead_id):
     """Everything that happened to one lead and everything planned for it, oldest first, each with the agent that does it.
     Read from the lead itself (arrival, notes, stage changes, waiting call), its call sessions, automation runs, AI plan steps and meetings."""
@@ -611,9 +647,10 @@ async def lead_journey(db, ws_id, ws, lead_id):
         kind = "email" if source == "email" or "email" in source else "whatsapp" if "whatsapp" in source else "note"
         add(kind, note.get("created_at"), "done", {"email": "Email", "whatsapp": "WhatsApp", "note": "Note"}[kind] + (f" · {note['author']}" if note.get("author") and kind == "note" else ""),
             note.get("summary") or note.get("body"), note.get("agent_name") or "")
-    for row in lead.get("stage_history") or []:
-        add("stage", row.get("at"), "done", f"Moved to {labels.get(row.get('to'), row.get('to') or '')}",
-            f"From {labels.get(row.get('from'), row.get('from') or '')}" + (" · by the AI" if str(row.get("source") or "").startswith("ai") else ""), stage=row.get("to"))
+    for row in stage_story(lead, sessions, meetings, labels):
+        add("stage", row["at"], "done", f"Moved to {row['to_label']}",
+            " · ".join(part for part in (f"From {row['from_label']}" if row["from_label"] else "", f"by {row['by']}" + (f" {row['how']}" if row["how"] else ""), row["why"]) if part),
+            stage=row["to"])
     for row in runs:
         state = RUN_STATE.get(row.get("status"), "upcoming")
         name, label = steps.get((row.get("automation_id"), row.get("step_id")), ("Automation", ""))
@@ -638,6 +675,7 @@ async def lead_journey(db, ws_id, ws, lead_id):
     for index, row in enumerate(events):
         row["n"] = index
     return {"lead_id": lead_id, "lead_name": lead_name(lead), "stage": labels.get(lead.get("status"), lead.get("status") or "New"), "now": iso(now), "events": events,
+            "stages": stage_story(lead, sessions, meetings, labels),
             "counts": {state: sum(row["state"] == state for row in events) for state in ("done", "running", "upcoming", "needs_you", "failed", "skipped")}}
 
 
@@ -698,6 +736,11 @@ async def change_step(ws_id: str, source: str, item_id: str, request: Request, b
     return await move_step(db, ws_id, source, item_id, at=body.get("at"), skip=bool(body.get("skip")))
 
 
+async def meetings_ready(db, ws_id):
+    from connectors import meetings_ready as ready
+    return await ready(db, ws_id)
+
+
 # ---------------------------------------------------------------- one agent's page
 async def agent_page(db, ws_id, ws, agent_id):
     """Everything one agent's page shows: who it is, its playbook, the jobs it does in the flow, and its work."""
@@ -710,7 +753,8 @@ async def agent_page(db, ws_id, ws, agent_id):
     kind = kind_of(agent)
     calling = the_flow["calling"]
     view = agent_view(agent, channels, stage_list(crm_settings.get("states")))
-    playbook = build(ws, agent, kind=kind, questions=first_call_questions(ws), max_attempts=calling.get("max_attempts"))
+    playbook = build(ws, agent, kind=kind, questions=first_call_questions(ws), max_attempts=calling.get("max_attempts"),
+                     meetings=bool(the_flow.get("meeting", {}).get("ready", True)))
     jobs = []
     if agent.get("role") == "first_call":
         jobs.append({"key": "first_call", "title": "Calls every new lead", "kind": "call",

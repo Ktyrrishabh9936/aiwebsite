@@ -124,3 +124,24 @@ test("a plan the AI wrote after a conversation carries neither label", async () 
   expect(byTest("lead-plan-no-answer")).toBeNull();
   expect(container.querySelector('[data-testid="lead-plan-step-reason"]')).toBeNull();
 });
+
+test("before approval the owner can delete a step and the AI's notes, and the save sends what was removed", async () => {
+  api.get.mockResolvedValue({ data: { plan: PLAN, insights: [], writing: false, mode: "review" } });
+  api.patch.mockResolvedValue({ data: {} });
+  await act(async () => root.render(<LeadPlanCard wsId="w1" leadId="l1" />));
+  await flush();
+  const change = [...container.querySelectorAll("button")].find((b) => b.textContent === "Change");
+  await act(async () => change.click());
+  expect(container.querySelectorAll('[data-testid="lead-plan-edit-step"]').length).toBe(2);
+  await act(async () => container.querySelector('[aria-label="Delete step 1"]').click());
+  await act(async () => container.querySelector('[aria-label="Delete note 1"]').click());
+  expect(container.querySelectorAll('[data-testid="lead-plan-edit-step"]').length).toBe(1);
+  expect(container.querySelector('[aria-label="Delete step 1"]').disabled).toBe(true);   // one step must stay
+  await act(async () => [...container.querySelectorAll("button")].find((b) => b.textContent.includes("Save changes")).click());
+  await flush();
+  const [url, body] = api.patch.mock.calls[0];
+  expect(url).toBe("/workspaces/w1/lead-plans/p1");
+  expect(body.remove).toEqual(["s1"]);
+  expect(body.learned).toEqual([]);
+  expect(body.steps).toEqual([{ id: "s2", purpose: "Walk through pricing.", after_hours: 24, talking_points: ["Confirm 20 seats"] }]);
+});

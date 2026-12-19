@@ -741,3 +741,48 @@ def test_without_an_owner_phone_the_meeting_waits_in_the_app_and_says_why(phoned
     meeting, calls, notes = asyncio.run(scenario())
     assert meeting["status"] == "proposed" and calls == 0 and meeting["owner_call"]["status"] == "no_phone"
     assert any("asked for a meeting" in n["title"] for n in notes)
+
+
+def test_the_owner_deletes_steps_and_the_ai_notes_and_only_the_approved_plan_becomes_a_note(journey, monkeypatch):
+    target = finished_call(journey, next_action="")
+
+    async def scenario():
+        await ai_ops.tick(journey.db, now=NOW, budget_seconds=60)
+        ws = await workspace(journey)
+        plan = await journey.db.lead_plans.find_one({})
+        monkeypatch.setattr(lead_plans, "access", AsyncMock(return_value=(journey.db, {"email": "owner@example.com"}, ws)))
+        before = (await journey.db.crm_leads.find_one({"_id": target["_id"]})).get("lead_notes") or []
+        with pytest.raises(HTTPException) as empty:
+            await lead_plans.edit_plan(journey.ws_id, str(plan["_id"]), None, lead_plans.PlanEdit(remove=["s1", "s2"]))
+        edited = await lead_plans.edit_plan(journey.ws_id, str(plan["_id"]), None, lead_plans.PlanEdit(
+            remove=["s1"], learned=["Needs 20 seats"], steps=[lead_plans.StepEdit(id="s2", after_hours=48)]))
+        await lead_plans.approve_in_app(journey.ws_id, str(plan["_id"]), None, lead_plans.Decision())
+        after = (await journey.db.crm_leads.find_one({"_id": target["_id"]})).get("lead_notes") or []
+        return before, empty.value.status_code, edited, after
+
+    before, empty, edited, after = asyncio.run(scenario())
+    assert not any("AI plan" in str(note.get("summary")) for note in before)        # nothing on the lead while it waits
+    assert empty == 422
+    assert [step["id"] for step in edited["steps"]] == ["s2"] and edited["learned"] == ["Needs 20 seats"] and edited["steps"][0]["after_hours"] == 48
+    note = next(note for note in after if note.get("summary") == "AI plan approved")
+    assert "Walk through pricing" in note["body"] and "Send the recap" not in note["body"]
+    assert "Needs 20 seats" in note["body"] and "Decision by month end" not in note["body"]
+
+
+def test_without_a_calendar_or_booking_link_no_agent_pushes_a_meeting():
+    import agent_playbook
+    ws = {"name": "Studio"}
+    calling = {"role": "first_call", "name": "Calling agent"}
+    on = agent_playbook.prompt_text(agent_playbook.build(ws, calling, kind="calling"))
+    off = agent_playbook.prompt_text(agent_playbook.build(ws, calling, kind="calling", meetings=False))
+    assert "times that suit them for a meeting" in on and "times that suit them for a meeting" not in off
+    assert "meetings cannot be booked yet" in off
+    assert mv.NO_MEETING_RULE in mv.agent_brief({}, meetings=False) and mv.MEETING_RULE not in mv.agent_brief({}, meetings=False)
+    assert mv.NO_MEETING_RULE in mv.context_with_brief("ctx", meetings=False)
+    facts = {"category": "qualified", "proposal": False, "last_conversation": "Wants 20 seats", "still_to_discuss": [], "objections": [],
+             "meeting_in_progress": False, "callback_in_hours": None, "can_book_meetings": False}
+    plan = lead_plans.rule_plan(facts)
+    assert all("meeting" not in step["purpose"].lower() and step.get("template") != "meeting_invite" for step in plan["steps"])
+    assert plan["goal"] == "Get to a decision."
+    assert ai_ops.default_template("qualified", meetings=False) == "follow_up"
+    assert "meeting" in lead_plans.rule_plan({**facts, "can_book_meetings": True})["steps"][0]["purpose"]

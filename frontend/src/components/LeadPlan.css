@@ -81,3 +81,11 @@
 .ljp-reason[data-tone="wait"] svg { color: var(--sm-warning, #e0a13a); }
 .ljp-reason[data-tone="bad"] svg { color: var(--sm-danger, #e5484d); }
 .ljp-reason b { color: var(--sm-text); font-weight: 600; }
+
+.ljp-edit-row { display: flex; align-items: center; gap: 8px; }
+.ljp-edit-row > input:not([type="number"]) { flex: 1; }
+.ljp-edit-row > span { color: var(--sm-text-secondary); font-size: 13px; }
+.ljp-edit-step { padding: 10px; border: 1px solid var(--sm-border); border-radius: 10px; }
+.ljp-icon { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; margin-left: auto; border: 1px solid var(--sm-border); border-radius: 8px; background: transparent; color: var(--sm-text-secondary); cursor: pointer; }
+.ljp-icon:hover:not(:disabled) { color: var(--sm-danger, #b42318); border-color: currentColor; }
+.ljp-icon:disabled { opacity: .4; cursor: not-allowed; }

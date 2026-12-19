@@ -483,6 +483,14 @@ async def booking_link(db, ws_id):
     return (connector or {}).get("config", {}).get("url")
 
 
+async def meetings_ready(db, ws_id):
+    """True when a lead can really be given a meeting: a calendar or a booking link is connected.
+
+    Without one the agents never offer or push a meeting; a lead who asks for one is told the team will fix a time.
+    """
+    return bool(await calendar_for(db, ws_id)) or bool(await booking_link(db, ws_id))
+
+
 @router.put("/calendly")
 async def save_calendly(ws_id: str, request: Request, body: CalendlyInput):
     db, _, _ = await owner(request, ws_id)

@@ -237,7 +237,8 @@ async def agent_system(db, ws, agent, mode, caller="AI Manager"):
     """The full prompt for this agent in this situation."""
     from ai_agents import agent_prompt, stage_list
     from crm import ensure_crm_settings
-    base = agent_prompt(ws, agent)
+    from connectors import meetings_ready
+    base = agent_prompt(ws, agent, meetings=await meetings_ready(db, str(ws["_id"])))
     if mode == "delegated":
         return base + "\n\n" + DELEGATED_RULES.format(caller=caller)
     stages = stage_list((await ensure_crm_settings(db, str(ws["_id"]))).get("states"))

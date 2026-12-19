@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, ClipboardList, Clock, Lightbulb, ListTodo, Loader2, Mail, Phone, RefreshCw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ClipboardList, Clock, Lightbulb, ListTodo, Loader2, Mail, Phone, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import api, { formatError } from "../lib/api";
 import "../styles/salesmars.css";
@@ -89,10 +89,18 @@ export default function LeadPlanCard({ wsId, leadId, onChanged }) {
   const pending = plan?.status === "pending";
   const kept = pending ? plan.steps.filter((step) => !skip.has(step.id)).length : 0;
   const latest = insights[0];
-  const startEdit = () => setEditing({ goal: plan.goal || "", steps: plan.steps.map((step) => ({ id: step.id, channel: step.channel, purpose: step.purpose || "", talking: (step.talking_points || []).join("\n") })) });
+  // Everything the AI wrote can be changed or deleted before approval: steps, their timing, the email, the notes it took.
+  const startEdit = () => setEditing({ goal: plan.goal || "", learned: [...(plan.learned || [])], removed: [],
+    steps: plan.steps.map((step) => ({ id: step.id, channel: step.channel, purpose: step.purpose || "", talking: (step.talking_points || []).join("\n"),
+      wait: String(Math.round(Number(step.after_hours || 0) * 10) / 10), subject: step.subject || "", body: step.body || "" })) });
+  const editStep = (id, key, value) => setEditing({ ...editing, steps: editing.steps.map((item) => (item.id === id ? { ...item, [key]: value } : item)) });
+  const dropStep = (id) => setEditing({ ...editing, steps: editing.steps.filter((item) => item.id !== id), removed: [...editing.removed, id] });
   const saveEdit = () => run("save", () => api.patch(`${base}/${plan.id}`, {
-    goal: editing.goal, steps: editing.steps.map((step) => ({ id: step.id, purpose: step.purpose.trim() || undefined,
-      ...(step.channel === "call" ? { talking_points: step.talking.split("\n").map((line) => line.trim()).filter(Boolean).slice(0, 5) } : {}) })) }), "Plan updated");
+    goal: editing.goal, remove: editing.removed, learned: editing.learned.map((item) => item.trim()).filter(Boolean),
+    steps: editing.steps.map((step) => ({ id: step.id, purpose: step.purpose.trim() || undefined,
+      after_hours: Number.isFinite(Number(step.wait)) && step.wait !== "" ? Math.min(168, Math.max(0, Number(step.wait))) : undefined,
+      ...(step.channel === "call" ? { talking_points: step.talking.split("\n").map((line) => line.trim()).filter(Boolean).slice(0, 5) } : {}),
+      ...(step.channel === "email" ? { subject: step.subject.trim() || undefined, body: step.body.trim() || undefined } : {}) })) }), "Plan updated");
 
   return (
     <section className="sm ljp" data-testid="lead-plan-card">
@@ -117,20 +125,32 @@ export default function LeadPlanCard({ wsId, leadId, onChanged }) {
 
       {plan && !editing && <>
         {plan.goal && <p><span className="ljp-label">Goal</span><b>{plan.goal}</b></p>}
-        {plan.learned?.length > 0 && <div><span className="ljp-label">What we know</span><ul style={{ margin: 0, paddingLeft: 18, color: "var(--sm-text-secondary)" }}>{plan.learned.map((item) => <li key={item}>{item}</li>)}</ul></div>}
+        {plan.learned?.length > 0 && <div><span className="ljp-label">What we know{pending ? " · AI notes, added to the lead only when you approve" : ""}</span><ul style={{ margin: 0, paddingLeft: 18, color: "var(--sm-text-secondary)" }}>{plan.learned.map((item) => <li key={item}>{item}</li>)}</ul></div>}
         <div><span className="ljp-label">Next steps{pending ? " · untick anything to leave out" : ""}</span>
           <PlanSteps steps={plan.steps} skip={skip} onToggle={toggle} selectable={pending} /></div>
-        {pending && <p>Nothing here happens until you approve. Each call uses these points, so it is not a repeat of the first call.</p>}
+        {pending && <p>Nothing here happens, and nothing is written on the lead, until you approve. Use Change to edit or delete any step or note. Each call uses these points, so it is not a repeat of the first call.</p>}
         {plan.approval?.by && !pending && <p className="ljp-result">{plan.status === "rejected" ? "Rejected" : "Approved"} by {plan.approval.by}{plan.approval.via ? ` (${plan.approval.via})` : ""}{plan.approval.reason ? ` · ${plan.approval.reason}` : ""}</p>}
       </>}
 
       {plan && editing && <div className="ljp-edit">
         <label><span className="ljp-label">Goal</span><input value={editing.goal} maxLength={200} onChange={(event) => setEditing({ ...editing, goal: event.target.value })} /></label>
-        {editing.steps.map((step, index) => <div key={step.id} className="ljp-edit">
-          <label><span className="ljp-label">Step {index + 1} · {(CHANNEL[step.channel] || CHANNEL.task).label}</span>
-            <input value={step.purpose} maxLength={300} onChange={(event) => setEditing({ ...editing, steps: editing.steps.map((item) => (item.id === step.id ? { ...item, purpose: event.target.value } : item)) })} /></label>
+        <div className="ljp-edit"><span className="ljp-label">What we know (AI notes)</span>
+          {editing.learned.length === 0 && <span className="ljp-result">No notes. Nothing extra goes on the lead.</span>}
+          {editing.learned.map((item, index) => <div key={index} className="ljp-edit-row">
+            <input value={item} maxLength={180} aria-label={`Note ${index + 1}`} onChange={(event) => setEditing({ ...editing, learned: editing.learned.map((text, at) => (at === index ? event.target.value : text)) })} />
+            <button type="button" className="ljp-icon" aria-label={`Delete note ${index + 1}`} title="Delete this note" onClick={() => setEditing({ ...editing, learned: editing.learned.filter((_, at) => at !== index) })}><Trash2 size={14} /></button>
+          </div>)}
+        </div>
+        {editing.steps.map((step, index) => <div key={step.id} className="ljp-edit ljp-edit-step" data-testid="lead-plan-edit-step">
+          <div className="ljp-edit-row"><span className="ljp-label">Step {index + 1} · {(CHANNEL[step.channel] || CHANNEL.task).label}</span>
+            <button type="button" className="ljp-icon" aria-label={`Delete step ${index + 1}`} title={editing.steps.length === 1 ? "Keep at least one step, or reject the plan" : "Delete this step"}
+              disabled={editing.steps.length === 1} onClick={() => dropStep(step.id)}><Trash2 size={14} /></button></div>
+          <input value={step.purpose} maxLength={300} aria-label={`Step ${index + 1}`} onChange={(event) => editStep(step.id, "purpose", event.target.value)} />
+          <label className="ljp-edit-row"><span>Wait</span><input type="number" min="0" max="168" step="1" value={step.wait} style={{ width: 90 }} onChange={(event) => editStep(step.id, "wait", event.target.value)} /><span>hours after approval (0 = straight away)</span></label>
           {step.channel === "call" && <label><span className="ljp-label">What to cover on this call (one per line)</span>
-            <textarea value={step.talking} onChange={(event) => setEditing({ ...editing, steps: editing.steps.map((item) => (item.id === step.id ? { ...item, talking: event.target.value } : item)) })} /></label>}
+            <textarea value={step.talking} onChange={(event) => editStep(step.id, "talking", event.target.value)} /></label>}
+          {step.channel === "email" && <><label><span className="ljp-label">Subject</span><input value={step.subject} maxLength={150} onChange={(event) => editStep(step.id, "subject", event.target.value)} /></label>
+            <label><span className="ljp-label">Email</span><textarea value={step.body} maxLength={3000} onChange={(event) => editStep(step.id, "body", event.target.value)} /></label></>}
         </div>)}
       </div>}
 

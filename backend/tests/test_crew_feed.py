@@ -363,3 +363,16 @@ def test_a_call_with_no_result_and_a_lead_question_never_show_as_running(world):
     ask = next(row for row in items if row["source"] == "action")
     assert ask["state"] == "needs_you" and not ask["editable"] and "answer them" in ask["detail"]
     assert run(crew_feed.flow(db, ws_id, ws))["calling"]["running"] == 1
+
+
+def test_each_stage_move_says_who_moved_it_and_why():
+    import crew_feed
+    at = "2026-12-18T10:00:00+00:00"
+    lead = {"lost_reason": "Bought elsewhere", "stage_history": [
+        {"from": "new", "to": "contacted", "by": "AI", "source": "ai_call", "at": at},
+        {"from": "contacted", "to": "lost", "by": "Rishabh", "source": "manual", "at": "2026-12-19T10:00:00+00:00"}]}
+    sessions = [{"created_at": "2026-12-18T09:50:00+00:00", "engine_result": {"call_outcome": "CONNECTED", "summary": "Wants a quote for 3 rooms"}}]
+    rows = crew_feed.stage_story(lead, sessions, [], {"new": "New", "contacted": "Contacted", "lost": "Lost"})
+    assert rows[0]["by"] == "AI" and rows[0]["how"] == "after an AI call" and rows[0]["why"] == "Wants a quote for 3 rooms"
+    assert rows[0]["from_label"] == "New" and rows[0]["to_label"] == "Contacted"
+    assert rows[1]["by"] == "Rishabh" and rows[1]["why"] == "Bought elsewhere"

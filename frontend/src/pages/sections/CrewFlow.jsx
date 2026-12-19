@@ -220,12 +220,14 @@ export function buildGraph(flow, open) {
   // 4. Yes: book a meeting, the built-in reminder, then meeting automations; other "yes" automations below it.
   const meeting = flow.meeting || {};
   const modeText = { auto: "Books a free time at once", owner_call: "Calls you for a yes first", app: "Asks you in the app first" }[meeting.mode] || "";
+  // ready: a calendar or booking link is connected. Without one no agent offers or pushes a meeting.
+  const meetReady = meeting.ready ?? !!meeting.calendar?.connected;
   const meetY = -ROW;
   nodes.push({ id: "meeting", type: "box", position: { x: COL * 3 + 40, y: meetY }, data: {
-    testid: "meeting", nodeKey: "meeting", live: { needs: meeting.needs_you || 0, waiting: meeting.upcoming || 0 }, icon: KIND_ICON.meeting, kicker: "Yes", title: "Book a meeting", tone: meeting.calendar?.connected ? undefined : "warn",
-    health: meeting.calendar?.connected ? "ok" : "setup", fix: meeting.calendar?.connected ? "" : "Connect Google Calendar for free times and Meet links",
+    testid: "meeting", nodeKey: "meeting", live: { needs: meeting.needs_you || 0, waiting: meeting.upcoming || 0 }, icon: KIND_ICON.meeting, kicker: "Yes", title: "Book a meeting", tone: meetReady ? undefined : "warn",
+    health: meetReady ? "ok" : "setup", fix: meetReady ? "" : "Connect Google Calendar or a booking link. Until then no agent offers a meeting; if a lead asks for one, you fix the time.",
     lines: [meeting.calendar?.connected ? (meeting.calendar.provider === "calendly" ? "On your Calendly link" : "Google Calendar + Meet link") : { text: "Connect Google Calendar", tone: "warn" },
-      modeText ? { text: modeText, tone: meeting.mode === "auto" ? undefined : "warn" } : null,
+      !meetReady ? { text: "Agents don't offer meetings yet", tone: "warn" } : modeText ? { text: modeText, tone: meeting.mode === "auto" ? undefined : "warn" } : null,
       meeting.upcoming ? `${plural(meeting.upcoming, "meeting")} booked · next ${clock(meeting.next?.at)}` : { text: "No meetings booked", tone: "muted" },
       meeting.needs_you ? { text: `${meeting.needs_you} waiting for you`, tone: "warn" } : null],
     onOpen: () => open("meeting") } });
@@ -323,7 +325,7 @@ function MeetingModal({ ws, flow, onClose, onSaved, onConnectCalendar }) {
         ["owner_call", "Call me for a yes first", "The meeting waits until you say yes on a short call."],
         ["app", "Ask me in the app first", "The meeting waits until you approve it here."]].map(([key, title, text]) =>
         <label key={key} className="cf-choice" data-on={mode === key || undefined}><input type="radio" name="meeting-mode" checked={mode === key} onChange={() => setMode(key)} /><span><b>{title}</b>{key === "auto" && " (recommended)"}<small>{text}</small></span></label>)}
-      {!meeting.calendar?.connected && <div className="cf-callout"><p>Connect Google Calendar so meetings get a free time and a Meet link.</p><button type="button" className="cw-btn" data-kind="primary" onClick={onConnectCalendar}>Connect Google Calendar</button></div>}
+      {!(meeting.ready ?? meeting.calendar?.connected) && <div className="cf-callout" data-testid="meeting-not-ready"><p><b>Meetings are not set up yet, so no agent offers or pushes a meeting.</b> Calls and emails move leads towards a decision instead. If a lead asks to meet, you are told and you fix the time. Connect Google Calendar (or a booking link) and the agents start offering meetings.</p><button type="button" className="cw-btn" data-kind="primary" onClick={onConnectCalendar}>Connect Google Calendar</button></div>}
     </div>
   </Modal>;
 }

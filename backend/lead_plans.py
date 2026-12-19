@@ -195,6 +195,8 @@ PLAN_SYSTEM = (
     "or is a task for the owner (channel \"task\", agent null). after_hours is the delay from now (0 to 168). "
     "Never plan a call sooner than 20 hours after the call that just finished unless the lead asked for a callback at a stated time. "
     "Plan a call only when can_call is true and an email only when can_email is true. When meeting_in_progress is true plan no calls. "
+    "When can_book_meetings is false no calendar or booking link is connected: never plan a step that offers, suggests or arranges a meeting; "
+    "aim for a decision or the next conversation instead. If the lead itself asked to meet, plan a task for the owner to fix the time. "
     "meeting_outcome and owner_answer are what the business owner said about this lead (how the meeting went, what was agreed): they come first, plan around them. "
     "A step that needs the owner's decision (price, discount, documents, special terms) must be a task. "
     "Every call step needs talking_points that make this call different from the first one. Every email step needs email_subject and a complete email_body "
@@ -244,7 +246,11 @@ def rule_plan(facts):
     elif category == "qualified" and proposal:
         steps.append({"channel": "email", "role": "proposal", "after_hours": 2, "purpose": "Put the next steps on the proposal in writing.", "template": "proposal"})
         steps.append({"channel": "call", "role": "proposal", "after_hours": 48, "purpose": "Take the lead through the proposal and deal with what is holding them back.",
-                      "talking_points": ["Ask what they thought of what was shared.", "Handle the objections raised earlier.", "Ask for a decision date or book a meeting."]})
+                      "talking_points": ["Ask what they thought of what was shared.", "Handle the objections raised earlier.", "Ask for a decision date" + (" or book a meeting." if facts.get("can_book_meetings", True) else ".")]})
+    elif category == "qualified" and not facts.get("can_book_meetings", True):
+        steps.append({"channel": "email", "role": "follow_up", "after_hours": 2, "purpose": "Thank them and put the next steps in writing.", "template": "follow_up"})
+        steps.append({"channel": "call", "role": "follow_up", "after_hours": 24, "purpose": "Qualified lead with no next step agreed: answer what is open and agree the next step.",
+                      "talking_points": ["Confirm the requirement heard on the first call.", "Answer what is still open.", "Agree one clear next step with a date."]})
     elif category == "qualified":
         steps.append({"channel": "email", "role": "follow_up", "after_hours": 2, "purpose": "Thank them and suggest a meeting to go through the details.", "template": "meeting_invite"})
         steps.append({"channel": "call", "role": "follow_up", "after_hours": 24, "purpose": "Qualified lead with no next step booked: arrange a meeting.",
@@ -258,12 +264,13 @@ def rule_plan(facts):
     return {"insight": clean(summary, 280), "signals": [], "risks": [clean(item, 160) for item in facts["objections"]][:3],
             "learned": [clean(item, 180) for item in [facts["last_conversation"], *facts["still_to_discuss"]] if item][:5],
             "goal": "Reach the lead and have a first conversation." if facts.get("unreached") else
-            {"qualified": "Get to a meeting or a decision.", "customer": "Keep the customer happy."}.get(category, "Agree a clear next step."), "steps": steps}
+            {"qualified": "Get to a meeting or a decision." if facts.get("can_book_meetings", True) else "Get to a decision.", "customer": "Keep the customer happy."}.get(category, "Agree a clear next step."), "steps": steps}
 
 
 async def lead_facts(db, ws, lead, now):
     from ai_agents import channel_status, ensure_agents
     from ai_ops import PROPOSAL_WORDS, UNREACHED
+    from connectors import meetings_ready
     from crm import ensure_crm_settings
     ws_id, lead_id = str(ws["_id"]), str(lead["_id"])
     states = (await ensure_crm_settings(db, ws_id)).get("states") or []
@@ -293,6 +300,8 @@ async def lead_facts(db, ws, lead, now):
         "can_email": bool(contact["email"]) and not lead.get("do_not_email") and bool(channels["email"]["connected"]),
         "proposal": category == "qualified" and (lead.get("next_action") == "SEND_QUOTATION" or lead.get("lead_status") == "SALES_READY" or bool(PROPOSAL_WORDS.search(talk))),
         "meeting_in_progress": bool(meeting), "meeting_at": (meeting or {}).get("start"),
+        # no calendar or booking link: the plan never offers or pushes a meeting
+        "can_book_meetings": bool(meeting) or await meetings_ready(db, ws_id),
         "callback_in_hours": max(0, round((callback - now).total_seconds() / 3600, 1)) if callback and now - timedelta(hours=1) < callback < now + timedelta(days=7) else None,
         "last_conversation": clean(call.get("summary") or lead.get("conversation_summary") or summary.get("latest_summary"), 900),
         # What the owner told the crew about this lead: how the meeting went, or an answer to the crew's question.
@@ -361,7 +370,7 @@ def normalise_plan(result, facts, ws, now):
         if channel == "email":
             subject, body = clean(item.get("email_subject"), 150), str(item.get("email_body") or "").strip()[:3000]
             if not subject or len(body) < 40:
-                subject, body = email_template(item.get("template") or default_template(facts["category"], facts["proposal"]), facts["name"], business, {})
+                subject, body = email_template(item.get("template") or default_template(facts["category"], facts["proposal"], facts.get("can_book_meetings", True)), facts["name"], business, {})
             step["subject"], step["body"] = subject, body
         steps.append(step)
     if not steps:
@@ -399,8 +408,8 @@ async def write_plan(db, ws, lead, now, timeout=30, trigger="call"):
     if not created.upserted_id:
         return await db.lead_plans.find_one({"_id": doc["_id"]})
     await supersede(db, ws_id, lead_id, now, keep=doc["_id"])
-    opening = "Plan written after an unanswered call (no retry was left)." if situation == "no_answer" else "Plan written after the call."
-    await add_lead_note(db, ws_id, lead_id, f"{opening}\n" + plan_text(doc), "AI plan written" + ("" if settings["lead_plans"] == "auto" else " (waiting for approval)"))
+    # Nothing is written on the lead while the plan waits: the owner may still change or delete any of it.
+    # The plan becomes a note (and context for the next calls) only when it is approved.
     if settings["lead_plans"] == "auto":
         await approve(db, ws, doc, "Autonomy setting", "auto", now)
     else:
@@ -518,8 +527,12 @@ async def approve(db, ws, plan, by, via, now, skip=()):
         steps.append({**step, **changed, "status": "queued", "action_id": str(action_id), "scheduled_for": when.isoformat()})
         queued += 1
     await db.lead_plans.update_one({"_id": claimed["_id"]}, {"$set": {"steps": steps}})
-    if via != "auto":
-        await add_lead_note(db, ws_id, claimed["lead_id"], f"Plan approved by {by} ({via}). {queued} step(s) queued.", "AI plan approved")
+    kept = {**claimed, "steps": [step for step in steps if step.get("status") != "removed"]}
+    opening = ("Plan started on its own (Autonomy is set to automatic)." if via == "auto" else f"Plan approved by {by} ({via}).") + \
+              (" Written after an unanswered call." if claimed.get("situation") == "no_answer" else "")
+    known = [clean(item, 180) for item in claimed.get("learned") or [] if clean(item, 180)]
+    await add_lead_note(db, ws_id, claimed["lead_id"], "\n".join([opening, plan_text(kept), *(["What we know:", *(f"- {item}" for item in known)] if known else [])]),
+                        "AI plan approved" if via != "auto" else "AI plan started")
     logger.info("lead_plan_approved workspace=%s plan=%s via=%s steps=%s", ws_id, claimed["_id"], via, queued)
     return {"approved": queued, "removed": len(claimed["steps"]) - queued}
 
@@ -1069,6 +1082,8 @@ class PlanEdit(BaseModel):
     model_config = ConfigDict(extra="forbid")
     goal: str | None = Field(default=None, max_length=200)
     steps: list[StepEdit] = Field(default_factory=list, max_length=MAX_STEPS)
+    remove: list[str] = Field(default_factory=list, max_length=MAX_STEPS)        # steps the owner deleted
+    learned: list[str] | None = Field(default=None, max_length=5)               # the AI's notes as the owner kept them (None: unchanged)
 
 
 @router.get("")
@@ -1124,16 +1139,21 @@ async def edit_plan(ws_id: str, plan_id: str, request: Request, body: PlanEdit):
     plan = await load_plan(db, ws_id, plan_id)
     if plan["status"] != "pending":
         raise HTTPException(409, "Only a plan that is waiting for approval can be changed")
-    edits = {edit.id: edit for edit in body.steps}
+    edits, removed = {edit.id: edit for edit in body.steps}, {str(item) for item in body.remove}
     steps = []
     for step in plan["steps"]:
+        if step["id"] in removed:
+            continue
         edit = edits.get(step["id"])
         if edit:
             step = {**step, **{key: value for key, value in (("purpose", edit.purpose and clean(edit.purpose, 300)), ("after_hours", edit.after_hours),
                                                              ("subject", edit.subject and clean(edit.subject, 150)), ("body", edit.body and edit.body.strip())) if value is not None},
                     **({"talking_points": [clean(point, 220) for point in edit.talking_points if clean(point, 220)]} if edit.talking_points is not None else {})}
         steps.append(step)
-    updates = {"steps": steps, "updated_at": utcnow().isoformat(), **({"goal": clean(body.goal, 200)} if body.goal is not None else {})}
+    if not steps:
+        raise HTTPException(422, "Keep at least one step, or reject the plan.")
+    updates = {"steps": steps, "updated_at": utcnow().isoformat(), "edited": True, **({"goal": clean(body.goal, 200)} if body.goal is not None else {}),
+               **({"learned": [clean(item, 180) for item in body.learned if clean(item, 180)]} if body.learned is not None else {})}
     await db.lead_plans.update_one({"_id": plan["_id"], "status": "pending"}, {"$set": updates})
     return await plan_out(db, await load_plan(db, ws_id, plan_id))
 
