@@ -35,8 +35,8 @@ class World:
         async def told(db, ws, title, body, url=""):
             world.told.append((title, body))
 
-        async def start(db, ws_id, lead_id, request, auto=False, raise_on_error=True, call_brief=None, **_):
-            world.calls.append({"lead_id": lead_id, "brief": call_brief})
+        async def start(db, ws_id, lead_id, request, auto=False, raise_on_error=True, call_brief=None, crew_agent=None, **_):
+            world.calls.append({"lead_id": lead_id, "brief": call_brief, "crew_agent": crew_agent})
             result = dict(world.call_result)
             if result["status"] == "started":
                 result["session_id"] = (await db.plivo_call_sessions.insert_one(
@@ -506,4 +506,23 @@ def test_manager_tools_create_off_and_need_a_read_before_switching(monkeypatch):
         assert rules["rules"]["calling_hours"] == {"start": "09:00", "end": "21:00"} and rules["rules"]["days_off"] == []
         switched = await automations.run_manager_tool(other, "switch_automation", {"automation_id": made["id"], "enabled": True})
         assert switched["on"] is True
+    run(scenario())
+
+
+def test_every_step_records_the_crew_agent_and_calls_go_out_in_its_name(monkeypatch):
+    async def scenario():
+        import crm
+        world = World(monkeypatch)
+
+        async def settings(db, ws_id):
+            return {"states": STATES}
+        monkeypatch.setattr(crm, "ensure_crm_settings", settings)
+        await world.automation([step("call", 0, "Follow up on their enquiry.", "Follow-up"), step("email", 60, "Second note", subject="Again")])
+        lead = await world.lead(created=NOW + timedelta(minutes=1), last_call_at=(NOW - timedelta(hours=3)).isoformat(), call_attempt_count=1)
+        moment = NOW + timedelta(minutes=2)
+        await automations.on_lead_event(world.db, world.ws_id, lead["_id"], "created", now=moment)
+        assert {doc.get("agent_name") for doc in world.db.automation_runs.docs} == {"Ping"}
+        assert {doc.get("agent_role") for doc in world.db.automation_runs.docs} == {"follow_up"}
+        await world.tick(moment)
+        assert world.calls and world.calls[0]["brief"]["agent_name"] == "Ping" and world.calls[0]["crew_agent"]["agent_name"] == "Ping"
     run(scenario())

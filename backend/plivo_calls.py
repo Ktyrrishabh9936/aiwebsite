@@ -2247,14 +2247,19 @@ async def save_qualification_result(db, ws_id, lead_id, payload):
     return result
 
 
-async def start_qualification_call(db, ws_id, lead_id, request: Request, auto=False, raise_on_error=True, agent_config_id=None, call_brief=None):
-    """``call_brief`` ({"text", "purpose", "agent_name", "first_call"}) says why this call is made; the voice agent is told it for this call only."""
+async def start_qualification_call(db, ws_id, lead_id, request: Request, auto=False, raise_on_error=True, agent_config_id=None, call_brief=None, crew_agent=None):
+    """``call_brief`` ({"text", "purpose", "agent_name", "first_call"}) says why this call is made; the voice agent is told it for this call only.
+
+    ``crew_agent`` ({"agent_id", "agent_name", "agent_role"}) is the AI crew agent on whose behalf the call is placed; it is
+    recorded on the call session. Without one the calling agent (the first-call role, Rova) is recorded."""
     from qualification_service import PlivoCallTriggerService
     options = {"call_brief": call_brief} if call_brief else {}
+    if crew_agent:
+        options["crew_agent"] = crew_agent
     return await PlivoCallTriggerService.trigger(db, ws_id, lead_id, request, auto=auto, raise_on_error=raise_on_error, agent_config_id=agent_config_id, **options)
 
 
-async def _start_qualification_call(db, ws_id, lead_id, request: Request, auto=False, raise_on_error=True, agent_config_id=None, call_brief=None):
+async def _start_qualification_call(db, ws_id, lead_id, request: Request, auto=False, raise_on_error=True, agent_config_id=None, call_brief=None, crew_agent=None):
     lead = await db.crm_leads.find_one({"workspace_id": ws_id, "_id": ObjectId(lead_id)})
     if not lead:
         raise HTTPException(status_code=404, detail="Lead not found")
@@ -2344,7 +2349,9 @@ async def _start_qualification_call(db, ws_id, lead_id, request: Request, auto=F
         return {"status": "junk", "error": str(exc.detail), "lead": decorate_lead(await db.crm_leads.find_one({"workspace_id": ws_id, "_id": ObjectId(lead_id)}), settings)}
     session = await create_call_session(db, ws_id, lead_id, lead_phone, agent_config, auto=auto)
     session_id = str(session["_id"])
-    await update_call_session(db, ws_id, session_id, {"profile_snapshot": profile.model_dump(mode="json"), "profile_id": profile_id})
+    from crew_feed import calling_agent
+    crew = crew_agent or await calling_agent(db, ws_id)
+    await update_call_session(db, ws_id, session_id, {"profile_snapshot": profile.model_dump(mode="json"), "profile_id": profile_id, "crew_agent": crew})
     base_payload = qualification_payload(public_base(), ws_id, lead_id, lead, lead_phone, agent_config, session_id)
     base_payload["qualification_profile"] = profile.model_dump(mode="json")
     # Why this call is being made (a follow-up, a proposal call, a meeting time...) and, on a first conversation, the

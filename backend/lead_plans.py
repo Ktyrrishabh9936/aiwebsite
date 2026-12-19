@@ -175,7 +175,8 @@ async def start_agent_call(db, ws_id, lead_id, *, purpose="follow_up_call", reas
     plan = await db.lead_plans.find_one({"workspace_id": ws_id, "lead_id": lead_id, "status": "approved"}, sort=[("created_at", -1)])
     brief = call_brief_for(agent, purpose, reason, lead, plan, talking_points, first_call)
     try:
-        return await start_qualification_call(db, ws_id, lead_id, None, auto=False, raise_on_error=False, call_brief=brief if brief["text"] else None)
+        crew = {"agent_id": str(agent["_id"]), "agent_name": agent.get("name") or "", "agent_role": agent.get("role") or "custom"} if agent and agent.get("_id") else None
+        return await start_qualification_call(db, ws_id, lead_id, None, auto=False, raise_on_error=False, call_brief=brief if brief["text"] else None, crew_agent=crew)
     except HTTPException as exc:
         return {"status": "failed", "error": clean(exc.detail, 300)}
 

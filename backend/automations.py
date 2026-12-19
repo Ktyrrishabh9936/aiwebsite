@@ -559,6 +559,9 @@ async def enrol(db, automation, lead, now, *, meeting=None, token="added"):
     if not created.upserted_id:
         return None
     enrolment["_id"] = enrolment_id
+    # The crew agent that owns this lead's steps (picked by the lead's stage, as the daily plan does), kept on every run.
+    from crew_feed import automation_agent
+    agent = await automation_agent(db, ws_id, automation, lead)
     zone, enabled_at = zone_of(ws), parse(automation.get("enabled_at")) or now
     booked_before = bool(meeting) and (parse(meeting.get("created_at")) or now) < enabled_at
     for row in automation.get("steps") or []:
@@ -572,7 +575,7 @@ async def enrol(db, automation, lead, now, *, meeting=None, token="added"):
             status, detail = "skipped", "The time for this step had already passed."
         await db.automation_runs.update_one({"_id": key(enrolment_id, row["id"])}, {"$setOnInsert": {
             "workspace_id": ws_id, "automation_id": automation_id, "enrolment_id": enrolment_id, "lead_id": lead_id, "step_id": row["id"],
-            "kind": row["kind"], "run_at": run_at.isoformat(), "status": status, "detail": detail, "attempts": 0, "created_at": now.isoformat()}}, upsert=True)
+            "kind": row["kind"], "run_at": run_at.isoformat(), "status": status, "detail": detail, "attempts": 0, "created_at": now.isoformat(), **agent}}, upsert=True)
     return enrolment_id
 
 
@@ -733,7 +736,8 @@ async def do_call(db, ws, lead, run, row, rules, values, now):
     brief = f"{brief} {notes}".strip()[:1100]
     try:  # the voice agent is told, for this call only, why it is calling
         result = await start_qualification_call(db, ws_id, lead_id, None, auto=False, raise_on_error=False,
-                                                call_brief={"text": brief, "purpose": row.get("label") or "Follow-up", "agent_name": "Automation", "first_call": not last_call} if brief else None)
+                                                call_brief={"text": brief, "purpose": row.get("label") or "Follow-up", "agent_name": run.get("agent_name") or "Automation", "first_call": not last_call} if brief else None,
+                                                crew_agent={field: run.get(field) or "" for field in ("agent_id", "agent_name", "agent_role")} if run.get("agent_id") else None)
     except HTTPException as exc:
         return "failed", str(exc.detail)[:300], {}
     status = (result or {}).get("status")
@@ -909,7 +913,8 @@ async def resolve_calls(db, now, deadline, scope=None):
                 await db.automation_runs.update_one({"_id": child}, {"$setOnInsert": {
                     "workspace_id": run["workspace_id"], "automation_id": run["automation_id"], "enrolment_id": enrolment["_id"], "lead_id": run["lead_id"],
                     "step_id": row["id"], "kind": row["kind"], "run_at": (now + timedelta(minutes=row["offset_minutes"])).isoformat(),
-                    "status": "scheduled", "detail": "", "attempts": 0, "created_at": now.isoformat()}}, upsert=True)
+                    "status": "scheduled", "detail": "", "attempts": 0, "created_at": now.isoformat(),
+                    **{field: run[field] for field in ("agent_id", "agent_name", "agent_role") if run.get(field)}}}, upsert=True)
                 kept.append(child)
         if answered and rules_of(await db.workspaces.find_one({"_id": ObjectId(run["workspace_id"])}) or {}).get("handover"):
             # The owner wrote when a person must take over: it is checked against this call as soon as its summary is stored.

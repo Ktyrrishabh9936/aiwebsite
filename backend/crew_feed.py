@@ -1,0 +1,409 @@
+"""The AI crew's truth: which agent does each piece of work, one feed of done / running / upcoming steps, and the
+flow the AI crew page draws (lead sources -> first call -> qualified? -> meeting / follow-up).
+
+Everything here is read from what the app stores and runs:
+- first calls, retries and callbacks: ``crm_leads.qualification_call`` (scheduled) and ``plivo_call_sessions`` (placed)
+- automation steps: ``automations`` and ``automation_runs``
+- daily-plan and lead-plan steps: ``ai_ops_actions``
+- meetings: ``ai_ops_meetings``
+Nothing is invented: a box or a row exists only when the data behind it exists.
+"""
+import asyncio
+from datetime import datetime, timedelta, timezone
+
+from bson import ObjectId
+from fastapi import APIRouter, Body, HTTPException, Query, Request
+
+router = APIRouter(prefix="/workspaces/{ws_id}/ai-crew", tags=["AI crew"])
+
+AGENT_FIELDS = ("agent_id", "agent_name", "agent_role")
+ACTION_PLANNED = ("scheduled", "awaiting_approval", "suggested")
+ACTION_RUNNING = ("running", "in_progress", "awaiting_admin")
+ACTION_FINISHED = ("done", "failed", "skipped", "cancelled")
+RUN_WAITING = ("scheduled",)
+RUN_RUNNING = ("running", "calling")
+RUN_FINISHED = ("done", "failed", "skipped", "cancelled")
+MEETING_OPEN = ("confirmed", "link_sent", "booking", "proposed", "needs_time")
+STEP_KIND_TEXT = {"call": "AI call", "email": "Email", "whatsapp": "WhatsApp", "notify": "Note for you", "task": "Task for you",
+                  "lead_request": "Lead question", "meeting": "Meeting"}
+OUTCOME_TEXT = {"CONNECTED": "Talked", "CALLBACK_REQUESTED": "Asked for a call back", "NO_ANSWER": "No answer", "BUSY": "Busy",
+                "SWITCHED_OFF": "Phone off", "UNREACHABLE": "Not reachable", "TECHNICAL_ISSUE": "Call failed", "DROPPED_CALL": "Call dropped",
+                "DND_REQUESTED": "Asked not to be called", "WRONG_NUMBER": "Wrong number"}
+
+
+def iso(moment):
+    return moment.astimezone(timezone.utc).isoformat()
+
+
+def parse(value):
+    if not value:
+        return None
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    try:
+        moment = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def agent_ref(doc):
+    """The three agent fields every action stores."""
+    if not doc:
+        return {"agent_id": "", "agent_name": "", "agent_role": ""}
+    return {"agent_id": str(doc.get("_id") or ""), "agent_name": doc.get("name") or "", "agent_role": doc.get("role") or "custom"}
+
+
+async def calling_agent(db, ws_id):
+    """The crew agent that places first calls, retries and callbacks (the first-call role, Rova). Never raises."""
+    try:
+        doc = await db.ai_agents.find_one({"workspace_id": str(ws_id), "role": "first_call"})
+        if not doc:
+            from ai_agents import ensure_agents
+            doc = next((agent for agent in await ensure_agents(db, str(ws_id)) if agent.get("role") == "first_call"), None)
+        return agent_ref(doc) if doc else {"agent_id": "", "agent_name": "", "agent_role": "first_call"}
+    except Exception:
+        return {"agent_id": "", "agent_name": "", "agent_role": "first_call"}
+
+
+async def automation_agent(db, ws_id, automation, lead):
+    """The crew agent that owns an automation's steps for this lead: the enabled agent covering the lead's stage (as the
+    daily plan picks), else the follow-up agent. Never raises; returns empty fields when the crew has no such agent."""
+    try:
+        from ai_agents import ensure_agents, pick_agent
+        from ai_ops import stage_category
+        from crm import ensure_crm_settings
+        agents, settings = await asyncio.gather(ensure_agents(db, str(ws_id)), ensure_crm_settings(db, str(ws_id)))
+        kinds = [row.get("kind") for row in automation.get("steps") or []]
+        kind = "call" if "call" in kinds else "email"
+        stage = lead.get("status") or "new"
+        category = stage_category(lead, settings.get("states") or [])
+        if category == "new":
+            category = "contacted"   # an automation follows up; first contact itself is the calling agent's job
+        role = {"qualified": "proposal", "customer": "customer_care"}.get(category, "follow_up")
+        # An agent the owner gave this stage by name comes first; then the role that fits the stage.
+        chosen = next((row for row in agents if row.get("enabled") and kind in (row.get("actions") or []) and stage in (row.get("stages") or [])), None)
+        agent = chosen or pick_agent(agents, stage, category, kind, role=role) or next(
+            (row for row in agents if row.get("role") == "follow_up" and row.get("enabled")), None)
+        return agent_ref(agent) if agent else {}
+    except Exception:
+        return {}
+
+
+def lead_name(doc):
+    values = (doc or {}).get("field_values") or {}
+    return str(values.get("full_name") or (doc or {}).get("full_name") or "").strip() or "Lead"
+
+
+async def lead_names(db, ws_id, ids):
+    wanted = [ObjectId(value) for value in {str(value) for value in ids if value} if ObjectId.is_valid(value)]
+    if not wanted:
+        return {}
+    rows = await db.crm_leads.find({"workspace_id": ws_id, "_id": {"$in": wanted}}, {"field_values.full_name": 1, "full_name": 1}).to_list(len(wanted))
+    return {str(row["_id"]): lead_name(row) for row in rows}
+
+
+async def day_start_of(db, ws):
+    from ai_ops import settings_of, zone_of, utcnow
+    now = utcnow()
+    zone = zone_of(settings_of(ws))
+    return now, now.astimezone(zone).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc), zone
+
+
+def item(source, item_id, kind, state, at, lead_id="", name="", agent=None, title="", detail="", extra=None):
+    agent = agent or {}
+    return {"id": f"{source}:{item_id}", "source": source, "kind": kind, "state": state, "at": at, "lead_id": str(lead_id or ""), "lead_name": name,
+            "agent": {"id": agent.get("agent_id") or "", "name": agent.get("agent_name") or "", "role": agent.get("agent_role") or ""},
+            "title": title or STEP_KIND_TEXT.get(kind, kind.title()), "detail": detail, **(extra or {})}
+
+
+def first_call_text(call):
+    mode = call.get("trigger_mode")
+    if mode == "callback":
+        return "They asked to be called back"
+    if mode == "retry":
+        attempt, limit = call.get("retry_attempt"), call.get("retry_limit")
+        why = str(call.get("retry_reason") or "").strip()
+        return " · ".join(part for part in (f"Try {attempt} of {limit}" if attempt and limit else "Next try", why) if part)
+    return "First call to a new lead"
+
+
+async def feed(db, ws_id, ws, days_ahead=7):
+    """Done, running and upcoming work of the whole crew: today's past steps plus everything waiting for the next days."""
+    from plivo_calls import ACTIVE_CALL_SESSION_STATUSES
+    now, day_start, _ = await day_start_of(db, ws)
+    start, horizon = iso(day_start), iso(now + timedelta(days=days_ahead))
+    sessions, scheduled_calls, runs, actions, meetings, automations, rova = await asyncio.gather(
+        db.plivo_call_sessions.find({"workspace_id": ws_id, "created_at": {"$gte": start}},
+                                    {"lead_id": 1, "status": 1, "answered_at": 1, "created_at": 1, "crew_agent": 1, "call_brief": 1,
+                                     "auto_triggered": 1, "engine_result.call_outcome": 1, "duration": 1}).sort("created_at", -1).to_list(300),
+        db.crm_leads.find({"workspace_id": ws_id, "qualification_call.status": "scheduled", "deleted_at": {"$in": [None, ""]}},
+                          {"field_values.full_name": 1, "full_name": 1, "qualification_call": 1}).to_list(300),
+        db.automation_runs.find({"workspace_id": ws_id, "$or": [
+            {"status": {"$in": [*RUN_WAITING, "needs_you"]}, "run_at": {"$lte": horizon}},
+            {"status": {"$in": list(RUN_RUNNING)}},
+            {"status": {"$in": list(RUN_FINISHED)}, "run_at": {"$gte": start, "$lte": iso(now)}}]}).to_list(500),
+        db.ai_ops_actions.find({"workspace_id": ws_id, "$or": [
+            {"status": {"$in": [*ACTION_PLANNED, *ACTION_RUNNING]}, "scheduled_for": {"$lte": horizon}},
+            {"status": {"$in": list(ACTION_FINISHED)}, "updated_at": {"$gte": start}}]},
+            {"lead_id": 1, "lead_name": 1, "kind": 1, "status": 1, "scheduled_for": 1, "completed_at": 1, "updated_at": 1, "agent_id": 1,
+             "agent_name": 1, "agent_role": 1, "purpose_label": 1, "reason": 1, "skip_reason": 1, "call_outcome": 1}).to_list(500),
+        db.ai_ops_meetings.find({"workspace_id": ws_id, "status": {"$in": list(MEETING_OPEN)}, "$or": [{"start": {"$gte": start, "$lte": horizon}}, {"start": None}]},
+                                {"lead_id": 1, "lead_name": 1, "status": 1, "start": 1, "source": 1, "created_at": 1}).to_list(200),
+        db.automations.find({"workspace_id": ws_id}, {"name": 1, "steps": 1}).to_list(100),
+        calling_agent(db, ws_id))
+    names = await lead_names(db, ws_id, [row.get("lead_id") for row in (*sessions, *runs)])
+    items = []
+    for row in sessions:
+        brief = row.get("call_brief") or {}
+        agent = row.get("crew_agent") or (rova if row.get("auto_triggered") or not brief.get("agent_name") else {"agent_name": brief.get("agent_name")})
+        outcome = (row.get("engine_result") or {}).get("call_outcome")
+        running = row.get("status") in ACTIVE_CALL_SESSION_STATUSES
+        state = "running" if running else "done" if row.get("answered_at") or outcome else "failed" if row.get("status") == "failed" else "done"
+        detail = "On the call now" if running else OUTCOME_TEXT.get(outcome) or ("Talked" if row.get("answered_at") else str(row.get("status") or "").replace("_", " ").capitalize())
+        items.append(item("call", row["_id"], "call", state, row.get("created_at"), row.get("lead_id"), names.get(str(row.get("lead_id")), "Lead"), agent,
+                          "AI call", detail))
+    for row in scheduled_calls:
+        call = row.get("qualification_call") or {}
+        items.append(item("first_call", row["_id"], "call", "upcoming", call.get("scheduled_for"), row["_id"], lead_name(row), rova,
+                          "Call back" if call.get("trigger_mode") == "callback" else "Call again" if call.get("trigger_mode") == "retry" else "First call",
+                          first_call_text(call), {"editable": True}))
+    labels = {}
+    for automation in automations:
+        for step in automation.get("steps") or []:
+            labels[(str(automation["_id"]), step.get("id"))] = (automation.get("name") or "Automation", step.get("label") or "")
+    for row in runs:
+        name, label = labels.get((row.get("automation_id"), row.get("step_id")), ("Automation", ""))
+        status = row.get("status")
+        state = {"scheduled": "upcoming", "needs_you": "needs_you", "running": "running", "calling": "running", "done": "done",
+                 "failed": "failed", "skipped": "skipped", "cancelled": "skipped"}.get(status, "upcoming")
+        detail = " · ".join(part for part in (name, label, row.get("detail") if state in {"failed", "skipped", "done"} else "") if part)
+        items.append(item("automation", row["_id"], row.get("kind") or "email", state,
+                          row.get("finished_at") if state in {"done", "failed", "skipped"} and row.get("finished_at") else row.get("run_at"),
+                          row.get("lead_id"), row.get("lead_name") or names.get(str(row.get("lead_id")), "Lead"), row, "", detail,
+                          {"editable": state == "upcoming", "automation_id": row.get("automation_id")}))
+    for row in actions:
+        status = row.get("status")
+        state = ("needs_you" if status in ("awaiting_approval", "suggested") else "upcoming") if status in ACTION_PLANNED else \
+            "running" if status in ACTION_RUNNING else "done" if status == "done" else "failed" if status == "failed" else "skipped"
+        detail = row.get("purpose_label") or row.get("reason") or ""
+        if state == "skipped" and row.get("skip_reason"):
+            detail = f"{detail} · {row['skip_reason']}" if detail else row["skip_reason"]
+        if state == "done" and row.get("call_outcome"):
+            detail = f"{detail} · {OUTCOME_TEXT.get(row['call_outcome'], row['call_outcome'])}" if detail else OUTCOME_TEXT.get(row["call_outcome"], "")
+        items.append(item("action", row["_id"], row.get("kind") or "task", state,
+                          row.get("completed_at") if state in {"done", "failed", "skipped"} and row.get("completed_at") else row.get("scheduled_for") or row.get("updated_at"),
+                          row.get("lead_id"), row.get("lead_name") or "Lead", row, "", str(detail)[:200], {"editable": state in {"upcoming", "needs_you"}}))
+    for row in meetings:
+        needs = row.get("status") in ("proposed", "needs_time")
+        items.append(item("meeting", row["_id"], "meeting", "needs_you" if needs else "upcoming", row.get("start") or row.get("created_at"),
+                          row.get("lead_id"), row.get("lead_name") or "Lead", None, "Meeting",
+                          "Waiting for your yes" if row.get("status") == "proposed" else "Needs a time" if row.get("status") == "needs_time" else "Booked"))
+    order = {"running": 0, "needs_you": 1}
+    items.sort(key=lambda row: (order.get(row["state"], 2), str(row.get("at") or "")))
+    counts = {state: sum(row["state"] == state for row in items) for state in ("done", "running", "upcoming", "needs_you", "failed", "skipped")}
+    return {"now": iso(now), "day_start": start, "items": items, "counts": counts}
+
+
+# ---------------------------------------------------------------- the flow
+def automation_branch(automation, states):
+    """Where an automation sits in the flow: after a new lead, after qualified (yes), after not qualified (no), around a
+    meeting, or for customers. Read from its real trigger."""
+    trigger = automation.get("trigger") or {}
+    kind = trigger.get("type")
+    if kind == "lead_added":
+        return "new"
+    if kind == "meeting":
+        return "meeting"
+    if kind == "flow_ended":
+        return "no"
+    stage = trigger.get("stage") or ""
+    from ai_ops import stage_category
+    category = stage_category({"status": stage}, states)
+    return {"qualified": "yes", "customer": "customer"}.get(category, "no")
+
+
+async def source_rows(db, ws_id, start):
+    """Where leads come from: each source that is set up (or that brought leads today), with today's count."""
+    created = {"workspace_id": ws_id, "created_at": {"$gte": start}, "deleted_at": {"$in": [None, ""]}, "is_test_lead": {"$ne": True}}
+    sheet, sheet_flow, forms, pages, widgets, today, inbound_ever = await asyncio.gather(
+        db.google_sheet_connections.find_one({"workspace_id": ws_id}, {"spreadsheet_id": 1, "sheet_name": 1, "last_sheet_import_at": 1, "last_sheet_error": 1}),
+        db.workflows.find_one({"workspace_id": ws_id, "kind": "ads_to_crm"}, {"status": 1}),
+        db.lead_forms.count_documents({"workspace_id": ws_id}),
+        db.booking_pages.count_documents({"workspace_id": ws_id}),
+        db.website_chat_widgets.count_documents({"workspace_id": ws_id}),
+        db.crm_leads.find(created, {"workflow_kind": 1, "source": 1, "meta_lead_id": 1}).to_list(5000),
+        db.crm_leads.find_one({"workspace_id": ws_id, "source": "sarvam_inbound"}, {"_id": 1}))
+    counts = {"meta": 0, "sheet": 0, "website_chat": 0, "booking": 0, "landing_form": 0, "inbound": 0, "manual": 0}
+    for lead in today:
+        kind, source = lead.get("workflow_kind"), lead.get("source")
+        if lead.get("meta_lead_id"):
+            counts["meta"] += 1
+        elif kind == "ads_to_crm" or source == "google_sheet":
+            counts["sheet"] += 1
+        elif kind == "website_chat" or source == "website_chat":
+            counts["website_chat"] += 1
+        elif kind == "booking_page" or source == "booking":
+            counts["booking"] += 1
+        elif kind == "landing_form" or source == "landing_form":
+            counts["landing_form"] += 1
+        elif source == "sarvam_inbound":
+            counts["inbound"] += 1
+        else:
+            counts["manual"] += 1
+    sheet_ready = bool(sheet and sheet.get("spreadsheet_id"))
+    sheet_live = sheet_ready and (sheet_flow or {}).get("status") == "published"
+    rows = [
+        {"key": "meta", "label": "Meta ads", "how": "Through your Google Sheet", "connected": sheet_live, "leads_today": counts["meta"]},
+        {"key": "sheet", "label": "Google Sheet", "how": (sheet or {}).get("sheet_name") or "", "connected": sheet_live,
+         "error": (sheet or {}).get("last_sheet_error") or "", "leads_today": counts["sheet"]},
+        {"key": "website_chat", "label": "Website chat", "how": "", "connected": widgets > 0, "leads_today": counts["website_chat"]},
+        {"key": "booking", "label": "Booking page", "how": "", "connected": pages > 0, "leads_today": counts["booking"]},
+        {"key": "landing_form", "label": "Website form", "how": "", "connected": forms > 0, "leads_today": counts["landing_form"]},
+    ]
+    if inbound_ever or counts["inbound"]:
+        rows.append({"key": "inbound", "label": "Calls to your number", "how": "", "connected": True, "leads_today": counts["inbound"]})
+    if counts["manual"]:
+        rows.append({"key": "manual", "label": "Added by you", "how": "", "connected": True, "leads_today": counts["manual"]})
+    return rows, len(today)
+
+
+async def flow(db, ws_id, ws):
+    from ai_agents import ensure_agents
+    from ai_ops import settings_of
+    from call_retry import LADDER_HOURS
+    from connectors import connector_status
+    from crm import ensure_crm_settings
+    from managed_voice import voice_agent_state
+    from plivo_calls import ACTIVE_CALL_SESSION_STATUSES, ensure_calling_workflow_config
+    now, day_start, _ = await day_start_of(db, ws)
+    start = iso(day_start)
+    (agents, workflow, voice, channels, crm_settings, (sources, leads_today), sessions, waiting, next_call, qualified_rows,
+     meetings, automations, run_stats, rova) = await asyncio.gather(
+        ensure_agents(db, ws_id), ensure_calling_workflow_config(db, ws_id), voice_agent_state(db, ws_id), connector_status(db, ws_id),
+        ensure_crm_settings(db, ws_id), source_rows(db, ws_id, start),
+        db.plivo_call_sessions.find({"workspace_id": ws_id, "created_at": {"$gte": start}}, {"status": 1, "answered_at": 1, "crew_agent": 1,
+                                                                                          "auto_triggered": 1, "call_brief.purpose": 1}).to_list(5000),
+        db.crm_leads.count_documents({"workspace_id": ws_id, "qualification_call.status": "scheduled", "deleted_at": {"$in": [None, ""]}}),
+        db.crm_leads.find_one({"workspace_id": ws_id, "qualification_call.status": "scheduled", "deleted_at": {"$in": [None, ""]}},
+                              {"field_values.full_name": 1, "full_name": 1, "qualification_call": 1}, sort=[("qualification_call.scheduled_for", 1)]),
+        db.crm_leads.find({"workspace_id": ws_id, "qualification_call.call_timestamp": {"$gte": start}}, {"qualification_status": 1}).to_list(5000),
+        db.ai_ops_meetings.find({"workspace_id": ws_id, "status": {"$in": list(MEETING_OPEN)}, "$or": [{"start": {"$gte": iso(now)}}, {"start": None}]},
+                                {"status": 1, "start": 1, "lead_name": 1}).sort("start", 1).to_list(200),
+        db.automations.find({"workspace_id": ws_id}).sort("created_at", 1).to_list(100),
+        db.automation_runs.find({"workspace_id": ws_id, "$or": [{"status": "scheduled"}, {"status": {"$in": ["done", "failed", "skipped"]}, "run_at": {"$gte": start}}]},
+                                {"automation_id": 1, "step_id": 1, "status": 1, "run_at": 1}).to_list(10000),
+        calling_agent(db, ws_id))
+    states = crm_settings.get("states") or []
+    settings = settings_of(ws)
+    # Calls: everything the voice agent placed today, and the first-call agent's share of it.
+    placed = len(sessions)
+    answered = sum(bool(row.get("answered_at")) for row in sessions)
+    running = sum(row.get("status") in ACTIVE_CALL_SESSION_STATUSES for row in sessions)
+    qualified = {"qualified": 0, "not_qualified": 0, "other": 0}
+    for row in qualified_rows:
+        key = row.get("qualification_status")
+        qualified[key if key in ("qualified", "not_qualified") else "other"] += 1
+    per = {}
+    for row in run_stats:
+        entry = per.setdefault(row.get("automation_id"), {"waiting": 0, "done_today": 0, "next_at": None, "steps": {}})
+        step = entry["steps"].setdefault(row.get("step_id"), {"waiting": 0, "done_today": 0, "next_at": None})
+        for target in (entry, step):
+            if row.get("status") == "scheduled":
+                target["waiting"] += 1
+                if row.get("run_at") and (not target["next_at"] or row["run_at"] < target["next_at"]):
+                    target["next_at"] = row["run_at"]
+            else:
+                target["done_today"] += 1
+    proposed = [row for row in meetings if row.get("status") in ("proposed", "needs_time")]
+    booked = [row for row in meetings if row.get("status") not in ("proposed", "needs_time") and row.get("start")]
+    window = workflow.get("calling_window") or {}
+    active_type = voice.get("active_type")
+    return {
+        "now": iso(now), "day_start": start, "leads_today": leads_today,
+        "agents": [{"id": str(row["_id"]), "name": row.get("name") or "", "role": row.get("role") or "custom", "kind": row.get("kind") or "custom",
+                    "character": row.get("character") or "custom", "enabled": bool(row.get("enabled")), "description": row.get("description") or ""}
+                   for row in agents],
+        "sources": sources,
+        "calling": {
+            "agent": rova, "enabled": bool(workflow.get("enabled", True)), "mode": workflow.get("call_mode") or "automatic",
+            "delay_seconds": int(workflow.get("initial_delay_seconds") or 0), "window": {"start": window.get("start") or "09:30", "end": window.get("end") or "19:00"},
+            "timezone": workflow.get("timezone") or "Asia/Kolkata", "max_attempts": workflow.get("max_attempts"), "retry_hours": list(LADDER_HOURS),
+            "voice": {"ready": bool(active_type) and bool(voice.get("calling_enabled")), "type": active_type,
+                      "agent_name": (voice.get("profile") or {}).get("agent_name") or (voice.get("dedicated") or {}).get("agent_name") or "",
+                      "trial_calls_left": (voice.get("trial") or {}).get("calls_left")},
+            "today": {"placed": placed, "answered": answered}, "running": running, "waiting": waiting,
+            "next": {"at": (next_call.get("qualification_call") or {}).get("scheduled_for"), "lead_name": lead_name(next_call),
+                     "why": first_call_text(next_call.get("qualification_call") or {})} if next_call else None,
+        },
+        "qualify": {"today": qualified},
+        "meeting": {"mode": settings.get("meeting_mode"), "calendar": channels.get("calendar") or {}, "upcoming": len(booked),
+                    "next": {"at": booked[0].get("start"), "lead_name": booked[0].get("lead_name") or "Lead"} if booked else None,
+                    "needs_you": len(proposed), "reminder_hours": 24},
+        "email": {"mode": (channels.get("email") or {}).get("mode"), "sending_from": (channels.get("email") or {}).get("sending_from") or ""},
+        "automations": [{"id": str(row["_id"]), "name": row.get("name") or "Automation", "enabled": bool(row.get("enabled")), "template": row.get("template") or "",
+                         "trigger": row.get("trigger") or {}, "branch": automation_branch(row, states), "steps": row.get("steps") or [],
+                         "stats": per.get(str(row["_id"]), {"waiting": 0, "done_today": 0, "next_at": None, "steps": {}})}
+                        for row in automations],
+        "stages": [{"key": state["key"], "label": state.get("label") or state["key"]} for state in states],
+    }
+
+
+# ---------------------------------------------------------------- changing one upcoming step
+async def move_step(db, ws_id, source, item_id, at=None, skip=False):
+    """Move one upcoming step to another time, or skip it. Covers first calls / retries and automation steps;
+    daily-plan steps keep their own PATCH /ai-ops/actions/{id}."""
+    from ai_ops import utcnow
+    now = utcnow()
+    when = parse(at) if at else None
+    if not skip:
+        if not when:
+            raise HTTPException(422, "Choose a time")
+        if when < now - timedelta(minutes=1) or when > now + timedelta(days=30):
+            raise HTTPException(422, "Choose a time in the next 30 days")
+    if source == "first_call":
+        if not ObjectId.is_valid(item_id):
+            raise HTTPException(404, "Step not found")
+        lead = await db.crm_leads.find_one({"_id": ObjectId(item_id), "workspace_id": ws_id, "qualification_call.status": "scheduled"})
+        if not lead:
+            raise HTTPException(404, "This call is no longer waiting")
+        if skip:
+            from plivo_calls import cancel_scheduled_qualification_call
+            await cancel_scheduled_qualification_call(db, ws_id, item_id, cancelled_by="owner")
+            return {"ok": True, "skipped": True}
+        await db.crm_leads.update_one({"_id": lead["_id"], "qualification_call.status": "scheduled"},
+                                      {"$set": {"qualification_call.scheduled_for": iso(when), "qualification_call.moved_by_owner": True, "updated_at": iso(now)}})
+        return {"ok": True, "at": iso(when)}
+    if source == "automation":
+        run = await db.automation_runs.find_one({"_id": item_id, "workspace_id": ws_id, "status": "scheduled"})
+        if not run:
+            raise HTTPException(404, "This step is no longer waiting")
+        update = {"status": "skipped", "detail": "Skipped by you.", "skip_reason": "owner", "finished_at": iso(now)} if skip else \
+            {"run_at": iso(when), "moved_by_owner": True}
+        await db.automation_runs.update_one({"_id": item_id, "status": "scheduled"}, {"$set": update})
+        return {"ok": True, **({"skipped": True} if skip else {"at": iso(when)})}
+    raise HTTPException(422, "This step cannot be changed here")
+
+
+# ---------------------------------------------------------------- API
+async def access(request, ws_id):
+    from ai_agents import access as owner_access
+    return await owner_access(request, ws_id)
+
+
+@router.get("/flow")
+async def get_flow(ws_id: str, request: Request):
+    db, _, ws = await access(request, ws_id)
+    return await flow(db, ws_id, ws)
+
+
+@router.get("/feed")
+async def get_feed(ws_id: str, request: Request, days: int = Query(default=7, ge=1, le=30)):
+    db, _, ws = await access(request, ws_id)
+    return await feed(db, ws_id, ws, days)
+
+
+@router.post("/steps/{source}/{item_id}")
+async def change_step(ws_id: str, source: str, item_id: str, request: Request, body: dict = Body(...)):
+    db, _, _ = await access(request, ws_id)
+    return await move_step(db, ws_id, source, item_id, at=body.get("at"), skip=bool(body.get("skip")))

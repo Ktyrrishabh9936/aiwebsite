@@ -1344,6 +1344,8 @@ from plans import router as plans_router
 api.include_router(plans_router)
 from setup_status import router as setup_status_router
 api.include_router(setup_status_router)
+from crew_feed import router as crew_feed_router
+api.include_router(crew_feed_router)
 from admin_metrics import router as admin_metrics_router
 api.include_router(admin_metrics_router)
 api.include_router(push_router)
