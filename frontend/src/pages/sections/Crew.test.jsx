@@ -7,7 +7,17 @@ import api from "../../lib/api";
 import { streamAgentChat } from "../../lib/managerAgent";
 
 const WS = { id: "w1", name: "Website leads", model_id: "m" };
-jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: WS, setWs: jest.fn() }), Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a> }), { virtual: true });
+let mockSearch = "view=chat";
+jest.mock("react-router-dom", () => ({ useOutletContext: () => ({ ws: WS, setWs: jest.fn() }), Link: ({ to, children, ...props }) => <a href={to} {...props}>{children}</a>,
+  useNavigate: () => jest.fn(), useSearchParams: () => [new URLSearchParams(mockSearch), (next) => { mockSearch = new URLSearchParams(next).toString(); }] }), { virtual: true });
+// React Flow needs a real layout engine; here each node and edge is drawn with its own component so the boxes, numbers and + buttons can be checked.
+jest.mock("@xyflow/react", () => ({
+  ReactFlow: ({ nodes, edges, nodeTypes, edgeTypes, children }) => <div data-testid="rf">
+    {nodes.map((node) => { const Node = nodeTypes[node.type]; return <div key={node.id} data-node={node.id}><Node id={node.id} data={node.data} /></div>; })}
+    {edges.map((edge) => { const Edge = edgeTypes[edge.type]; return <svg key={edge.id} data-edge={edge.id}><Edge id={edge.id} sourceX={0} sourceY={0} targetX={10} targetY={10} data={edge.data} /></svg>; })}{children}</div>,
+  Background: () => null, Controls: () => null, Handle: () => null, Position: { Left: "left", Right: "right" },
+  BaseEdge: () => null, EdgeLabelRenderer: ({ children }) => <foreignObject>{children}</foreignObject>, getSmoothStepPath: () => ["", 5, 5] }));
+jest.mock("@xyflow/react/dist/style.css", () => ({}), { virtual: true });
 jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), post: jest.fn(), put: jest.fn(), patch: jest.fn(), delete: jest.fn() } }));
 jest.mock("../../lib/managerAgent", () => ({ streamAgentChat: jest.fn(), foldAnswer: jest.requireActual("../../lib/managerAgent").foldAnswer }));
 jest.mock("../../lib/googlePicker", () => ({ pickDriveFile: jest.fn(), pickSpreadsheet: jest.fn() }));
@@ -57,7 +67,7 @@ beforeEach(() => {
   api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-agents") ? TEAM : url.endsWith("/profiles") ? CATALOG : url.endsWith("/voice-agent") ? VOICE : url.endsWith("/quick-start") ? { questions: ["What is your budget?", "When do you want to start?"] }
     : url.endsWith("/ai-ops/settings") ? SETTINGS : url.endsWith("/voice-details") ? DETAILS : url.endsWith("/sarvam/account") ? { status: "connected", connected_by: "sarah@northlight.studio", expires_at: "2026-12-09T10:00:00+00:00" } : {} }));
 });
-afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMocks(); });
+afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMocks(); mockSearch = "view=chat"; });
 
 test("AI crew is a plain chat: agents on the left, one conversation, no stats or tool lists, nothing sent on load", async () => {
   api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-agents") ? TEAM : url.endsWith("/chat") ? { log: [], active_run: null } : url.endsWith("/google/workspaces/w1") ? { connected: false } : {} }));
@@ -155,6 +165,65 @@ test("the + menu adds files, links and notes to this agent, then tells the agent
   await flush();
   expect(api.post).toHaveBeenCalledWith("/workspaces/w1/ai-agents/new");
   expect(container.querySelector(".cr-empty").textContent).toContain("Tell me what you want me to do");
+});
+
+const FLOW = { now: "2026-12-19T10:00:00+00:00", leads_today: 12,
+  agents: [{ id: "a1", name: "Rova", role: "first_call", character: "rova", enabled: true }, { id: "a2", name: "Ping", role: "follow_up", character: "ping", enabled: true }],
+  sources: [{ key: "sheet", label: "Google Sheet", connected: true, leads_today: 9 }, { key: "website_chat", label: "Website chat", connected: true, leads_today: 3 }, { key: "booking", label: "Booking page", connected: false, leads_today: 0 }],
+  calling: { agent: { agent_id: "a1", agent_name: "Rova", agent_role: "first_call" }, enabled: true, mode: "automatic", delay_seconds: 120, window: { start: "09:00", end: "20:00" }, timezone: "Asia/Kolkata",
+    max_attempts: 5, retry_hours: [0.5, 3, 20, 24, 48], voice: { ready: true }, today: { placed: 7, answered: 4 }, running: 1, waiting: 3, next: { at: "2026-12-19T11:00:00+00:00", lead_name: "Meera" } },
+  qualify: { today: { qualified: 2, not_qualified: 1, other: 0 } },
+  meeting: { mode: "auto", calendar: { connected: true, provider: "google" }, upcoming: 2, next: { at: "2026-12-20T05:00:00+00:00" }, needs_you: 0, reminder_hours: 24 },
+  automations: [{ id: "f1", name: "New lead follow-up", enabled: true, template: "new_lead", trigger: { type: "lead_added" }, branch: "no", agent: { agent_id: "a2", agent_name: "Ping" },
+    steps: [{ id: "s1", kind: "email", offset_minutes: 60, subject: "Hi", message: "Hi {{first_name}}", label: "First email" }, { id: "s2", kind: "call", offset_minutes: 1440, message: "", label: "" }],
+    stats: { waiting: 4, done_today: 2, next_at: "2026-12-19T12:00:00+00:00", steps: { s1: { waiting: 4 } } } }],
+  stages: [{ key: "new", label: "New" }] };
+const FEED = { items: [
+  { id: "call_session:c1", source: "call_session", kind: "call", state: "running", at: "2026-12-19T09:58:00+00:00", lead_id: "l1", lead_name: "Meera", agent: { id: "a1", name: "Rova", role: "first_call" }, title: "First call", detail: "" },
+  { id: "first_call:l2", source: "first_call", kind: "call", state: "upcoming", at: "2026-12-19T11:00:00+00:00", lead_id: "l2", lead_name: "Arjun", agent: { id: "a1", name: "Rova", role: "first_call" }, title: "Call again", detail: "Try 2 of 5 · did not answer", editable: true }],
+  counts: { running: 1, upcoming: 1, needs_you: 0, done: 0 } };
+
+test("AI crew opens on the flow: every box comes from the real flow, numbers are live, + adds a step and changes save through the API", async () => {
+  mockSearch = "";
+  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-crew/flow") ? FLOW : url.endsWith("/ai-crew/feed") ? FEED : {} }));
+  await act(async () => root.render(<Crew />));
+  await flush();
+  expect([api.post, api.put, api.patch, api.delete].every((call) => call.mock.calls.length === 0)).toBe(true);
+  const box = (id) => container.querySelector(`[data-testid="box-${id}"]`);
+  expect(box("sources").textContent).toContain("Google Sheet · 9 today");
+  expect(box("sources").textContent).toContain("Booking page: not set up");
+  expect(box("sources").textContent).toContain("12 new leads today");
+  expect(box("calling").textContent).toContain("Rova calls within 2 min");
+  expect(box("calling").textContent).toContain("7 calls today · 4 answered");
+  expect(box("calling").textContent).toContain("3 waiting · next at");
+  expect(box("qualify").textContent).toContain("Today: 2 yes · 1 no");
+  expect(box("meeting").textContent).toContain("Google Calendar + Meet link");
+  expect(box("automation-f1").textContent).toContain("Ping");
+  expect(box("automation-f1").textContent).toContain("4 waiting");
+  expect(box("step-s1").textContent).toContain("After 1 h");
+  expect(box("step-s2").textContent).toContain("After 1 day");
+  expect(container.querySelector('[data-node="empty-yes"]')).not.toBeNull();     // no "yes" automation yet → a + to add one, not a made-up box
+  expect(container.querySelector(".cf-feed").textContent).toContain("Rova · Call again · Arjun");
+
+  // + between the first and second step opens the step form in the dialog and saves the full step list in order.
+  api.put.mockResolvedValue({ data: {} });
+  await act(async () => container.querySelector('[aria-label="Add a step before Second try"], [aria-label="Add a step before AI call"]').click());
+  expect(document.querySelector(".md-box")).not.toBeNull();
+  const message = document.querySelector(".md-box textarea");
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(message, "Quick check-in"); message.dispatchEvent(new Event("input", { bubbles: true })); });
+  await act(async () => dialogButton("Add step").click());
+  await flush();
+  const [url, body] = api.put.mock.calls[0];
+  expect(url).toBe("/workspaces/w1/automations/f1");
+  expect(body.steps.map((step) => step.id || step.message)).toEqual(["s1", "Quick check-in", "s2"]);
+
+  // Rova's box changes when it calls.
+  await act(async () => container.querySelector('[aria-label="Rova, calling agent"]').click());
+  expect(document.querySelector(".md-box h2").textContent).toContain("Rova");
+  await act(async () => dialogButton("Save").click());
+  await flush();
+  expect(api.put.mock.calls[1][0]).toBe("/workspaces/w1/crm/qualification/calling-settings");
+  expect(api.put.mock.calls[1][1]).toMatchObject({ call_mode: "automatic", initial_delay_seconds: 120, max_attempts: 5 });
 });
 
 test("autonomy loads the daily run settings and saves them only when asked", async () => {

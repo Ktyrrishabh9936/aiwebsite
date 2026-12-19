@@ -177,6 +177,7 @@ def test_flow_is_built_from_real_data(world):
     assert result["qualify"]["today"] == {"qualified": 1, "not_qualified": 1, "other": 0}
     # "proposal" sits after "ai_qualified" in this pipeline, so it is on the yes side; lost and the quiet flow are a no.
     assert [row["branch"] for row in result["automations"]] == ["new", "yes", "no", "no", "meeting", "customer"]
+    assert result["automations"][0]["agent"]["agent_name"] == "Ping" and result["automations"][1]["agent"]["agent_name"] == "Pitch"
     stats = result["automations"][0]["stats"]
     assert stats["waiting"] == 2 and stats["done_today"] == 1 and stats["next_at"] == at(100) and stats["steps"]["a"]["waiting"] == 2
 

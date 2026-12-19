@@ -66,14 +66,15 @@ async def calling_agent(db, ws_id):
         return {"agent_id": "", "agent_name": "", "agent_role": "first_call"}
 
 
-async def automation_agent(db, ws_id, automation, lead):
+async def automation_agent(db, ws_id, automation, lead, agents=None, settings=None):
     """The crew agent that owns an automation's steps for this lead: the enabled agent covering the lead's stage (as the
     daily plan picks), else the follow-up agent. Never raises; returns empty fields when the crew has no such agent."""
     try:
         from ai_agents import ensure_agents, pick_agent
         from ai_ops import stage_category
         from crm import ensure_crm_settings
-        agents, settings = await asyncio.gather(ensure_agents(db, str(ws_id)), ensure_crm_settings(db, str(ws_id)))
+        if agents is None or settings is None:
+            agents, settings = await asyncio.gather(ensure_agents(db, str(ws_id)), ensure_crm_settings(db, str(ws_id)))
         kinds = [row.get("kind") for row in automation.get("steps") or []]
         kind = "call" if "call" in kinds else "email"
         stage = lead.get("status") or "new"
@@ -343,6 +344,8 @@ async def flow(db, ws_id, ws):
         "email": {"mode": (channels.get("email") or {}).get("mode"), "sending_from": (channels.get("email") or {}).get("sending_from") or ""},
         "automations": [{"id": str(row["_id"]), "name": row.get("name") or "Automation", "enabled": bool(row.get("enabled")), "template": row.get("template") or "",
                          "trigger": row.get("trigger") or {}, "branch": automation_branch(row, states), "steps": row.get("steps") or [],
+                         # Who works this automation's steps for a lead in its trigger stage (the same pick its runs record).
+                         "agent": await automation_agent(db, ws_id, row, {"status": (row.get("trigger") or {}).get("stage") or "new"}, agents, crm_settings),
                          "stats": per.get(str(row["_id"]), {"waiting": 0, "done_today": 0, "next_at": None, "steps": {}})}
                         for row in automations],
         "stages": [{"key": state["key"], "label": state.get("label") or state["key"]} for state in states],
