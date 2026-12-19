@@ -145,11 +145,12 @@ def valid_email(value):
     return address if len(address) <= 254 and EMAIL_PATTERN.fullmatch(address) else ""
 
 
-async def send_workspace_email(db, ws, to_email, subject, html_body, *, reply_to="", to_owner=False):
+async def send_workspace_email(db, ws, to_email, subject, html_body, *, reply_to="", to_owner=False, sender="auto"):
     """Send one email for a workspace: its own mailbox when connected, otherwise the platform SMTP.
 
     The sender name is always "SalesMars by Arevei", except for mail to leads from the workspace's own connected mailbox,
     which keeps the business's name. Mail to the owner (``to_owner``) names the workspace in the subject instead.
+    ``sender="platform"`` skips the workspace mailbox (an automation step can choose SalesMars mail).
     Returns {"sent": bool, "via": "smtp"|"gmail"|"platform"|None, "error": str}. Never raises.
     """
     to_email = valid_email(to_email)
@@ -161,13 +162,13 @@ async def send_workspace_email(db, ws, to_email, subject, html_body, *, reply_to
     brand = sender_name()
     fallback_reason = ""
     try:
-        own = await get_connector(db, ws_id, "email_smtp")
+        own = await get_connector(db, ws_id, "email_smtp") if sender != "platform" else None
         if own and own.get("enabled", True):
             transport = {**own["config"], "password": unseal(ws_id, "email_smtp", own["secrets"])["password"]}
             await asyncio.to_thread(assert_public_host, transport["host"])  # re-checked on every send, not only when saved
             await smtp_send(transport, to_email, subject, html_body, brand if to_owner else own["config"].get("from_name") or name, reply_to)
             return {"sent": True, "via": "smtp", "error": ""}
-        google = await get_connector(db, ws_id, "google")
+        google = await get_connector(db, ws_id, "google") if sender != "platform" else None
         if google and google.get("send_email") and "gmail" in (google.get("services") or []):
             await gmail_send(db, ws_id, google, to_email, subject, html_body, brand if to_owner else name, reply_to)
             return {"sent": True, "via": "gmail", "error": ""}

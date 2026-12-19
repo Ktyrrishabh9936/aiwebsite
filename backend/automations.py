@@ -191,7 +191,9 @@ def clean_steps(raw, trigger_type):
             raise HTTPException(422, "A meeting step can run from 7 days before to 1 day after the meeting starts")
         steps.append({"id": step_id, "kind": row["kind"], "offset_minutes": minutes, "at": at, "anchor": anchor, "condition": condition,
                       "parent": str(row.get("parent") or "")[:40], "subject": str(row.get("subject") or "").strip()[:200],
-                      "message": str(row.get("message") or "").strip()[:2000], "label": str(row.get("label") or "").strip()[:60]})
+                      "message": str(row.get("message") or "").strip()[:2000], "label": str(row.get("label") or "").strip()[:60],
+                      # Email only: "" = the workspace's own mailbox when connected (else SalesMars mail), "platform" = always SalesMars mail.
+                      "sender": "platform" if row["kind"] == "email" and row.get("sender") == "platform" else ""})
     by_id = {step["id"]: step for step in steps}
     for step in steps:
         parent = by_id.get(step["parent"]) if step["parent"] else None
@@ -760,7 +762,8 @@ async def do_email(db, ws, lead, row, values):
     body = render(row.get("message"), values)
     if not body:
         return "skipped", "This email step has no message.", {}
-    sent = await send_workspace_email(db, ws, contact["email"], subject, lead_email(business, body), reply_to=await owner_email(db, ws))
+    sent = await send_workspace_email(db, ws, contact["email"], subject, lead_email(business, body), reply_to=await owner_email(db, ws),
+                                      sender="platform" if row.get("sender") == "platform" else "auto")
     if not sent["sent"]:
         return "failed", sent.get("error") or "The email could not be delivered.", {}
     await add_lead_note(db, str(ws["_id"]), str(lead["_id"]), f"Automation email sent: {subject}", f"Email sent: {subject}", source="automation")
@@ -1328,7 +1331,8 @@ ASSIST_SYSTEM = """You edit the steps of a sales follow-up automation for a smal
 Return JSON: {"reply": "one or two short sentences to the owner", "changes": ["short past-tense lines, e.g. Step 5 added: AI call"], "steps": [...]}.
 Each step: {"id": keep the given id for steps you keep, "" for new ones, "kind": "email"|"whatsapp"|"call"|"notify",
 "offset_minutes": integer, "at": "" or "HH:MM", "anchor": "enrol"|"meeting", "condition": "always"|"link_not_opened"|"nobody_joined"|"call_answered"|"call_not_answered",
-"parent": "" or the id of the AI call step this branches from, "subject": email subject, "message": text (for a call: one line telling the voice agent why it is calling), "label": 2-4 words}.
+"parent": "" or the id of the AI call step this branches from, "subject": email subject, "message": text (for a call: one line telling the voice agent why it is calling), "label": 2-4 words,
+"sender": for email only, "" = the owner's connected mailbox when there is one, "platform" = SalesMars mail; keep the given value unless the owner asks}.
 Timing: for a meeting automation use anchor "meeting" with negative minutes before the start (-60 = 1 h before) and anchor "enrol" with 0 for "at booking";
 otherwise minutes after the lead entered the flow (1440 = day 1) with "at" for a time of day. A branch has a parent and condition call_answered or call_not_answered.
 Tokens allowed in text: {{first_name}} {{owner}} {{business}} {{meeting_day}} {{meeting_time}} {{join_link}} {{booking_link}}.

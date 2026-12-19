@@ -13,8 +13,8 @@ def test_new_crew_gets_its_characters():
     db, ws_id = FakeDb(), str(ObjectId())
     agents = {agent["role"]: agent for agent in asyncio.run(ai_agents.ensure_agents(db, ws_id))}
     assert {role: (agent["name"], agent["character"]) for role, agent in agents.items()} == {
-        "first_call": ("Rova", "rova"), "strategist": ("Orbit", "orbit"), "follow_up": ("Ping", "ping"), "proposal": ("Pitch", "pitch"),
-        "customer_care": ("Halo", "halo"), "automation": ("Bolt", "bolt"), "website_chat": ("Echo", "echo")}
+        "first_call": ("Calling agent", "rova"), "strategist": ("Sales strategist", "orbit"), "follow_up": ("Follow-up agent", "ping"),
+        "proposal": ("Proposal agent", "pitch"), "website_chat": ("Website chat agent", "echo")}   # plain job names; customer care and the automation builder are retired
 
 
 def test_existing_crew_takes_character_names_only_where_the_owner_never_renamed():
@@ -28,11 +28,11 @@ def test_existing_crew_takes_character_names_only_where_the_owner_never_renamed(
     for doc in old:
         asyncio.run(db.ai_agents.insert_one({"workspace_id": ws_id, "builtin": doc.get("builtin", True), "enabled": True, "order": 0, **doc}))
     agents = {agent["name"]: agent for agent in asyncio.run(ai_agents.ensure_agents(db, ws_id))}
-    assert agents["Ping"]["character"] == "ping"                      # default name: becomes the character
+    assert agents["Follow-up agent"]["character"] == "ping"           # default name: plain job name, face added
     assert agents["Deal Closer"]["character"] == "pitch"              # renamed by the owner: name kept, face added
-    assert agents["Rova"]["role"] == "first_call"                     # the oldest default name upgrades too
+    assert agents["Calling agent"]["role"] == "first_call"            # the oldest default name upgrades too
     assert agents["Site Visit Agent"]["character"] == "pulse"         # an owner agent gets the spare face
-    assert "Echo" in agents and "Orbit" in agents                     # missing standard agents are added
+    assert "Website chat agent" in agents and "Sales strategist" in agents   # missing standard agents are added
 
 
 def test_new_agents_get_unused_friendly_names_and_faces():

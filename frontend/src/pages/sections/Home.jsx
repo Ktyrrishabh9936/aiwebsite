@@ -11,7 +11,7 @@ import { shortMoney } from "./Customers";
 import { HomeAlerts, HomeBusiness, HomeCatalog, HomeChartsWaiting, HomeHero, HomeInsights, HomeSetup, MONTHS } from "./home/HomeParts";
 import { Bone } from "../../components/Skeleton";
 import "../../styles/salesmars.css";
-import "./Home.css";
+import "./Home.css";
 
 // The chart library loads after the page shows; the waiting cards hold its place.
 const HomeCharts = lazy(() => import("./home/HomeCharts"));
@@ -219,7 +219,7 @@ export default function Home() {
           <div className="hm-card-head"><h2 id="hm-ai-title">AI at work</h2><Link to={`${base}/agents`}>AI crew</Link></div>
           <div className="hm-agent">
             <span className="hm-avatar" aria-hidden="true">O</span>
-            <div><p><b>Orbit · Strategist</b>{plan?.settings && <span className="hm-pill" data-on={plan.settings.enabled || undefined}>Daily run {plan.settings.enabled ? "on" : "off"}</span>}</p>
+            <div><p><b>Sales strategist</b>{plan?.settings && <span className="hm-pill" data-on={plan.settings.enabled || undefined}>Daily run {plan.settings.enabled ? "on" : "off"}</span>}</p>
               <p>{summary ? `Today: ${plural(summary.strategist.plans_written, "plan")} written · ${summary.strategist.approved} approved · ${summary.strategist.waiting} waiting for you` : "…"}</p>
               {summary?.strategist.from_template > 0 && <p className="hm-sub">{plural(summary.strategist.from_template, "plan")} today came from the template because the AI model did not answer.</p>}
               <p className="hm-sub">{[summary?.strategist.last && `Last: plan for ${summary.strategist.last.lead_name || "a lead"} at ${time(summary.strategist.last.at)}`, LEAD_PLAN_MODE[plan?.settings?.lead_plans]].filter(Boolean).join(" · ")}</p></div>

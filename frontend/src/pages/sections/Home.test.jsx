@@ -114,7 +114,7 @@ test("every section is filled from the workspace's stored data", async () => {
   expect(today).toContain("Follow-up · Arjun Patel");
 
   const ai = section("hm-ai-title").textContent;
-  expect(ai).toContain("Orbit · StrategistDaily run on");
+  expect(ai).toContain("Sales strategistDaily run on");
   expect(ai).toContain("Today: 5 plans written · 3 approved · 1 waiting for you");
   expect(ai).toContain("Lead plans wait for your approval");
   expect(ai).toContain("Rova · Calling agent");

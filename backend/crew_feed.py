@@ -270,6 +270,33 @@ async def source_rows(db, ws_id, start):
     return rows, len(today)
 
 
+# How a lead's stage changes, as the code does it (lead_progress.call_stage / progress_updates, ai_ops_meetings, crm junk switch).
+STAGE_RULES = {
+    "new": ("Every new lead starts here.", "start"),
+    "uncontacted": ("New leads nobody has reached yet.", "start"),
+    "contacted": ("Moves here when the lead talks to the calling agent or asks for a call back.", "ai"),
+    "interested": ("Moves here when the lead talks to the calling agent and shows interest.", "ai"),
+    "ai_qualified": ("Moves here when a call scores the lead at or above your pass mark (qualified or sales-ready).", "ai"),
+    "qualified": ("Moves here when a call scores the lead at or above your pass mark (qualified or sales-ready).", "ai"),
+    "meeting": ("Moves here when a meeting is booked: on a call, on your booking page or in the website chat.", "ai"),
+    "lost": ("Moves here when you mark the lead as junk, or when you move it. The crew stops working Lost leads, junk and anyone who asked not to be called.", "you"),
+    "won": ("Only you mark a deal Won (the AI Manager asks you first).", "you"),
+    "customer": ("Only you mark a customer (the AI Manager asks you first). The follow-up agent then checks in with them.", "you"),
+}
+STAGE_NOTE = "The AI only moves a lead forward (New → Contacted → Qualified → Meeting → Proposal), never back, and never to Won, Lost or Customer."
+
+
+async def stage_rows(db, ws_id, states):
+    """Every pipeline stage with how many leads sit in it now and the rule that moves leads into it."""
+    alive = {"workspace_id": ws_id, "deleted_at": {"$in": [None, ""]}}
+    counts = await asyncio.gather(*(db.crm_leads.count_documents({**alive, "status": state["key"]}) for state in states))
+    rows = []
+    for state, count in zip(states, counts):
+        rule, by = STAGE_RULES.get(state["key"], ("You move leads here (or the AI Manager, when you ask it to).", "you"))
+        rows.append({"key": state["key"], "label": state.get("label") or state["key"], "count": count, "rule": rule, "by": by})
+    return rows
+
+
 async def flow(db, ws_id, ws):
     from ai_agents import ensure_agents
     from ai_ops import settings_of
@@ -299,6 +326,7 @@ async def flow(db, ws_id, ws):
         calling_agent(db, ws_id))
     states = crm_settings.get("states") or []
     settings = settings_of(ws)
+    stages = await stage_rows(db, ws_id, states)
     # Calls: everything the voice agent placed today, and the first-call agent's share of it.
     placed = len(sessions)
     answered = sum(bool(row.get("answered_at")) for row in sessions)
@@ -331,7 +359,7 @@ async def flow(db, ws_id, ws):
         "now": iso(now), "day_start": start, "leads_today": leads_today,
         "agents": [{"id": str(row["_id"]), "name": row.get("name") or "", "role": row.get("role") or "custom", "kind": row.get("kind") or "custom",
                     "character": row.get("character") or "custom", "enabled": bool(row.get("enabled")), "description": row.get("description") or ""}
-                   for row in agents],
+                   for row in agents if not row.get("retired")],
         "sources": sources,
         "calling": {
             "agent": rova, "enabled": bool(workflow.get("enabled", True)), "mode": workflow.get("call_mode") or "automatic",
@@ -348,7 +376,6 @@ async def flow(db, ws_id, ws):
         "meeting": {"mode": settings.get("meeting_mode"), "calendar": channels.get("calendar") or {}, "upcoming": len(booked),
                     "next": {"at": booked[0].get("start"), "lead_name": booked[0].get("lead_name") or "Lead"} if booked else None,
                     "needs_you": len(proposed), "reminder_hours": 24},
-        "email": {"mode": (channels.get("email") or {}).get("mode"), "sending_from": (channels.get("email") or {}).get("sending_from") or ""},
         "automations": [{"id": str(row["_id"]), "name": row.get("name") or "Automation", "enabled": bool(row.get("enabled")), "template": row.get("template") or "",
                          "trigger": row.get("trigger") or {}, "branch": automation_branch(row, states), "steps": row.get("steps") or [],
                          # Who works this automation's steps for a lead in its trigger stage (the same pick its runs record).
@@ -356,6 +383,9 @@ async def flow(db, ws_id, ws):
                          "stats": per.get(str(row["_id"]), {"waiting": 0, "done_today": 0, "needs_you": 0, "running": 0, "next_at": None, "steps": {}})}
                         for row in automations],
         "stages": [{"key": state["key"], "label": state.get("label") or state["key"]} for state in states],
+        "stage_flow": {"rows": stages, "note": STAGE_NOTE},
+        "email": {"mode": (channels.get("email") or {}).get("mode"), "sending_from": (channels.get("email") or {}).get("sending_from") or "",
+                  "own": (channels.get("email") or {}).get("mode") in ("gmail", "smtp")},
     }
 
 
@@ -598,6 +628,27 @@ async def get_node_runs(ws_id: str, request: Request, node: str = Query(..., max
 async def get_lead_journey(ws_id: str, lead_id: str, request: Request):
     db, _, ws = await access(request, ws_id)
     return await lead_journey(db, ws_id, ws, lead_id)
+
+
+@router.get("/questions")
+async def get_questions(ws_id: str, request: Request, status: str = Query(default="open", pattern="^(open|answered|dismissed|all)$")):
+    from agent_questions import listing
+    db, _, _ = await access(request, ws_id)
+    return await listing(db, ws_id, status)
+
+
+@router.post("/questions/{question_id}/answer")
+async def answer_question(ws_id: str, question_id: str, request: Request, body: dict = Body(...)):
+    from agent_questions import answer
+    db, _, _ = await access(request, ws_id)
+    return await answer(db, ws_id, question_id, body.get("answer"))
+
+
+@router.post("/questions/{question_id}/dismiss")
+async def dismiss_question(ws_id: str, question_id: str, request: Request):
+    from agent_questions import dismiss
+    db, _, _ = await access(request, ws_id)
+    return await dismiss(db, ws_id, question_id)
 
 
 @router.post("/steps/{source}/{item_id}")

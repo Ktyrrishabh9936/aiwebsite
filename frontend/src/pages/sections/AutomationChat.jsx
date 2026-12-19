@@ -70,7 +70,7 @@ export default function AutomationChat() {
     try {
       const { data } = await api.post(`${api_}/setup/answer`, { question: done ? "hours" : ASK[at], text: message });
       if (done) {
-        if (!data.understood) { setExtra((list) => [...list, { me: message }, { ai: "I can change the calling hours and days here. For the steps themselves, open the flow and tell Ping there, or use the Grid." }]); return; }
+        if (!data.understood) { setExtra((list) => [...list, { me: message }, { ai: "I can change the calling hours and days here. For the steps themselves, open the flow and tell the AI there, or use the Grid." }]); return; }
         const { data: saved } = await api.put(`${api_}/rules`, { calling_hours: data.calling_hours || rules.calling_hours, days_off: data.days_off || rules.days_off });
         setRules(saved); setExtra((list) => [...list, { me: message }, { receipt: `Rules updated: calls ${hoursText(saved)}, ${noDays(saved.days_off)}` }]);
       } else if (!data.understood) setHint(HELP[ASK[at]]);

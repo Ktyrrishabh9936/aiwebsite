@@ -92,7 +92,7 @@ export default function AuthLayout({ children, title }) {
       <div className="au-brand-top"><SalesMarsLogo to="/" /></div>
       <div className="au-brand-copy">
         <h2>Every new lead gets an AI call. You focus on strategy.</h2>
-        <div className="au-live"><span className="au-live-dot" /><span>Rova just qualified a new lead in <b>2 min 14 s</b></span></div>
+        <div className="au-live"><span className="au-live-dot" /><span>Your calling agent just qualified a new lead in <b>2 min 14 s</b></span></div>
       </div>
     </aside>
     <main className="au-main">{children}</main>

@@ -33,7 +33,7 @@ export async function changeStep(wsId, row, { at, agentId, skip } = {}) {
   return api.post(`/workspaces/${wsId}/ai-crew/steps/${source}/${id}`, skip ? { skip: true } : { at });
 }
 
-export const DOER_ROLES = ["first_call", "follow_up", "proposal", "customer_care", "custom"];
+export const DOER_ROLES = ["first_call", "follow_up", "proposal", "custom"];
 
 export function FeedChangeModal({ ws, row, flow, onClose, onSaved }) {
   const local = (value) => { const at = value ? new Date(value) : new Date(); const pad = (n) => String(n).padStart(2, "0"); return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`; };

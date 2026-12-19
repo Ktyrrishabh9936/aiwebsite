@@ -114,7 +114,7 @@ test("AI chat mode changes the steps on screen without saving", async () => {
   api.post.mockImplementation(() => Promise.resolve({ data: { reply: "I removed the WhatsApp step.", changes: ["Step 2 removed: WhatsApp"], steps: [STEPS[0], STEPS[2]] } }));
   await show(<AutomationEdit />);
   await click(button("AI chat"));
-  await type(container.querySelector('[aria-label="Tell Ping what to change"]'), "drop the whatsapp");
+  await type(container.querySelector('[aria-label="Tell the AI what to change"]'), "drop the whatsapp");
   await click(button("Send"));
   expect(api.post.mock.calls[0][0]).toBe("/workspaces/w1/automations/a1/assist");
   expect(api.post.mock.calls[0][1].message).toBe("drop the whatsapp");

@@ -80,27 +80,52 @@ const PLAYBOOK = { ready: 67, taught: 1, edited: [], missing: [{ key: "pricing",
     { key: "tone", title: "Tone", lines: ["Friendly and direct"], source: "you", editable: true }] };
 const pageOf = (agentAt, extra = {}) => ({ agent: TEAM.agents[agentAt], playbook: PLAYBOOK, jobs: [], work: { items: [], counts: {} }, voice: null, ...extra });
 
-test("AI crew: the whole team is on top and each agent opens its own page; no chat on the main page, nothing sent on load", async () => {
-  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-agents") ? TEAM : url.endsWith("/ai-crew/flow") ? FLOW : url.endsWith("/ai-crew/feed") ? FEED : {} }));
+const QUESTIONS = { items: [{ id: "q1", agent_id: "a2", agent_name: "Follow-up Agent", agent_role: "follow_up", question: "Do you deliver on Sundays?", context: "A visitor asked in the chat.",
+  source: "website_chat", source_label: "Website chat", status: "open", answer: "", asked_count: 2, created_at: "2026-12-19T09:00:00+00:00" }], open_by_agent: { a2: 1 }, open: 1 };
+
+test("AI crew opens on Team: four views, agent cards with what each may do, questions to answer, and nothing sent on load", async () => {
+  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-agents") ? TEAM : url.endsWith("/ai-crew/flow") ? FLOW : url.endsWith("/ai-crew/feed") ? FEED : url.endsWith("/ai-crew/questions") ? QUESTIONS : {} }));
   await act(async () => root.render(<Crew />));
   await flush();
   expect([api.post, api.put, api.patch, api.delete].every((call) => call.mock.calls.length === 0)).toBe(true);
+  expect([...container.querySelectorAll('.ct-views [role="tab"]')].map((node) => node.textContent)).toEqual(["Team1", "Flow", "Timeline", "Activity"]);   // the badge counts open questions
+  expect(container.querySelector('[data-testid="crew-canvas"]')).toBeNull();      // one view at a time
   expect([...container.querySelectorAll(".ct-grid .cr-name")].map((node) => node.textContent)).toEqual(["Sales Strategist", "Calling agent", "Follow-up Agent", "Proposal Chaser", "New agent"]);
   expect(container.querySelector('[data-testid="agent-first_call"]').textContent).toContain("First call · Meera");      // live from the feed
   expect(container.querySelectorAll('[data-testid="agent-custom"]')[1].textContent).toContain("Tell it what to do");
   expect(container.querySelectorAll(".ct-grid .cr-face svg")).toHaveLength(5);
-  // One scrolling page: numbers, team, flow, timeline and activity, all at once.
-  expect([...container.querySelectorAll(".ct-section h2")].map((node) => node.textContent)).toEqual(["Your team", "How every lead is handled", "Timeline", "Activity"]);
   expect([...container.querySelectorAll(".ct-kpi span")].map((node) => node.textContent)).toEqual(["New leads today", "Calls today", "Happening now", "Coming up · 7 days", "Need you"]);
-  expect(container.querySelector('[data-testid="agent-first_call"] .ct-nums').textContent).toContain("Calls · 7 days6");   // the calling agent's own numbers
+  expect(container.querySelector('[data-testid="agent-first_call"] .ct-nums').textContent).toContain("Calls · 7 days6");
+  expect(container.querySelector('[data-testid="agent-strategist"] .ct-abilities').textContent).toContain("Daily plan");
+  expect(container.querySelector('[data-testid="agent-follow_up"] .ct-abilities').textContent).toBe("Calls · set up");      // calling is paused for it
+  expect(container.querySelector('[data-testid="agent-follow_up"] .ct-asks').textContent).toBe("1 question for you");
+
+  // A question: answering it teaches the agent.
+  expect(container.querySelector(".ct-questions").textContent).toContain("Do you deliver on Sundays?");
+  expect(container.querySelector(".ct-questions").textContent).toContain("asked 2 times");
+  const answer = container.querySelector('.ct-questions textarea');
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(answer, "Yes, 10 to 2."); answer.dispatchEvent(new Event("input", { bubbles: true })); });
+  api.post.mockResolvedValue({ data: {} });
+  await act(async () => button("Answer").click());
+  await flush();
+  expect(api.post).toHaveBeenCalledWith("/workspaces/w1/ai-crew/questions/q1/answer", { answer: "Yes, 10 to 2." });
+
   await act(async () => [...container.querySelectorAll('[data-testid="agent-follow_up"] footer button')].find((node) => node.textContent.includes("Chat")).click());
   expect(mockNavigate).toHaveBeenLastCalledWith("/app/w/w1/agents/team/a2?tab=chat");
   expect(container.querySelector(".cr-log")).toBeNull();
+  await act(async () => [...container.querySelectorAll('[data-testid="agent-follow_up"] footer button')].find((node) => node.textContent === "Open").click());
+  expect(mockNavigate).toHaveBeenLastCalledWith("/app/w/w1/agents/team/a2");
+
+  // The card opens what the agent does: its job step by step, and what it may do (switchable).
   await act(async () => container.querySelector('[data-testid="agent-follow_up"] .ct-card-hit').click());
-  expect(mockNavigate).toHaveBeenCalledWith("/app/w/w1/agents/team/a2");
-  // A face on the canvas opens that agent too.
-  await act(async () => container.querySelector('[aria-label="Open Rova"]').click());
-  expect(mockNavigate).toHaveBeenLastCalledWith("/app/w/w1/agents/team/a1");
+  expect(document.querySelector(".md-box h2").textContent).toBe("Follow-up Agent");
+  expect([...document.querySelectorAll(".ct-jobflow li")].length).toBeGreaterThan(2);
+  const calls = [...document.querySelectorAll(".md-box .ct-switches input")][0];
+  await act(async () => calls.click());
+  api.patch.mockResolvedValue({ data: TEAM });
+  await act(async () => dialogButton("Save").click());
+  await flush();
+  expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/ai-agents/a2", { actions: ["email"] });
 
   api.post.mockResolvedValue({ data: { ...TEAM, created_id: "a4" } });
   await act(async () => container.querySelector(".ct-new").click());
@@ -109,12 +134,22 @@ test("AI crew: the whole team is on top and each agent opens its own page; no ch
   expect(mockNavigate).toHaveBeenLastCalledWith("/app/w/w1/agents/team/a4");
 });
 
-test("the Activity section lists every step, filtered by agent, and a waiting step can be moved", async () => {
-  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-agents") ? TEAM : url.endsWith("/ai-crew/flow") ? FLOW : url.endsWith("/ai-crew/feed") ? FEED : {} }));
+test("Activity shows the plans first, newest on top, then every step filtered by agent; a waiting step can be moved", async () => {
+  mockSearch = "view=activity";
+  const RUNS = [{ id: "r2", status: "ready", created_at: "2026-12-19T03:30:00+00:00", strategy: { headline: "Call the 4 warm leads before noon", summary: "Two proposals are open.", focus: ["Arjun first"] },
+    action_counts: { calls: 4, emails: 2, tasks: 0 }, approval: { status: "pending" } },
+    { id: "r1", status: "completed", created_at: "2026-12-18T03:30:00+00:00", strategy: { headline: "Quiet day" }, action_counts: {}, approval: { status: "not_needed" } }];
+  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-agents") ? TEAM : url.endsWith("/ai-crew/flow") ? FLOW : url.endsWith("/ai-crew/feed") ? FEED : url.endsWith("/ai-ops/runs") ? RUNS : {} }));
   await act(async () => root.render(<Crew />));
   await flush();
+  expect(api.get).toHaveBeenCalledWith("/workspaces/w1/ai-ops/runs", { params: { limit: 7 } });
+  const plans = [...container.querySelectorAll(".ca-plan")];
+  expect(plans.map((node) => node.querySelector("b").textContent)).toEqual(["Call the 4 warm leads before noon", "Quiet day"]);
+  expect(plans[0].textContent).toContain("4 calls · 2 emails");
+  expect(plans[0].textContent).toContain("Waiting for your yes");
+  expect(plans[0].textContent).toContain("Arjun first");          // the latest plan is open
   expect(container.querySelector(".ct-activity .cf-feed").textContent).toContain("Rova · Call again · Arjun");
-  const select = container.querySelector("#crew-activity .ct-filter select");
+  const select = container.querySelector(".ca .ct-filter select");
   await act(async () => { select.value = "a2"; select.dispatchEvent(new Event("change", { bubbles: true })); });
   expect(container.querySelector(".ct-activity .cf-feed").textContent).not.toContain("Arjun");
   await act(async () => { select.value = ""; select.dispatchEvent(new Event("change", { bubbles: true })); });
@@ -253,14 +288,16 @@ const FLOW = { now: "2026-12-19T10:00:00+00:00", leads_today: 12,
   automations: [{ id: "f1", name: "New lead follow-up", enabled: true, template: "new_lead", trigger: { type: "lead_added" }, branch: "no", agent: { agent_id: "a2", agent_name: "Ping" },
     steps: [{ id: "s1", kind: "email", offset_minutes: 60, subject: "Hi", message: "Hi {{first_name}}", label: "First email" }, { id: "s2", kind: "call", offset_minutes: 1440, message: "", label: "" }],
     stats: { waiting: 4, done_today: 2, next_at: "2026-12-19T12:00:00+00:00", steps: { s1: { waiting: 4 } } } }],
-  stages: [{ key: "new", label: "New" }] };
+  stages: [{ key: "new", label: "New" }], email: { mode: "platform", sending_from: "", own: false },
+  stage_flow: { note: "The AI only moves a lead forward.", rows: [{ key: "new", label: "New", count: 3, rule: "Every new lead starts here.", by: "start" },
+    { key: "lost", label: "Lost", count: 1, rule: "Moves here when you mark the lead as junk.", by: "you" }] } };
 const FEED = { items: [
   { id: "call_session:c1", source: "call_session", kind: "call", state: "running", at: "2026-12-19T09:58:00+00:00", lead_id: "l1", lead_name: "Meera", agent: { id: "a1", name: "Rova", role: "first_call" }, title: "First call", detail: "" },
   { id: "first_call:l2", source: "first_call", kind: "call", state: "upcoming", at: "2026-12-19T11:00:00+00:00", lead_id: "l2", lead_name: "Arjun", agent: { id: "a1", name: "Rova", role: "first_call" }, title: "Call again", detail: "Try 2 of 5 · did not answer", editable: true }],
   counts: { running: 1, upcoming: 1, needs_you: 0, done: 0 } };
 
-test("AI crew opens on the flow: every box comes from the real flow, numbers are live, + adds a step and changes save through the API", async () => {
-  mockSearch = "";
+test("Flow: every box comes from the real flow with green/red health, numbers are live, + adds a step (with its sender) and changes save through the API", async () => {
+  mockSearch = "view=flow";
   api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-agents") ? TEAM : url.endsWith("/ai-crew/flow") ? FLOW : url.endsWith("/ai-crew/feed") ? FEED : {} }));
   await act(async () => root.render(<Crew />));
   await flush();
@@ -279,6 +316,15 @@ test("AI crew opens on the flow: every box comes from the real flow, numbers are
   expect(box("step-s1").textContent).toContain("After 1 h");
   expect(box("step-s2").textContent).toContain("After 1 day");
   expect(container.querySelector('[data-node="empty-yes"]')).not.toBeNull();     // no "yes" automation yet → a + to add one, not a made-up box
+  expect(box("calling").getAttribute("data-health")).toBe("ok");
+  expect(box("calling").querySelector(".cf-health").textContent).toBe("Working");
+  expect(box("step-s1").textContent).toContain("Email · SalesMars mail");      // no own mailbox connected
+  expect(container.querySelector(".fp-stages").textContent).toContain("Every new lead starts here.");
+  expect(container.querySelector(".fp-stages").textContent).toContain("Only you");
+  expect(container.querySelector(".fp-layers").textContent).toContain("New lead follow-up · on · 2 steps · Ping");
+  // A face on the canvas opens that agent.
+  await act(async () => container.querySelector('[aria-label="Open Rova"]').click());
+  expect(mockNavigate).toHaveBeenLastCalledWith("/app/w/w1/agents/team/a1");
 
   // + between the first and second step opens the step form in the dialog and saves the full step list in order.
   api.put.mockResolvedValue({ data: {} });
@@ -286,11 +332,13 @@ test("AI crew opens on the flow: every box comes from the real flow, numbers are
   expect(document.querySelector(".md-box")).not.toBeNull();
   const message = document.querySelector(".md-box textarea");
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(message, "Quick check-in"); message.dispatchEvent(new Event("input", { bubbles: true })); });
+  await act(async () => [...document.querySelectorAll('.md-box [role="radiogroup"][aria-label="Sent from"] input')][1].click());   // SalesMars mail
   await act(async () => dialogButton("Add step").click());
   await flush();
   const [url, body] = api.put.mock.calls[0];
   expect(url).toBe("/workspaces/w1/automations/f1");
   expect(body.steps.map((step) => step.id || step.message)).toEqual(["s1", "Quick check-in", "s2"]);
+  expect(body.steps[1].sender).toBe("platform");
 
   // Rova's box opens its side panel; "Change settings" opens the same dialog as before.
   await act(async () => container.querySelector('[aria-label="Rova, calling agent"]').click());
@@ -378,6 +426,7 @@ test("a box's side panel shows its links, its real yes/no rule (pass mark saves)
     counts: { ...FEED.counts, needs_you: 1 } };
   api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-agents") ? TEAM : url.endsWith("/ai-crew/flow") ? FLOW : url.endsWith("/ai-crew/feed") ? feed
     : url.endsWith("/qualification/profiles") ? PROFILES : url.endsWith("/ai-crew/runs") ? RUNS : {} }));
+  mockSearch = "view=flow";
   await act(async () => root.render(<Crew />));
   await flush();
   await act(async () => container.querySelector('[aria-label="Qualified or not"]').click());
@@ -422,13 +471,14 @@ test("the timeline puts each step on its agent's row; a drag moves it and a drop
   jest.useFakeTimers({ now: new Date("2026-12-19T06:00:00Z"), doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] });
   const feed = { ...FEED, items: [FEED.items[1], { id: "action:x2", source: "action", kind: "call", state: "upcoming", at: "2026-12-19T12:00:00+00:00", lead_id: "l4", lead_name: "Kiran", agent: { id: "a1", name: "Rova" }, title: "AI call", detail: "", editable: true }] };
   api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-agents") ? TEAM : url.endsWith("/ai-crew/flow") ? FLOW : url.endsWith("/ai-crew/feed") ? feed : {} }));
+  mockSearch = "view=timeline";
   try {
     await act(async () => root.render(<Crew />));
     await flush();
     const chart = container.querySelector('[data-testid="crew-timeline"]');
     expect([...chart.querySelectorAll(".tl-name b")].map((node) => node.textContent)).toEqual(["Rova", "Ping"]);
     const pills = [...chart.querySelectorAll('[data-row="a1"] .tl-pill')];
-    expect(pills.map((node) => node.textContent)).toEqual(["Arjun", "Kiran"]);
+    expect(pills.map((node) => node.textContent)).toEqual(["Call", "Call"]);     // the type only, never a name on the chart
     // Keyboard / plain click opens the change dialog.
     await act(async () => pills[0].click());
     expect(document.querySelector(".md-box h2").textContent).toBe("Call again · Arjun");
@@ -444,6 +494,66 @@ test("the timeline puts each step on its agent's row; a drag moves it and a drop
     expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/ai-ops/actions/x2", { scheduled_for: "2026-12-19T13:00:00.000Z", agent_id: "a2" });
   } finally {
     delete document.elementFromPoint;
+    jest.useRealTimers();
+  }
+});
+
+test("Flow: + on an empty path plans it with AI; the steps show before saving and the ready-made automation is removed again on cancel", async () => {
+  mockSearch = "view=flow";
+  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-agents") ? TEAM : url.endsWith("/ai-crew/flow") ? FLOW : url.endsWith("/ai-crew/feed") ? FEED : {} }));
+  const PLANNED = [{ id: "", kind: "email", offset_minutes: 0, when: "Right away", subject: "Your proposal", message: "Hi {{first_name}}", label: "Proposal", sender: "platform" },
+    { id: "", kind: "call", offset_minutes: 2880, when: "Day 2", message: "Ask if they have questions", label: "Check in" }];
+  api.post.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/automations") ? { id: "f9", name: "Proposal follow-up", enabled: false, steps: [] }
+    : url.endsWith("/assist") ? { reply: "Planned 2 steps.", changes: ["Step 1 added: Email"], steps: PLANNED } : {} }));
+  api.put.mockResolvedValue({ data: {} });
+  api.delete.mockResolvedValue({ data: { ok: true } });
+  await act(async () => root.render(<Crew />));
+  await flush();
+  await act(async () => container.querySelector('[data-node="empty-yes"] .cf-plus').click());
+  expect(document.querySelector(".md-box h2").textContent).toBe("Plan this path with AI");
+  await act(async () => [...document.querySelectorAll(".md-box .cf-pick")][0].click());
+  await flush();
+  expect(api.post).toHaveBeenCalledWith("/workspaces/w1/automations", { template: "proposal" });
+  expect(api.post.mock.calls[1][0]).toBe("/workspaces/w1/automations/f9/assist");
+  expect(document.querySelector(".fp-steps").textContent).toContain("Email · SalesMars mail · Your proposal");
+  expect(document.querySelector(".fp-steps").textContent).toContain("Day 2");
+  await act(async () => dialogButton("Save these steps").click());
+  await flush();
+  expect(api.put).toHaveBeenCalledWith("/workspaces/w1/automations/f9", { steps: PLANNED.map(({ id, ...rest }) => rest) });
+  expect(api.delete).not.toHaveBeenCalled();
+
+  // Cancelling a fresh plan removes the ready-made automation it added.
+  await act(async () => container.querySelector('[data-node="empty-yes"] .cf-plus').click());
+  await act(async () => [...document.querySelectorAll(".md-box .cf-pick")][0].click());
+  await flush();
+  await act(async () => dialogButton("Cancel").click());
+  await flush();
+  expect(api.delete).toHaveBeenCalledWith("/workspaces/w1/automations/f9");
+});
+
+test("the timeline groups many steps of one type into one pill that opens the list of leads, where all can be moved together", async () => {
+  jest.useFakeTimers({ now: new Date("2026-12-19T06:00:00Z"), doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] });
+  const mail = (id, at, name) => ({ id: `automation:${id}`, source: "automation", kind: "email", state: "upcoming", at, lead_id: `l-${id}`, lead_name: name, agent: { id: "a2", name: "Ping" }, title: "Email", detail: "New lead follow-up", editable: true });
+  const feed = { items: [mail("e1", "2026-12-19T12:05:00+00:00", "Asha"), mail("e2", "2026-12-19T12:20:00+00:00", "Dev"), mail("e3", "2026-12-19T12:40:00+00:00", "Isha")], counts: { upcoming: 3 } };
+  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-agents") ? TEAM : url.endsWith("/ai-crew/flow") ? FLOW : url.endsWith("/ai-crew/feed") ? feed : {} }));
+  api.post.mockResolvedValue({ data: {} });
+  mockSearch = "view=timeline";
+  try {
+    await act(async () => root.render(<Crew />));
+    await flush();
+    const pills = [...container.querySelectorAll('[data-row="a2"] .tl-pill')];
+    expect(pills).toHaveLength(1);
+    expect(pills[0].textContent).toBe("3 emails");
+    expect(pills[0].textContent).not.toContain("Asha");
+    await act(async () => pills[0].click());
+    expect(document.querySelector(".md-box h2").textContent).toBe("3 emails · Ping");
+    expect([...document.querySelectorAll(".tl-group a")].map((node) => node.textContent)).toEqual(["Asha", "Dev", "Isha"]);
+    await act(async () => dialogButton("1 hour later").click());
+    await flush();
+    expect(api.post.mock.calls.map(([url, body]) => [url, body.at])).toEqual([
+      ["/workspaces/w1/ai-crew/steps/automation/e1", "2026-12-19T13:05:00.000Z"], ["/workspaces/w1/ai-crew/steps/automation/e2", "2026-12-19T13:20:00.000Z"],
+      ["/workspaces/w1/ai-crew/steps/automation/e3", "2026-12-19T13:40:00.000Z"]]);
+  } finally {
     jest.useRealTimers();
   }
 });

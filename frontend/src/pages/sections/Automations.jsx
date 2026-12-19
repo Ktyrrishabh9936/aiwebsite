@@ -116,7 +116,7 @@ export default function Automations() {
     try { await api.post(`/workspaces/${ws.id}/automations/outbox/${run.id}/sent`); await load(); } catch (e) { toast.error(problem(e)); }
   };
 
-  const head = <header className="am-head"><div><h1>Automations</h1><p>When the AI calls, messages and reminds, by stage. Ping runs them.</p></div>
+  const head = <header className="am-head"><div><h1>Automations</h1><p>When the AI calls, messages and reminds, by stage. The agent for each stage runs them.</p></div>
     <div className="am-actions"><button type="button" className="am-btn" disabled={!data} onClick={() => setDialog("new")}>+ New automation</button>
       <Link className="am-btn" data-kind="primary" to={`${base}/automations/setup`}>Set up with AI Manager</Link></div></header>;
   if (!data) return <div className="sm am">{head}{error ? <p role="alert" className="sm-alert">{error}</p> : <div className="sk-stack" role="status" aria-label="Loading"><div className="sk-card"><Rows count={4} rowHeight={64} /></div></div>}</div>;

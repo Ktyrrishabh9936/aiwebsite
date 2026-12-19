@@ -54,6 +54,11 @@ EXTRA = {
                               "stages": {"type": "array", "maxItems": 40, "items": {"type": "string", "maxLength": 100}},
                               "actions": {"type": "array", "maxItems": 3, "items": {"type": "string", "enum": ["call", "email", "meeting"]}}},
                              ["description", "instructions"], page="agents"),
+    "ask_owner": tool("ask_owner", "Saving a question for the owner", "AI crew",
+                      "Save one question for the owner when something you need for your job is not in your instructions, memory, files or the "
+                      "business details (a price, a policy, how they want something handled). One short sentence; it shows on your card and the "
+                      "owner's answer is added to your memory. Do not use it for things you can look up with your tools.",
+                      {"question": {"type": "string", "minLength": 6, "maxLength": 300}}, ["question"], page="agents"),
     "read_knowledge": tool("read_knowledge", "Reading what it knows", "AI crew",
                            "Read excerpts from the files, links, notes and Google Drive documents the owner gave you. Give the words to look "
                            "for (query) and/or the item name (item). Use it before answering from them, and name the item you used.",
@@ -104,7 +109,7 @@ def build_registry(agent, mode, servers=()):
     from mcp_connectors import tool_entries
     name = agent.get("name") or "Agent"
     registry = {key: relabel(entry, name) for key, entry in REGISTRY.items()}
-    for key in ("read_knowledge", "read_daily_plan", "read_lead_plan"):
+    for key in ("read_knowledge", "read_daily_plan", "read_lead_plan", "ask_owner"):
         registry[key] = relabel(EXTRA[key], name)
     if mode in {"chat", "setup"}:
         # Memory and instructions change only in the owner's own chat, never because a teammate said so.
@@ -167,6 +172,10 @@ class AgentTools(ManagerTools):
             found = await read_knowledge(self.db, self.ws_id, str(self.agent["_id"]), args.get("query") or "", args.get("item") or "")
             found["excerpts"] = [data_block("knowledge", item["from"], item["text"]) for item in found.get("excerpts") or []]
             return found
+        if name == "ask_owner":
+            from agent_questions import ask
+            saved = await ask(self.db, self.ws_id, self.agent, args.get("question"), "", "chat" if self.mode in {"chat", "setup"} else "agent")
+            return {"saved": bool(saved), "note": "The owner sees it on your card; their answer will be added to your memory."}
         if name == "read_daily_plan":
             return await self.daily_plan()
         if name == "read_lead_plan":

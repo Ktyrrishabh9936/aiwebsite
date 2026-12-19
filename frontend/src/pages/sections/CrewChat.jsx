@@ -15,12 +15,10 @@ export const fail = (e) => toast.error(formatError(e.response?.data?.detail || e
 const FILE_TYPES = ".pdf,.docx,.txt,.md,.csv";
 // Three ways to start, per kind of agent; the owner can type anything.
 const STARTERS = {
-  strategist: ["What should we focus on this week?", "Teach me how you plan our sales", "Upload your sales targets"],
+  strategist: ["What should we focus on this week?", "Teach me how you plan our sales", "Plan our sales for the next 12 months"],
   calling: ["How do you run a first call?", "Teach me what to ask on calls", "Upload your call script"],
-  follow_up: ["Teach me how you follow up", "Upload your follow-up scripts", "Which follow-ups are overdue?"],
+  follow_up: ["Teach me how you follow up", "Upload your follow-up scripts", "Build a follow-up automation for quiet leads"],
   proposal: ["Teach me how you write proposals", "Upload your price list", "Which leads are ready for a proposal?"],
-  customer_care: ["Teach me how you look after customers", "Upload your service terms", "Which customers still have dues?"],
-  automation: ["What automations do I have?", "Build an automation for new leads", "Teach me when automations should stop"],
   website_chat: ["Teach me how to answer visitors", "Upload your FAQ", "What do you tell visitors about prices?"],
   custom: ["What do you do?", "Teach me how you work", "Upload a document for you"],
 };

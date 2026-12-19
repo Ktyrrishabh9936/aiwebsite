@@ -66,7 +66,7 @@ def lead(db, ws_id, name, **extra):
 def test_calling_agent_is_rova_and_never_raises(world):
     db, _, ws_id = world
     agent = run(crew_feed.calling_agent(db, ws_id))
-    assert agent["agent_name"] == "Rova" and agent["agent_role"] == "first_call" and agent["agent_id"]
+    assert agent["agent_name"] == "Calling agent" and agent["agent_role"] == "first_call" and agent["agent_id"]
 
     class Broken:
         def __getattr__(self, name):
@@ -79,17 +79,17 @@ def test_automation_agent_follows_the_lead_stage(world):
     agents = run(ensure_agents(db, ws_id))
     automation = {"steps": [{"kind": "call"}], "trigger": {"type": "stage", "stage": "proposal"}}
     picked = run(crew_feed.automation_agent(db, ws_id, automation, {"status": "proposal"}))
-    assert picked["agent_name"] == "Pitch" and picked["agent_role"] == "proposal"
+    assert picked["agent_name"] == "Proposal agent" and picked["agent_role"] == "proposal"
     picked = run(crew_feed.automation_agent(db, ws_id, automation, {"status": "new"}))
-    assert picked["agent_role"] == "follow_up"   # a new lead's follow-up is Ping's, never the first-call agent's
-    # The owner gave Halo the proposal stage: the stage owner wins.
-    halo = next(agent for agent in agents if agent["role"] == "customer_care")
+    assert picked["agent_role"] == "follow_up"   # a new lead's follow-up is the follow-up agent's, never the first-call agent's
+    # The owner gave the website chat agent the proposal stage: the stage owner wins.
+    halo = next(agent for agent in agents if agent["role"] == "website_chat")
     db.ai_agents.docs[[agent["_id"] for agent in db.ai_agents.docs].index(halo["_id"])]["stages"] = ["proposal"]
-    db.ai_agents.docs[[agent["role"] for agent in db.ai_agents.docs].index("customer_care")]["actions"] = ["call", "email"]
+    db.ai_agents.docs[[agent["role"] for agent in db.ai_agents.docs].index("website_chat")]["actions"] = ["call", "email"]
     for agent in db.ai_agents.docs:
         if agent["role"] == "proposal":
             agent["enabled"] = False
-    assert run(crew_feed.automation_agent(db, ws_id, automation, {"status": "proposal"}))["agent_name"] == "Halo"
+    assert run(crew_feed.automation_agent(db, ws_id, automation, {"status": "proposal"}))["agent_name"] == "Website chat agent"
 
 
 def test_feed_merges_every_source_with_its_agent(world):
@@ -127,12 +127,12 @@ def test_feed_merges_every_source_with_its_agent(world):
     assert items[0]["state"] == "running" and items[0]["lead_name"] == "Meera" and items[0]["agent"]["name"] == "Rova"
     by_id = {row["id"]: row for row in items}
     retry = by_id[f"first_call:{arjun['_id']}"]
-    assert retry["title"] == "Call again" and retry["detail"] == "Try 2 of 5 · did not answer" and retry["agent"]["name"] == "Rova" and retry["editable"]
+    assert retry["title"] == "Call again" and retry["detail"] == "Try 2 of 5 · did not answer" and retry["agent"]["name"] == "Calling agent" and retry["editable"]
     assert by_id["automation:run-up"]["agent"]["name"] == "Ping" and by_id["automation:run-up"]["state"] == "upcoming"
     assert "automation:run-far" not in by_id   # beyond the 7-day horizon
     assert by_id["automation:run-wa"]["state"] == "needs_you"
     old = [row for row in items if row["source"] == "call" and row["lead_name"] == "Arjun"]
-    assert len(old) == 1 and old[0]["detail"] == "No answer" and old[0]["agent"]["name"] == "Rova"   # the session two days ago is not today's
+    assert len(old) == 1 and old[0]["detail"] == "No answer" and old[0]["agent"]["name"] == "Calling agent"   # the session two days ago is not today's
     assert any(row["source"] == "action" and row["detail"] == "Follow-up call · Talked" for row in items)
     assert any(row["source"] == "meeting" and row["state"] == "needs_you" for row in items)
     assert result["counts"]["running"] == 1 and result["counts"]["needs_you"] == 2
@@ -171,13 +171,13 @@ def test_flow_is_built_from_real_data(world):
     assert not sources["booking"]["connected"] and "inbound" not in sources
     assert sources["manual"]["leads_today"] == 3   # the waiting and qualified leads were added by hand
     calling = result["calling"]
-    assert calling["agent"]["agent_name"] == "Rova" and calling["delay_seconds"] == 120 and calling["voice"]["ready"]
+    assert calling["agent"]["agent_name"] == "Calling agent" and calling["delay_seconds"] == 120 and calling["voice"]["ready"]
     assert calling["today"] == {"placed": 2, "answered": 1} and calling["running"] == 1 and calling["waiting"] == 1
     assert calling["next"]["lead_name"] == "Waiting"
     assert result["qualify"]["today"] == {"qualified": 1, "not_qualified": 1, "other": 0}
     # "proposal" sits after "ai_qualified" in this pipeline, so it is on the yes side; lost and the quiet flow are a no.
     assert [row["branch"] for row in result["automations"]] == ["new", "yes", "no", "no", "meeting", "customer"]
-    assert result["automations"][0]["agent"]["agent_name"] == "Ping" and result["automations"][1]["agent"]["agent_name"] == "Pitch"
+    assert result["automations"][0]["agent"]["agent_name"] == "Follow-up agent" and result["automations"][1]["agent"]["agent_name"] == "Proposal agent"
     stats = result["automations"][0]["stats"]
     assert stats["waiting"] == 2 and stats["done_today"] == 1 and stats["next_at"] == at(100) and stats["steps"]["a"]["waiting"] == 2
 
@@ -261,7 +261,7 @@ def test_agent_page_shows_its_jobs_and_work_and_owner_edits_reach_prompts_and_ca
     mp.setattr(ai_agents, "channel_status", channels)
     try:
         page = run(crew_feed.agent_page(db, ws_id, ws, rova_id))
-        assert page["agent"]["name"] == "Rova"
+        assert page["agent"]["name"] == "Calling agent"
         assert [job["key"] for job in page["jobs"]][:2] == ["first_call", "retries"]
         assert page["jobs"][0]["detail"].startswith("Within 2 min") and page["jobs"][0]["waiting"] == 1
         assert [entry["lead_id"] for entry in page["work"]["items"]] == [str(lead_id["_id"])]
@@ -316,7 +316,7 @@ def test_lead_journey_tells_the_whole_story_with_agents(world):
     assert "AI call · Talked" in titles and "Qualified" in titles and "Moved to Qualified" in titles and "Email" in titles
     assert titles.count("AI call · Talked") == 1   # the call note is not counted twice
     callback = next(row for row in story["events"] if row["title"] == "Call back")
-    assert callback["state"] == "upcoming" and callback["editable"] and callback["source"] == "first_call" and callback["agent"] == "Rova"
+    assert callback["state"] == "upcoming" and callback["editable"] and callback["source"] == "first_call" and callback["agent"] == "Calling agent"
     nudge = next(row for row in story["events"] if row["title"] == "Email · Nudge")
     assert nudge["agent"] == "Pitch" and nudge["node"] == f"step:{automation_id}:s1" and nudge["editable"]
     assert [row["at"] for row in story["events"]] == sorted(row["at"] for row in story["events"])

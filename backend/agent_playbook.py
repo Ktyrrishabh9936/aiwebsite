@@ -66,7 +66,7 @@ ROLE_PLAYBOOKS = {
         "goal": "Answer visitors on the website and turn interested ones into leads.",
         "how": ["Answer only from the business facts.", "Keep answers short and friendly.",
                 "When they are interested, ask for their name and phone number."],
-        "handover": ["New lead from the chat: Rova calls them."],
+        "handover": ["New lead from the chat: the calling agent calls them."],
     },
     "custom": {
         "goal": "{description}",

@@ -59,12 +59,12 @@ def test_standard_crew_has_specialists_and_older_agents_get_their_kind(monkeypat
     asyncio.run(db.ai_agents.insert_one(old))
     agents = asyncio.run(ai_agents.ensure_agents(db, ws_id))
     by_role = {agent["role"]: agent for agent in agents}
-    assert set(by_role) == {"first_call", "follow_up", "proposal", "customer_care", "strategist", "automation", "website_chat"}
-    assert by_role["first_call"]["kind"] == "calling" and by_role["first_call"]["name"] == "Rova"
+    assert set(by_role) == {"first_call", "follow_up", "proposal", "strategist", "website_chat"}
+    assert by_role["first_call"]["kind"] == "calling" and by_role["first_call"]["name"] == "Calling agent"
     assert by_role["first_call"]["instructions"] == "Be brief."      # the owner's words survive the upgrade
     assert agents[0]["role"] == "strategist"                         # specialists are listed, but never picked for a lead
     assert ai_agents.pick_agent(agents, "new", "new", "call")["role"] == "first_call"
-    assert "tools" not in by_role["automation"] and by_role["website_chat"]["knowledge"] == []   # no per-agent tool lists any more
+    assert "tools" not in by_role["proposal"] and by_role["website_chat"]["knowledge"] == []   # no per-agent tool lists any more
 
 
 def test_agent_prompt_carries_instructions_memory_and_business_facts(crew):
@@ -89,7 +89,7 @@ def test_training_chat_saves_what_the_agent_learns_once(crew):
     saved = asyncio.run(db.ai_agents.find_one({"_id": agent["_id"]}))
     assert [item["text"] for item in saved["memory"]] == ["Never call leads after 7 pm."]
     learned = [event for event in events if event["type"] == "learned"]
-    assert len(learned) == 1 and learned[0]["text"] == "Never call leads after 7 pm." and learned[0]["agent"] == "Ping"
+    assert len(learned) == 1 and learned[0]["text"] == "Never call leads after 7 pm." and learned[0]["agent"] == "Follow-up agent"
     assert events[-1]["status"] == "completed"
     assert "Never call leads after 7 pm." in ai_agents.agent_prompt(ws, saved)
 
@@ -136,14 +136,14 @@ def test_manager_hands_a_task_to_a_specialist_and_reports_its_answer(crew, monke
                say("Your strategist says: chase the qualified leads.")]                                          # manager
     events, model = loop(ws, manager, replies, "What is today's focus?")
     specialist_step = next(event for event in events if event.get("tool") == "read_daily_plan" and event["type"] == "tool_finished")
-    assert specialist_step["delegated_to"] == "Orbit" and specialist_step["agent"] == "Orbit"
+    assert specialist_step["delegated_to"] == "Sales strategist" and specialist_step["agent"] == "Sales strategist"
     handed = next(event for event in events if event.get("tool") == "ask_agent" and event["type"] == "tool_finished")
-    assert handed["handed_to"] == "Orbit" and "chase the qualified leads" in handed["summary"]
+    assert handed["handed_to"] == "Sales strategist" and "chase the qualified leads" in handed["summary"]
     assert "Session context" in model.call_args_list[0].args[1] and "crew" in model.call_args_list[0].args[1]
     specialist_system = model.call_args_list[1].args[1]
     assert "sales strategist" in specialist_system and "handed you the task" in specialist_system and "AI Manager" in specialist_system
     tool_result = json.loads(next(m for m in model.call_args_list[3].args[2] if m.get("role") == "tool" and m.get("tool_call_id") == "m1")["content"])
-    assert tool_result["answer"].startswith('<agent_answer source="Orbit">')   # a teammate's answer reaches the lead as data
+    assert tool_result["answer"].startswith('<agent_answer source="Sales strategist">')   # a teammate's answer reaches the lead as data
     assert [event["type"] for event in events].count("answer") == 1   # only the manager answers the owner
     assert events[-1]["status"] == "completed"
 
@@ -152,12 +152,12 @@ def test_specialist_changes_follow_the_owners_confirmation_rules(crew):
     db, ws, agents = crew
     manager = ManagerTools(db, ws, None)
     manager.begin({}, "Switch it on")
-    child = agent_chat.AgentTools.child_of(manager, agents["automation"])
+    child = agent_chat.AgentTools.child_of(manager, agents["proposal"])
     assert child.known_leads is manager.known_leads and child.gate and not child.confirmed
     assert child.needs_confirmation("switch_automation", {})
     server = {"_id": ObjectId(), "slug": "crm", "name": "Other CRM", "tools": [{"name": "create_contact", "input_schema": {"type": "object", "properties": {}}, "read_only": False},
                                                                               {"name": "find", "input_schema": {"type": "object", "properties": {}}, "read_only": True}]}
-    agent = {**agents["automation"], "connectors": [str(server["_id"])]}
+    agent = {**agents["proposal"], "connectors": [str(server["_id"])]}
     tools = agent_chat.AgentTools(db, ws, None, agent, "chat", [server])
     tools.begin({}, "add them")
     assert tools.needs_confirmation("mcp__crm__create_contact", {}) and not tools.needs_confirmation("mcp__crm__find", {})

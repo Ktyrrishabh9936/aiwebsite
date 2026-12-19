@@ -65,7 +65,7 @@ test("the brain shows every section with its status, and saves edits without los
   expect(text).not.toContain("Evidence");
   expect(text).not.toContain("Founders");
   expect(text).not.toContain("Brand colours");
-  expect(text).toContain("Rova reads Organisation");
+  expect(text).toContain("The calling agent reads Organisation");
   expect(text).toContain("Version history (v3)");
   expect(container.querySelector('a[href="/app/w/w1/brain/history"]')).toBeTruthy();
   expect(container.querySelector('a[href="/app/w/w1/brain/strategy"]').textContent).toBe("Build sales strategy");

@@ -231,7 +231,7 @@ export default function AutomationEdit() {
             {(item.changes || []).map((line) => <div key={line} className="am-receipt">✓ {line}</div>)}</div>)}
           {busy === "chat" && <div className="am-msg" data-from="ai"><span className="am-avatar" aria-hidden="true">P</span><div className="am-bubble"><p>Working on it…</p></div></div>}
         </div>
-        <form className="am-compose" onSubmit={send}><input aria-label="Tell Ping what to change" value={say} onChange={(event) => setSay(event.target.value)} placeholder="Tell Ping what to change… e.g. “skip the 30-minute email”" maxLength={1000} />
+        <form className="am-compose" onSubmit={send}><input aria-label="Tell the AI what to change" value={say} onChange={(event) => setSay(event.target.value)} placeholder="Tell the AI what to change… e.g. “skip the 30-minute email”" maxLength={1000} />
           <button className="am-btn" data-kind="primary" disabled={!say.trim() || busy === "chat"}>Send</button></form>
       </div>
       <aside className="am-col">

@@ -22,8 +22,8 @@ ACTIONS = ("call", "email", "meeting")
 ROLES = {
     "first_call": {"name": "Calling agent", "categories": ["new"], "actions": ["call", "email", "meeting"],
                    "description": "The voice that phones leads: makes first contact with every new lead, finds out what they need and records it in the CRM."},
-    "follow_up": {"name": "Follow-up Agent", "categories": ["contacted", "qualified"], "actions": ["call", "email", "meeting"],
-                  "description": "Keeps contacted leads moving with follow-up calls, callbacks and emails until there is a clear next step."},
+    "follow_up": {"name": "Follow-up Agent", "categories": ["contacted", "qualified", "customer"], "actions": ["call", "email", "meeting"],
+                  "description": "Keeps contacted leads moving with follow-up calls, callbacks and emails until there is a clear next step, and checks in with customers."},
     "proposal": {"name": "Proposal Agent", "categories": ["qualified"], "actions": ["call", "email", "meeting"],
                  "description": "Works qualified leads towards a decision with proposal calls, proposal follow-ups and meetings."},
     "customer_care": {"name": "Customer Care Agent", "categories": ["customer"], "actions": ["email", "meeting"],
@@ -39,6 +39,9 @@ SPECIALISTS = {
                      "description": "Answers visitors in the chat on your website, using your business details and what you teach it."},
 }
 OLD_NAMES = {"first_call": "First Call Agent"}
+# Roles no longer in the crew (19 Dec 2026): every agent can build automations, and the follow-up agent looks after customers.
+# Their stored agents are switched off and hidden; nothing is deleted.
+RETIRED = {"customer_care", "automation"}
 # Every agent is a character: a name and a face. The standard crew's characters; the role stays as the muted title.
 CHARACTERS = {"first_call": ("rova", "Rova"), "strategist": ("orbit", "Orbit"), "follow_up": ("ping", "Ping"), "proposal": ("pitch", "Pitch"),
               "customer_care": ("halo", "Halo"), "automation": ("bolt", "Bolt"), "website_chat": ("echo", "Echo")}
@@ -71,7 +74,7 @@ KIND_BRIEFS = {
 MEMORY_LIMIT = 60
 INSTRUCTIONS_LIMIT = 6000
 ROLE_TITLES = {"first_call": "Calling agent", "follow_up": "Follow-up agent", "proposal": "Proposal agent", "customer_care": "Customer care agent",
-               "strategist": "Sales strategist", "automation": "Automation builder", "website_chat": "Website chat", "custom": "Custom agent"}
+               "strategist": "Sales strategist", "automation": "Automation builder", "website_chat": "Website chat agent", "custom": "Custom agent"}
 ROLE_LABELS = {**{key: value["name"] for key, value in ROLES.items()}, **{key: value["name"] for key, value in SPECIALISTS.items()}, "custom": "Custom agent"}
 CONTEXT_SOURCES = [
     "Your business profile and offer (from the Brain and sales profile)",
@@ -90,8 +93,10 @@ def default_agents(ws_id, now):
     """The standard crew. The four calling roles come first (the daily plan picks among them); specialists follow."""
     from ai_ops import stable_id
     specs = [(role, {**spec, "order": index}) for index, (role, spec) in enumerate(ROLES.items())] + list(SPECIALISTS.items())
+    specs = [(role, spec) for role, spec in specs if role not in RETIRED]
+    # Plain names that say the job ("Calling agent"); the character stays as the face.
     return [{"_id": stable_id("ai_agent", ws_id, role), "workspace_id": ws_id, "role": role, "kind": KIND_OF_ROLE[role], "builtin": True,
-             "name": CHARACTERS[role][1], "character": CHARACTERS[role][0], "description": spec["description"], "categories": spec["categories"], "stages": [], "actions": spec["actions"],
+             "name": ROLE_TITLES[role], "character": CHARACTERS[role][0], "description": spec["description"], "categories": spec["categories"], "stages": [], "actions": spec["actions"],
              "instructions": "", "memory": [], "knowledge": [],
              "enabled": True, "order": spec["order"], "created_at": now, "updated_at": now}
             for role, spec in specs]
@@ -101,8 +106,16 @@ async def ensure_agents(db, ws_id):
     """The workspace's agents in display order; the standard ones are created on first use and older ones get their kind."""
     from ai_ops import utcnow
     docs = await db.ai_agents.find({"workspace_id": ws_id}).sort("order", 1).to_list(60)
-    standard = len(ROLES) + len(SPECIALISTS)
-    if sum(bool(doc.get("builtin")) for doc in docs) < standard or any(not doc.get("kind") or not doc.get("character") for doc in docs):
+    standard = len(ROLES) + len(SPECIALISTS) - len(RETIRED)
+    def outdated(doc):
+        role = doc.get("role")
+        if not doc.get("builtin"):
+            return False
+        if role in RETIRED:
+            return not doc.get("retired")
+        # A character name the owner never changed becomes the plain job name; the follow-up agent also covers customers.
+        return doc.get("name") == CHARACTERS.get(role, (None, None))[1] or (role == "follow_up" and "customer" not in (doc.get("categories") or []))
+    if sum(bool(doc.get("builtin")) and doc.get("role") not in RETIRED for doc in docs) < standard or any(not doc.get("kind") or not doc.get("character") or outdated(doc) for doc in docs):
         now = utcnow().isoformat()
         for agent in default_agents(ws_id, now):
             await db.ai_agents.update_one({"_id": agent["_id"]}, {"$setOnInsert": {k: v for k, v in agent.items() if k != "_id"}}, upsert=True)
@@ -113,13 +126,20 @@ async def ensure_agents(db, ws_id):
                 fix.update({"kind": kind_of(doc), **{key: value for key, value in (("memory", []), ("knowledge", [])) if key not in doc}})
                 if doc.get("builtin") and doc.get("name") == OLD_NAMES.get(doc.get("role")):
                     fix["description"] = ROLES[doc["role"]]["description"]
+            role = doc.get("role")
+            if doc.get("builtin") and role in RETIRED and not doc.get("retired"):
+                fix.update({"retired": True, "enabled": False})
+            elif doc.get("builtin") and role in CHARACTERS and doc.get("name") == CHARACTERS[role][1]:
+                fix["name"] = ROLE_TITLES[role]
+            if doc.get("builtin") and role == "follow_up" and "customer" not in (doc.get("categories") or []):
+                fix["categories"] = list(dict.fromkeys([*(doc.get("categories") or []), "customer"]))
+                fix["description"] = ROLES["follow_up"]["description"]
             if not doc.get("character"):
-                role = doc.get("role")
                 if doc.get("builtin") and role in CHARACTERS:
                     fix["character"] = CHARACTERS[role][0]
-                    # Only an agent the owner never renamed takes its character's name.
+                    # Only an agent the owner never renamed gets the plain job name.
                     if doc.get("name") in LEGACY_NAMES.get(role, set()):
-                        fix["name"] = CHARACTERS[role][1]
+                        fix["name"] = ROLE_TITLES[role]
                 else:
                     fix["character"] = spare_character(taken)
                     taken.add(fix["character"])
@@ -436,7 +456,7 @@ async def team(db, ws_id, ws=None):
             continue   # a task for the owner, not an agent's work
         count_action(activity.setdefault(action["agent_id"], blank_activity()), action, OPEN)
         count_action(roles.setdefault(action.get("agent_role") or role_of.get(str(action["agent_id"])) or "custom", blank_activity()), action, OPEN)
-    views = [agent_view(agent, channels, stages, activity.get(str(agent["_id"]))) for agent in agents]
+    views = [agent_view(agent, channels, stages, activity.get(str(agent["_id"]))) for agent in agents if not agent.get("retired")]
     owners = Counter(stage["key"] for view in views if view["enabled"] for stage in view["stages"])
     return {"agents": views, "channels": channels, "stages": stages,
             # Counted from stored actions, plans, call sessions and insights of the last PERFORMANCE_DAYS days. A role nobody worked in is absent.

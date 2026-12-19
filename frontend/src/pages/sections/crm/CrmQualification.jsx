@@ -26,7 +26,7 @@ function RuleList({ title, rules, onChange }) {
   </div>)}<button type="button" className={buttonClass} onClick={() => onChange([...rules, { field: "product_fit", operator: "eq", value: true, reason: "" }])}>Add rule</button></section>;
 }
 
-/** The questions Rova asks on a first call. Saved as one list (onboarding quick-start). */
+/** The questions the calling agent asks on a first call. Saved as one list (onboarding quick-start). */
 function Questions({ wsId }) {
   const [saved, setSaved] = useState(null);
   const [list, setList] = useState([]);
@@ -40,7 +40,7 @@ function Questions({ wsId }) {
     finally { setBusy(false); }
   };
   return <form className="cw-card ql-stack" onSubmit={save} aria-label="Qualification questions">
-    <div><h2 className="ql-h2">Questions on the first call</h2><p className="cw-small">Rova asks these on the first call with a lead. Up to 8.</p></div>
+    <div><h2 className="ql-h2">Questions on the first call</h2><p className="cw-small">The calling agent asks these on the first call with a lead. Up to 8.</p></div>
     {!saved ? <div className="sk-stack" role="status" aria-label="Loading questions"><Lines count={4} /></div> : <>
       {list.length === 0 && <p className="cw-muted">No questions saved yet.</p>}
       <ol className="cw-questions">{list.map((question, index) => <li key={index}><span>{index + 1}</span>

@@ -10,6 +10,7 @@ import { Bone } from "../../components/Skeleton";
 import CrewCharacter, { tintFor } from "../../components/CrewCharacters";
 import { clock, FeedChangeModal, failToast } from "../../components/StepChange";
 import { AgentChat } from "./CrewChat";
+import { FollowUpPlan, PlanWithAi, StageRules } from "./CrewFlowPlan";
 import "./CrewFlow.css";
 
 // Opens an agent's own page (set by the AI crew page), from a box's face or a dialog.
@@ -39,7 +40,8 @@ export function delayText(calling) {
 }
 
 // The steps an automation can really run (automations.KINDS on the server).
-const STEP_KINDS = [["email", "Email", "From your connected mailbox"], ["whatsapp", "WhatsApp", "From your WhatsApp number"], ["call", "AI call", "Your calling agent phones them"], ["notify", "Note for you", "A reminder in your bell"]];
+const STEP_KINDS = [["email", "Email", "From your mailbox or SalesMars mail"], ["whatsapp", "WhatsApp", "Ready for you to send from your phone"], ["call", "AI call", "Your calling agent phones them"], ["notify", "Note for you", "A reminder in your bell"]];
+const HEALTH_TEXT = { ok: "Working", setup: "Set up", off: "Off" };
 
 const hoursText = (hours) => hours.map((h) => (h < 1 ? `${Math.round(h * 60)} min` : h < 24 ? `${h} h` : h === 24 ? "1 day" : `${h / 24} days`)).join(", ");
 
@@ -76,7 +78,7 @@ function BoxNode({ id, data }) {
   const live = data.live || {};
   const dim = ui.review && !live.needs;
   return <div className="cf-box" data-tone={data.tone || undefined} data-shape={data.shape || undefined} data-testid={`box-${data.testid || ""}`}
-    data-selected={ui.selected === id || undefined} data-running={live.running ? true : undefined} data-needs={live.needs ? true : undefined} data-dim={dim || undefined}>
+    data-selected={ui.selected === id || undefined} data-running={live.running ? true : undefined} data-needs={live.needs ? true : undefined} data-dim={dim || undefined} data-health={data.health || undefined}>
     <Handle type="target" position={Position.Left} isConnectable={false} />
     <button type="button" className="cf-hit nodrag" onClick={data.onOpen} aria-label={data.label || data.title} />
     {(live.running || live.needs || live.waiting) ? <span className="cf-badges" aria-hidden="true">
@@ -84,6 +86,7 @@ function BoxNode({ id, data }) {
       {live.needs ? <i data-kind="needs">{live.needs} need you</i> : null}
       {live.waiting ? <i data-kind="waiting">{live.waiting} waiting</i> : null}
     </span> : null}
+    {data.health && data.health !== "off" ? <span className="cf-health" data-health={data.health} title={data.fix || HEALTH_TEXT[data.health]}>{HEALTH_TEXT[data.health]}</span> : null}
     <div className="cf-box-head">
       {data.agent ? <FaceButton agent={data.agent} /> : data.icon ? <span className="cf-icon" aria-hidden="true">{data.icon}</span> : null}
       <div>{data.kicker && <p className="cf-kicker">{data.kicker}</p>}<h3>{data.title}</h3></div>
@@ -97,8 +100,9 @@ function BoxNode({ id, data }) {
 function AddNode({ data }) {
   return <div className="cf-addbox">
     <Handle type="target" position={Position.Left} isConnectable={false} />
-    <button type="button" className="cf-plus nodrag" onClick={data.onAdd} aria-label={data.label}>+</button>
+    <button type="button" className="cf-plus nodrag" data-ai="true" onClick={data.onAdd} aria-label={data.label} title="Plan with AI">+</button>
     {data.text && <span>{data.text}</span>}
+    {data.onManual && <button type="button" className="cw-text nodrag" onClick={data.onManual}>or add one step yourself</button>}
   </div>;
 }
 
@@ -139,7 +143,7 @@ export function buildGraph(flow, open) {
   const live = (flow.sources || []).filter((row) => row.connected || row.leads_today);
   const idle = (flow.sources || []).filter((row) => !row.connected && !row.leads_today);
   nodes.push({ id: "sources", type: "box", position: { x: 0, y: 0 }, data: {
-    testid: "sources", nodeKey: "sources", icon: KIND_ICON.start, kicker: "Start", title: "When a new lead comes…", label: "Lead sources",
+    testid: "sources", nodeKey: "sources", health: live.length ? "ok" : "setup", fix: live.length ? "" : "Connect where your leads come from", icon: KIND_ICON.start, kicker: "Start", title: "When a new lead comes…", label: "Lead sources",
     lines: [...live.map((row) => `${row.label} · ${row.leads_today} today`), idle.length ? { text: `${idle.map((row) => row.label).join(", ")}: not set up`, tone: "muted" } : null],
     chip: { text: `${plural(flow.leads_today || 0, "new lead")} today` }, onOpen: () => open("sources") } });
 
@@ -147,7 +151,7 @@ export function buildGraph(flow, open) {
   const calling = flow.calling || {};
   nodes.push({ id: "calling", type: "box", position: { x: COL, y: 0 }, data: {
     testid: "calling", nodeKey: "calling", live: { running: calling.running || 0, waiting: calling.waiting || 0 }, agent: rova, kicker: "Calling agent", title: `${rova.name} ${delayText(calling)}`, label: `${rova.name}, calling agent`,
-    tone: calling.voice?.ready ? undefined : "warn",
+    tone: calling.voice?.ready ? undefined : "warn", health: calling.voice?.ready ? "ok" : "setup", fix: calling.voice?.ready ? "" : "Set up the voice agent so calls can go out",
     lines: [
       `${plural(calling.today?.placed || 0, "call")} today · ${calling.today?.answered || 0} answered`,
       calling.running ? { text: `${plural(calling.running, "call")} going on now`, tone: "live" } : null,
@@ -161,7 +165,7 @@ export function buildGraph(flow, open) {
   // 3. The yes / no question.
   const q = flow.qualify?.today || {};
   nodes.push({ id: "qualify", type: "box", position: { x: COL * 2, y: 0 }, data: {
-    testid: "qualify", nodeKey: "qualify", icon: KIND_ICON.lead_request, shape: "question", kicker: "After the call", title: "Qualified?", label: "Qualified or not",
+    testid: "qualify", nodeKey: "qualify", health: "ok", icon: KIND_ICON.lead_request, shape: "question", kicker: "After the call", title: "Qualified?", label: "Qualified or not",
     lines: [`Today: ${q.qualified || 0} yes · ${q.not_qualified || 0} no`], onOpen: () => open("qualify") } });
   edge("calling", "qualify");
 
@@ -172,9 +176,13 @@ export function buildGraph(flow, open) {
     const stats = automation.stats || {};
     const agent = agentById[automation.agent?.agent_id] || (automation.agent?.agent_name ? { name: automation.agent.agent_name } : null);
     const head = `auto-${automation.id}`;
+    const voiceOk = !!flow.calling?.voice?.ready;
+    const hasCall = (automation.steps || []).some((step) => step.kind === "call");
+    const autoHealth = !automation.enabled ? "off" : !(automation.steps || []).length ? "setup" : hasCall && !voiceOk ? "setup" : "ok";
+    const autoFix = !automation.enabled ? "Switched off" : !(automation.steps || []).length ? "Add its steps" : hasCall && !voiceOk ? "Its AI calls need the voice agent" : "";
     nodes.push({ id: head, type: "box", position: { x: x0, y }, data: {
       testid: `automation-${automation.id}`, nodeKey: `automation:${automation.id}`, live: { running: stats.running || 0, needs: stats.needs_you || 0 }, agent, icon: agent ? undefined : KIND_ICON.repeat, kicker: agent ? `${agent.name} · ${automation.enabled ? "on" : "off"}` : automation.enabled ? "On" : "Off",
-      title: automation.name, tone: automation.enabled ? undefined : "off",
+      title: automation.name, tone: automation.enabled ? undefined : "off", health: autoHealth, fix: autoFix,
       lines: [stats.waiting ? `${stats.waiting} waiting · next ${clock(stats.next_at)}` : { text: "Nothing waiting", tone: "muted" },
         stats.done_today ? `${stats.done_today} done today` : null],
       onOpen: () => open("automation", { automation }) } });
@@ -188,21 +196,23 @@ export function buildGraph(flow, open) {
       nodes.push({ id, type: "box", position: { x: x0 + COL * (index + 1), y }, data: {
         testid: `step-${step.id}`, nodeKey: `step:${automation.id}:${step.id}`, live: { running: per.running || 0, needs: per.needs_you || 0, waiting: per.waiting || 0 }, icon: KIND_ICON[step.kind], kicker: stepWhen(step, automation.trigger?.type), title: step.label || KIND[step.kind] || step.kind,
         label: `${KIND[step.kind]}: ${step.label || stepWhen(step, automation.trigger?.type)}`, tone: automation.enabled ? undefined : "off",
-        lines: [KIND[step.kind], per.waiting ? `${per.waiting} waiting · next ${clock(per.next_at)}` : null, per.done_today ? `${per.done_today} done today` : null,
+        health: !automation.enabled ? "off" : step.kind === "call" && !voiceOk ? "setup" : "ok", fix: step.kind === "call" && !voiceOk ? "Set up the voice agent so this call can go out" : step.kind === "whatsapp" ? "You send this one: it shows up under Needs you" : "",
+        lines: [step.kind === "email" ? `Email · ${step.sender === "platform" || !flow.email?.own ? "SalesMars mail" : "your mailbox"}` : step.kind === "whatsapp" ? "WhatsApp · you send it" : KIND[step.kind], per.waiting ? `${per.waiting} waiting · next ${clock(per.next_at)}` : null, per.done_today ? `${per.done_today} done today` : null,
           ...children.map((child) => ({ text: `${stepWhen(child)} → ${KIND[child.kind]}`, tone: "muted" }))],
         onOpen: () => open("step", { automation, step }) } });
       edge(previous, id, { onAdd: () => open("add-step", { automation, index }), addLabel: `Add a step before ${step.label || KIND[step.kind]}` });
       previous = id;
     });
     const end = `end-${automation.id}`;
-    nodes.push({ id: end, type: "add", position: { x: x0 + COL * (top.length + 1), y: y + 36 }, data: { label: `Add a step to ${automation.name}`, text: top.length ? "" : "Add the first step", onAdd: () => open("add-step", { automation, index: top.length }) } });
+    nodes.push({ id: end, type: "add", position: { x: x0 + COL * (top.length + 1), y: y + 36 }, data: { label: `Plan more steps for ${automation.name} with AI`, text: top.length ? "Plan more with AI" : "Plan the steps with AI",
+      onAdd: () => open("plan", { automation, index: top.length }), onManual: () => open("add-step", { automation, index: top.length }) } });
     edge(previous, end);
     return laneId;
   };
 
   const addEmptyLane = (branch, y, from, label, x0 = STEP_X) => {
     const id = `empty-${branch}`;
-    nodes.push({ id, type: "add", position: { x: x0, y: y + 36 }, data: { label: `Add an automation: ${BRANCH_TEMPLATES[branch][0].text}`, text: BRANCH_TEMPLATES[branch][0].text, onAdd: () => open("new-automation", { branch }) } });
+    nodes.push({ id, type: "add", position: { x: x0, y: y + 36 }, data: { label: `Plan with AI: ${BRANCH_TEMPLATES[branch][0].text}`, text: `${BRANCH_TEMPLATES[branch][0].text} · plan with AI`, onAdd: () => open("plan", { branch }) } });
     edge(from, id, { label });
   };
 
@@ -211,7 +221,8 @@ export function buildGraph(flow, open) {
   const modeText = { auto: "Books a free time at once", owner_call: "Calls you for a yes first", app: "Asks you in the app first" }[meeting.mode] || "";
   const meetY = -ROW;
   nodes.push({ id: "meeting", type: "box", position: { x: COL * 3 + 40, y: meetY }, data: {
-    testid: "meeting", nodeKey: "meeting", live: { needs: meeting.needs_you || 0, waiting: meeting.upcoming || 0 }, icon: KIND_ICON.meeting, kicker: "Yes", title: "Book a meeting", tone: meeting.calendar?.connected ? (meeting.mode === "auto" ? undefined : "warn") : "warn",
+    testid: "meeting", nodeKey: "meeting", live: { needs: meeting.needs_you || 0, waiting: meeting.upcoming || 0 }, icon: KIND_ICON.meeting, kicker: "Yes", title: "Book a meeting", tone: meeting.calendar?.connected ? undefined : "warn",
+    health: meeting.calendar?.connected ? "ok" : "setup", fix: meeting.calendar?.connected ? "" : "Connect Google Calendar for free times and Meet links",
     lines: [meeting.calendar?.connected ? (meeting.calendar.provider === "calendly" ? "On your Calendly link" : "Google Calendar + Meet link") : { text: "Connect Google Calendar", tone: "warn" },
       modeText ? { text: modeText, tone: meeting.mode === "auto" ? undefined : "warn" } : null,
       meeting.upcoming ? `${plural(meeting.upcoming, "meeting")} booked · next ${clock(meeting.next?.at)}` : { text: "No meetings booked", tone: "muted" },
@@ -219,7 +230,7 @@ export function buildGraph(flow, open) {
     onOpen: () => open("meeting") } });
   edge("qualify", "meeting", { label: "Yes", tone: "good" });
   nodes.push({ id: "reminder", type: "box", position: { x: COL * 4 + 40, y: meetY }, data: {
-    testid: "reminder", nodeKey: "meeting", icon: KIND_ICON.email, kicker: "Before each meeting", title: `Reminder ${meeting.reminder_hours || 24} h before`,
+    testid: "reminder", nodeKey: "meeting", health: "ok", icon: KIND_ICON.email, kicker: "Before each meeting", title: `Reminder ${meeting.reminder_hours || 24} h before`,
     lines: ["Email to the lead, and a text if SMS is set up", "After the meeting you get “How did it go?”"], onOpen: () => open("meeting") } });
   edge("meeting", "reminder");
   const afterReminder = COL * 5 + 40;
@@ -238,6 +249,14 @@ export function buildGraph(flow, open) {
   lanes.new.forEach((automation) => { addAutomationLane(automation, "new", down, "sources", "Also from the start"); down += ROW; });
   const liveOf = Object.fromEntries(nodes.map((node) => [node.id, node.data?.live]));
   edges.forEach((row) => { const live = liveOf[row.target]; if (live && (live.waiting || live.running)) row.data = { ...row.data, flowing: true }; });
+  // Green lines into parts that work, red dashed lines into parts that need setting up.
+  const healthOf = Object.fromEntries(nodes.map((node) => [node.id, node.data?.health]));
+  edges.forEach((row) => {
+    const target = healthOf[row.target];
+    if (target === "setup" || healthOf[row.source] === "setup") row.style = { stroke: "var(--sm-error)", strokeDasharray: "6 4" };
+    else if (target === "ok") row.style = { stroke: "color-mix(in srgb, var(--sm-success) 75%, transparent)" };
+    else if (target === "off") row.style = { strokeDasharray: "4 4", opacity: 0.6 };
+  });
   return { nodes, edges };
 }
 
@@ -313,7 +332,8 @@ function StepModal({ ws, automation, step, index, flow, onClose, onSaved }) {
   const agent = (flow.agents || []).find((row) => row.id === automation.agent?.agent_id);
   const top = (automation.steps || []).filter((row) => !row.parent);
   const before = top[index - 1];
-  const initial = step || { kind: "email", offset_minutes: before ? (Number(before.offset_minutes) || 0) + 1440 : 0, at: "", subject: "", message: "", label: "", anchor: trigger === "meeting" ? "meeting" : "enrol", condition: "always" };
+  const initial = step || { kind: "email", offset_minutes: before ? (Number(before.offset_minutes) || 0) + 1440 : 0, at: "", subject: "", message: "", label: "", anchor: trigger === "meeting" ? "meeting" : "enrol", condition: "always", sender: "" };
+  const own = !!flow.email?.own;
   const absolute = Math.abs(Number(initial.offset_minutes) || 0);
   const startUnit = absolute && absolute % 1440 === 0 ? "days" : absolute && absolute % 60 === 0 ? "hours" : "minutes";
   const [tab, setTab] = useState("step");
@@ -325,7 +345,7 @@ function StepModal({ ws, automation, step, index, flow, onClose, onSaved }) {
   const save = async (remove = false) => {
     setBusy(true);
     const row = { id: step?.id, kind: draft.kind, offset_minutes: minutes, at: draft.unit === "days" ? draft.at || "" : "", anchor: draft.anchor, condition: draft.condition || "always",
-      parent: draft.parent || "", subject: draft.subject || "", message: draft.message || "", label: draft.label || "" };
+      parent: draft.parent || "", subject: draft.subject || "", message: draft.message || "", label: draft.label || "", sender: draft.kind === "email" && draft.sender === "platform" ? "platform" : "" };
     let steps = [...(automation.steps || [])];
     if (remove) steps = steps.filter((item) => item.id !== step.id && item.parent !== step.id);
     else if (adding) { const at = top[index] ? steps.indexOf(top[index]) : steps.length; steps.splice(at, 0, { ...row, id: undefined }); }
@@ -354,15 +374,22 @@ function StepModal({ ws, automation, step, index, flow, onClose, onSaved }) {
           : draft.unit === "days" ? <label className="sm-field">At (optional)<input className="cw-input" type="time" value={draft.at || ""} onChange={set("at")} /></label> : <span />}
       </div>}
       <label className="sm-field">Short name (optional)<input className="cw-input" value={draft.label || ""} onChange={set("label")} maxLength={60} placeholder="Second try" /></label>
+      {draft.kind === "email" && <div className="sm-field"><span>Sent from</span>
+        <div className="cf-senders" role="radiogroup" aria-label="Sent from">
+          <label className="cf-choice" data-on={draft.sender !== "platform" || undefined}><input type="radio" name="sender" checked={draft.sender !== "platform"} onChange={() => setDraft((current) => ({ ...current, sender: "" }))} />
+            <span><b>Your mailbox</b><small>{own ? flow.email.sending_from || "Your connected email" : "Not connected yet: goes out as SalesMars mail until you connect Gmail or SMTP in Settings"}</small></span></label>
+          <label className="cf-choice" data-on={draft.sender === "platform" || undefined}><input type="radio" name="sender" checked={draft.sender === "platform"} onChange={() => setDraft((current) => ({ ...current, sender: "platform" }))} />
+            <span><b>SalesMars mail</b><small>Sent by SalesMars on your behalf; replies come to you</small></span></label>
+        </div></div>}
       {draft.kind === "email" && <label className="sm-field">Subject<input className="cw-input" value={draft.subject || ""} onChange={set("subject")} maxLength={200} /></label>}
       <label className="sm-field">{draft.kind === "call" ? "What the call is about" : "Message"}<textarea className="cw-input" rows={5} value={draft.message || ""} onChange={set("message")} maxLength={2000}
         placeholder={draft.kind === "call" ? "Ask if they still need help and book a time." : "Hi {{first_name}}, …"} /></label>
-      <p className="cf-note">Keep it short: one line of context, one question. You can use {"{{first_name}}"}, {"{{business}}"} and {"{{booking_link}}"}.{draft.kind === "whatsapp" ? " WhatsApp goes out from your connected WhatsApp number; without one you get the message ready to send yourself." : ""}</p>
+      <p className="cf-note">Keep it short: one line of context, one question. You can use {"{{first_name}}"}, {"{{business}}"} and {"{{booking_link}}"}.{draft.kind === "whatsapp" ? " The app does not send WhatsApp: when it is due you get the message ready to send from your phone, under Needs you." : ""}</p>
     </div> : <AgentTalk ws={ws} agent={agent} onChanged={onSaved} />}
   </Modal>;
 }
 
-function AutomationModal({ ws, automation, flow, onClose, onSaved }) {
+function AutomationModal({ ws, automation, flow, onClose, onSaved, onPlan }) {
   const agent = (flow.agents || []).find((row) => row.id === automation.agent?.agent_id);
   const [tab, setTab] = useState("about");
   const [busy, setBusy] = useState(false);
@@ -374,23 +401,11 @@ function AutomationModal({ ws, automation, flow, onClose, onSaved }) {
   const triggerText = { lead_added: "a new lead comes", meeting: "a meeting is booked", flow_ended: "a lead finished the new-lead follow-up without answering" }[automation.trigger?.type]
     || `a lead moves to ${(flow.stages || []).find((stage) => stage.key === automation.trigger?.stage)?.label || automation.trigger?.stage}`;
   return <Modal size="lg" title={automation.name} subtitle={`Starts when ${triggerText}. Stops when the lead answers.`} onClose={onClose} locked={busy}
-    footer={tab === "about" ? <><button type="button" className="cw-btn" onClick={onClose} disabled={busy}>Close</button><button type="button" className="cw-btn" data-kind={automation.enabled ? undefined : "primary"} onClick={toggle} disabled={busy}>{busy ? "Saving…" : automation.enabled ? "Switch off" : "Switch on"}</button></> : null}>
+    footer={tab === "about" ? <><button type="button" className="cw-btn" onClick={() => { onClose(); onPlan(); }} disabled={busy}>Plan with AI</button><span className="cf-grow" /><button type="button" className="cw-btn" onClick={onClose} disabled={busy}>Close</button><button type="button" className="cw-btn" data-kind={automation.enabled ? undefined : "primary"} onClick={toggle} disabled={busy}>{busy ? "Saving…" : automation.enabled ? "Switch off" : "Switch on"}</button></> : null}>
     {agent && <Tabs value={tab} onChange={setTab} items={[["about", "Steps"], ["teach", `Teach ${agent.name}`]]} />}
     {tab === "about" ? <ol className="cf-steps">{(automation.steps || []).filter((step) => !step.parent).map((step) => <li key={step.id}><span aria-hidden="true">{KIND_ICON[step.kind]}</span><div><b>{step.label || KIND[step.kind]}</b><small>{stepWhen(step, automation.trigger?.type)} · {KIND[step.kind]}</small></div></li>)}
       {!(automation.steps || []).length && <li className="cf-note">No steps yet. Use + on the canvas to add one.</li>}</ol>
       : <AgentTalk ws={ws} agent={agent} onChanged={onSaved} />}
-  </Modal>;
-}
-
-function NewAutomationModal({ ws, branch, onClose, onSaved }) {
-  const [busy, setBusy] = useState("");
-  const create = async (template) => {
-    setBusy(template);
-    try { await api.post(`/workspaces/${ws.id}/automations`, { template }); toast.success("Added. It stays off until you switch it on."); onSaved(); onClose(); }
-    catch (e) { fail(e); } finally { setBusy(""); }
-  };
-  return <Modal title="Add an automation" subtitle="Ready-made steps you can change. It starts switched off." onClose={onClose} locked={!!busy}>
-    <div className="cf-form">{(BRANCH_TEMPLATES[branch] || []).map((row) => <button key={row.template} type="button" className="cf-pick" onClick={() => create(row.template)} disabled={!!busy}>{busy === row.template ? "Adding…" : row.text}</button>)}</div>
   </Modal>;
 }
 
@@ -447,8 +462,8 @@ function Uses({ flow, selection, onConnect, onConnectCalendar }) {
   const calling = flow.calling || {};
   const rows = [];
   const voice = () => rows.push({ key: "voice", name: "Voice agent", ok: !!calling.voice?.ready, text: calling.voice?.ready ? `${calling.voice.agent_name || "Your voice agent"} places the calls` : "Not set up: calls cannot go out" });
-  const email = () => rows.push({ key: "email", name: "Email", ok: true, text: flow.email?.mode === "gmail" || flow.email?.mode === "smtp" ? `Sends from ${flow.email.sending_from || "your mailbox"}` : "Sends from SalesMars on your behalf" });
-  const whatsapp = () => rows.push({ key: "whatsapp", name: "WhatsApp", ok: true, text: "From your connected WhatsApp number, or ready for you to send" });
+  const email = () => rows.push({ key: "email", name: "Email", ok: true, text: flow.email?.own ? `Your mailbox ${flow.email.sending_from || ""}, or SalesMars mail where a step chooses it` : "SalesMars mail on your behalf (connect Gmail or SMTP to send as you)" });
+  const whatsapp = () => rows.push({ key: "whatsapp", name: "WhatsApp", ok: true, text: "Ready for you to send from your phone; it shows up under Needs you" });
   const calendar = () => rows.push({ key: "calendar", name: "Google Calendar", ok: !!flow.meeting?.calendar?.connected, text: flow.meeting?.calendar?.connected ? "Free times and Meet links" : "Not connected", connect: flow.meeting?.calendar?.connected ? null : onConnectCalendar });
   const kinds = selection.kind === "step" ? [selection.step.kind] : selection.kind === "automation" ? (selection.automation.steps || []).map((step) => step.kind) : [];
   if (selection.kind === "sources") (flow.sources || []).forEach((row) => rows.push({ key: row.key, name: row.label, ok: row.connected, text: row.connected ? `${row.leads_today} new today${row.how ? ` · ${row.how}` : ""}` : "Not set up", connect: row.connected || row.key === "manual" ? null : () => onConnect?.(row.key) }));
@@ -595,6 +610,7 @@ function NodePanel({ ws, base, flow, graph, selection, onClose, onEdit, onChange
         <div className="cf-tiles">
           <span data-kind="running"><b>{live.running || 0}</b>now</span><span data-kind="needs"><b>{live.needs || 0}</b>need you</span><span><b>{live.waiting || 0}</b>waiting</span>
         </div>
+        {data.health === "setup" && <p className="cf-fix" role="note">{data.fix || "This part needs setting up"}</p>}
         <section className="cf-psec"><h3>Right now</h3>{data.lines?.filter(Boolean).map((line, index) => <p key={index} className="cf-line" data-tone={line.tone || undefined}>{line.text || line}</p>)}
           {data.chip && <p className="cf-line">{data.chip.text}</p>}</section>
         {agent && <section className="cf-psec"><h3>Who does it</h3><div className="cf-who"><Face agent={agent} size={32} /><b>{agent.name}</b>
@@ -642,7 +658,7 @@ const readLayout = (wsId) => { try { return JSON.parse(window.localStorage.getIt
 const FIRST_VIEW = [{ id: "sources" }, { id: "calling" }, { id: "qualify" }, { id: "meeting" }, { id: "reminder" }];
 
 /** The canvas of how leads are handled: boxes from the real flow, a side panel for the open box, review mode and full screen. */
-export default function CrewFlow({ ws, base, flow, feed, error, reload, onConnect }) {
+export default function CrewFlow({ ws, base, flow, feed, error, reload, onConnect, strategist, onAskStrategist }) {
   const [dialog, setDialog] = useState(null);
   const [selection, setSelection] = useState(null);
   const [review, setReview] = useState(false);
@@ -686,12 +702,15 @@ export default function CrewFlow({ ws, base, flow, feed, error, reload, onConnec
     setDialog({ ...selection });
   };
   const needs = feed?.counts?.needs_you || 0;
+  const broken = graph ? graph.nodes.filter((node) => node.data?.health === "setup") : [];
   const ui = useMemo(() => ({ selected: nodeIdOf(selection), review }), [selection, review]);
 
   return <div className="cf-flowbox" data-full={full || undefined}>
     <div className="cf-toolbar" role="toolbar" aria-label="Flow tools">
-      <div className="cf-legend" aria-hidden="true"><span data-kind="running">Now</span><span data-kind="needs">Needs you</span><span data-kind="waiting">Waiting</span><span data-kind="off">Off</span></div>
+      <div className="cf-legend" aria-hidden="true"><span data-kind="ok">Working</span><span data-kind="setup">Needs set-up</span><span data-kind="running">Now</span><span data-kind="needs">Needs you</span><span data-kind="off">Off</span></div>
       <span className="cf-grow" />
+      {broken.length > 0 && <button type="button" className="cw-btn" data-size="sm" data-tone="setup" onClick={() => broken[0].data.onOpen()} title={broken.map((node) => `${node.data.title}: ${node.data.fix}`).join("\n")}>
+        {broken.length} part{broken.length === 1 ? "" : "s"} need set-up</button>}
       <button type="button" className="cw-btn" data-size="sm" aria-pressed={review} onClick={() => { setReview(!review); setSelection(null); }}>
         <ScanEye size={15} aria-hidden="true" /> Review{needs ? <span className="ct-badge">{needs}</span> : null}</button>
       <button type="button" className="cw-btn" data-size="sm" onClick={() => instance.current?.fitView({ padding: 0.12, duration: 300 })}>See everything</button>
@@ -715,13 +734,15 @@ export default function CrewFlow({ ws, base, flow, feed, error, reload, onConnec
         onConnect={onConnect} onConnectCalendar={connectCalendar} onSaved={saved} revision={revision} />}
       {graph && review && !selection && <ReviewList ws={ws} base={base} feed={feed} onChangeRow={setChange} onSaved={saved} />}
     </div>
+    {flow && <div className="fp-grid"><FollowUpPlan flow={flow} strategist={strategist} onPlan={(branch) => setDialog({ kind: "plan", branch })} onStrategist={onAskStrategist} /><StageRules flow={flow} /></div>}
     {dialog?.kind === "calling" && flow && <CallingModal ws={ws} flow={flow} onClose={() => setDialog(null)} onSaved={saved} />}
     {dialog?.kind === "meeting" && flow && <MeetingModal ws={ws} flow={flow} onClose={() => setDialog(null)} onSaved={saved} onConnectCalendar={connectCalendar} />}
     {dialog?.kind === "qualify" && flow && <QualifyModal flow={flow} base={base} onClose={() => setDialog(null)} />}
     {dialog?.kind === "sources" && flow && <SourcesModal flow={flow} onClose={() => setDialog(null)} onConnect={(key) => { setDialog(null); onConnect?.(key); }} />}
-    {dialog?.kind === "automation" && <AutomationModal ws={ws} flow={flow} automation={dialog.automation} onClose={() => setDialog(null)} onSaved={saved} />}
+    {dialog?.kind === "automation" && <AutomationModal ws={ws} flow={flow} automation={dialog.automation} onClose={() => setDialog(null)} onSaved={saved} onPlan={() => setDialog({ kind: "plan", automation: dialog.automation })} />}
     {(dialog?.kind === "step" || dialog?.kind === "add-step") && <StepModal ws={ws} flow={flow} automation={dialog.automation} step={dialog.step} index={dialog.index ?? 0} onClose={() => setDialog(null)} onSaved={saved} />}
-    {dialog?.kind === "new-automation" && <NewAutomationModal ws={ws} branch={dialog.branch} onClose={() => setDialog(null)} onSaved={saved} />}
+    {dialog?.kind === "plan" && <PlanWithAi ws={ws} automation={dialog.automation} branch={dialog.branch} onClose={() => setDialog(null)} onSaved={saved}
+      onManual={dialog.automation ? () => setDialog({ kind: "add-step", automation: dialog.automation, index: dialog.index ?? (dialog.automation.steps || []).filter((step) => !step.parent).length }) : undefined} />}
     {change && <FeedChangeModal ws={ws} flow={flow || { agents: [] }} row={change} onClose={() => setChange(null)} onSaved={saved} />}
   </div>;
 }

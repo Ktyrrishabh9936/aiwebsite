@@ -46,7 +46,7 @@ class World:
         async def workflow(db, ws_id):
             return {"enabled": workflow_enabled, "call_mode": "automatic"}
 
-        async def send(db, ws, to, subject, html, reply_to=None, to_owner=False):
+        async def send(db, ws, to, subject, html, reply_to=None, to_owner=False, sender="auto"):
             world.emails.append({"to": to, "subject": subject, "html": html})
             return {"sent": True}
 
@@ -521,8 +521,8 @@ def test_every_step_records_the_crew_agent_and_calls_go_out_in_its_name(monkeypa
         lead = await world.lead(created=NOW + timedelta(minutes=1), last_call_at=(NOW - timedelta(hours=3)).isoformat(), call_attempt_count=1)
         moment = NOW + timedelta(minutes=2)
         await automations.on_lead_event(world.db, world.ws_id, lead["_id"], "created", now=moment)
-        assert {doc.get("agent_name") for doc in world.db.automation_runs.docs} == {"Ping"}
+        assert {doc.get("agent_name") for doc in world.db.automation_runs.docs} == {"Follow-up agent"}
         assert {doc.get("agent_role") for doc in world.db.automation_runs.docs} == {"follow_up"}
         await world.tick(moment)
-        assert world.calls and world.calls[0]["brief"]["agent_name"] == "Ping" and world.calls[0]["crew_agent"]["agent_name"] == "Ping"
+        assert world.calls and world.calls[0]["brief"]["agent_name"] == "Follow-up agent" and world.calls[0]["crew_agent"]["agent_name"] == "Follow-up agent"
     run(scenario())
