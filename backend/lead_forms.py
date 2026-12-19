@@ -431,15 +431,12 @@ async def pick_assignee(db, form):
 
 
 async def find_duplicate(db, form, clean):
-    days = (form.get("defaults") or {}).get("dedupe_days", 30)
-    if not days:
+    """Someone already in the CRM (any age, phone in any format or email in any case) gets their existing lead updated.
+    A form whose owner set ``dedupe_days`` to 0 always makes a new lead."""
+    if not (form.get("defaults") or {}).get("dedupe_days", 30):
         return None
-    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
-    matches = [{"phone": clean["phone"]}, {"field_values.phone": clean["phone"]}]
-    if clean["email"]:
-        matches += [{"email": clean["email"]}, {"field_values.email": clean["email"]}]
-    return await db.crm_leads.find_one({"workspace_id": form["workspace_id"], "deleted_at": None, "is_test_lead": {"$ne": True},
-                                        "created_at": {"$gte": cutoff}, "$or": matches})
+    from lead_identity import find_person
+    return await find_person(db, form["workspace_id"], clean["phone"], clean["email"])
 
 
 async def notify_new_lead(db, form, lead_id, name):

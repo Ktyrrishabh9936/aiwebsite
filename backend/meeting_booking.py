@@ -330,13 +330,9 @@ async def free_slots(db, ws, page, start, end, now=None):
 
 # ---------------------------------------------------------------- booking
 async def find_lead(db, ws_id, phone, email):
-    matches = [{"phone": phone}, {"field_values.phone": phone}] if phone else []
-    if email:
-        matches += [{"email": email}, {"field_values.email": email}]
-    if not matches:
-        return None
-    return await db.crm_leads.find_one({"workspace_id": ws_id, "deleted_at": None, "is_test_lead": {"$ne": True}, "$or": matches},
-                                       sort=[("created_at", -1)])
+    """The person's existing lead (same phone in any format, or same email in any case), so no second lead is made."""
+    from lead_identity import find_person
+    return await find_person(db, ws_id, phone, email)
 
 
 def clean_contact(page, contact):

@@ -498,6 +498,8 @@ async def member_referral(ws_id: str, request: Request, body: dict = Body(...)):
         raise HTTPException(422, "Choose marketing or referral")
     person = await db.crm_sales_people.find_one({"workspace_id": ws_id, "_id": ObjectId(member["sales_person_id"])})
     lead = build_manual_lead(ws_id, {"trigger_ai_call": False, "field_values": {key: body.get(key, "") for key in ("full_name", "phone", "email")}}, await ensure_crm_settings(db, ws_id))
+    from crm import refuse_known_person
+    await refuse_known_person(db, ws_id, lead)
     lead["sales_assignment"] = {"introduced_by_id": member["sales_person_id"], "introduced_by_name": person["name"], "acquisition_channel": channel, f"{member['role']}_id": member["sales_person_id"], f"{member['role']}_name": person["name"]}
     property_id = body.get("property_id")
     if property_id:

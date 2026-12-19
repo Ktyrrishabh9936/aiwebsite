@@ -419,7 +419,7 @@ function CallStep({ wsId, user, zone, onBack, onDone }) {
       if (!canCall(state)) throw new Error(state?.trial?.status === "expired" ? (state.trial.ended_by === "calls" ? `You’ve used all ${state.trial.calls_total} free AI calls. Choose a plan and connect your own voice agent to keep calling.` : "Your free trial has ended. Choose a plan and connect your own voice agent to place calls.") : "AI calls aren’t available on this workspace yet. You can finish setup and connect a voice agent in Settings.");
       const number = `${dial}${digits}`;
       if (!leadId.current) {
-        const { data } = await api.post(`/workspaces/${wsId}/crm/leads`, { full_name: user?.name || "Test call", phone: number, trigger_ai_call: false });
+        const { data } = await api.post(`/workspaces/${wsId}/crm/leads`, { full_name: user?.name || "Test call", phone: number, trigger_ai_call: false, is_test_lead: true });
         leadId.current = data.id;
         await api.patch(`/workspaces/${wsId}/crm/leads/${data.id}/test-lead`, { is_test_lead: true }).catch(() => {});
       }

@@ -2498,12 +2498,10 @@ async def _start_qualification_call(db, ws_id, lead_id, request: Request, auto=F
 async def find_or_create_inbound_lead(db, ws_id, caller_phone):
     settings = await ensure_crm_settings(db, ws_id)
     normalized = normalize_phone(caller_phone)
-    docs = await db.crm_leads.find(lead_query(ws_id)).sort("updated_at", -1).to_list(5000)
-    for doc in docs:
-        values = doc.get("field_values") or {}
-        phone = normalize_phone(values.get("phone") or doc.get("phone"))
-        if phone and phone == normalized:
-            return decorate_lead(doc, settings), False
+    from lead_identity import find_person
+    known = await find_person(db, ws_id, normalized)
+    if known:
+        return decorate_lead(known, settings), False
     lead_doc = build_manual_lead(ws_id, {
         "field_values": {
             "phone": normalized,

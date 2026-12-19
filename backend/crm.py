@@ -1585,11 +1585,25 @@ async def crm_bootstrap(
     }
 
 
+async def refuse_known_person(db, ws_id, lead_doc):
+    """One person, one lead: adding someone who is already in the CRM (same phone or email) is refused with their name."""
+    from lead_identity import find_person
+    values = lead_doc.get("field_values") or {}
+    known = await find_person(db, ws_id, values.get("phone") or lead_doc.get("phone"), values.get("email") or lead_doc.get("email"))
+    if known:
+        name = (known.get("field_values") or {}).get("full_name") or known.get("full_name") or (known.get("field_values") or {}).get("phone") or "This person"
+        raise HTTPException(409, f"{name} is already in your CRM with this phone number or email. Open the existing lead instead of adding a new one.")
+
+
 @router.post("/leads")
 async def create_lead(ws_id: str, request: Request, body: dict = Body(...)):
     db = db_from(request)
     settings = await ensure_crm_settings(db, ws_id)
     lead_doc = build_manual_lead(ws_id, body, settings)
+    if body.get("is_test_lead") is True:   # the owner's own test call (onboarding): never counted as a real lead
+        lead_doc["is_test_lead"] = True
+    else:
+        await refuse_known_person(db, ws_id, lead_doc)
     if body.get("sales_assignment"):
         from sales_team import attribution
         lead_doc["sales_assignment"] = await attribution(db, ws_id, body["sales_assignment"])

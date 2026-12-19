@@ -49,6 +49,10 @@ def _compare(value, condition):
             if op == "$nin" and plain in target: return False
             if op == "$ne" and plain == target: return False
             if op == "$exists" and present != bool(target): return False
+            if op == "$regex":
+                import re
+                flags = re.I if "i" in str(condition.get("$options") or "") else 0
+                if not isinstance(plain, str) or not re.search(target, plain, flags): return False
             if op in {"$gt", "$gte", "$lt", "$lte"}:
                 if plain is None: return False
                 if op == "$gt" and not plain > target: return False
@@ -95,8 +99,13 @@ def apply(doc, update, inserting=False):
         current = get_path(doc, key)
         set_path(doc, key, (0 if current is MISSING else current) + value)
     for key, value in (update.get("$push") or {}).items():
-        current = get_path(doc, key)
-        set_path(doc, key, [*([] if current is MISSING else current), deepcopy(value)])
+        current = [] if get_path(doc, key) is MISSING else get_path(doc, key)
+        if isinstance(value, dict) and "$each" in value:   # {"$each": [...], "$slice": -n}
+            items = [*current, *deepcopy(value["$each"])]
+            cut = value.get("$slice")
+            set_path(doc, key, items[cut:] if isinstance(cut, int) and cut < 0 else items[:cut] if isinstance(cut, int) else items)
+        else:
+            set_path(doc, key, [*current, deepcopy(value)])
     for key, value in (update.get("$pull") or {}).items():
         current = get_path(doc, key)
         if isinstance(current, list):

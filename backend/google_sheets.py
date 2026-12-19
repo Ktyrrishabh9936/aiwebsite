@@ -704,10 +704,20 @@ async def import_sheet_row(db, ws_id, conn, headers, row, row_number, field_keys
     values, attribution = map_sheet_row(headers, row, conn.get("column_map", {}), field_keys)
     meta_id = attribution.get("meta_lead_id")
     row_key = meta_id or f"{conn['spreadsheet_id']}_{conn['sheet_name']}_{row_number}"
-    alternatives = [{"sheet_row_key": row_key}]
+    alternatives = [{"sheet_row_key": row_key}, {"merged_row_keys": row_key}]
     if meta_id:
         alternatives.insert(0, {"meta_lead_id": meta_id})
     existing = await db.crm_leads.find_one({"workspace_id": ws_id, "$or": alternatives})
+    if existing and row_key in (existing.get("merged_row_keys") or []) and existing.get("sheet_row_key") != row_key and existing.get("meta_lead_id") != meta_id:
+        return str(existing["_id"]), False   # a repeat enquiry already put on this person's lead
+    if not existing:
+        from lead_identity import came_back, find_person
+        known = await find_person(db, ws_id, values.get("phone"), values.get("email"))
+        if known:   # the same person enquired again (a new Meta form or sheet row): no second lead
+            await db.crm_leads.update_one({"_id": known["_id"], "workspace_id": ws_id}, {"$addToSet": {"merged_row_keys": row_key}})
+            await came_back(db, ws_id, known, "Meta ads" if meta_id else f"Google Sheet “{conn.get('sheet_name') or 'sheet'}”",
+                            name=values.get("full_name") or "", email=values.get("email") or "", detail=f"Row {row_number}")
+            return str(known["_id"]), False
     source = {"google_sheet_spreadsheet_id": conn["spreadsheet_id"],
               "google_sheet_name": conn["sheet_name"], "google_sheet_row_number": row_number}
     raw = dict(zip(headers, list(row) + [""] * max(0, len(headers) - len(row))))

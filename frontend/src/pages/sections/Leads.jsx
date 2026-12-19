@@ -201,16 +201,17 @@ export function ImportCsv({ base, fields, onClose, onDone }) {
     picked.text().then((text) => setFile({ name: picked.name, ...parseCsv(text) }));
   };
   const run = async () => {
-    const total = file.rows.length; let done = 0; let failed = 0;
-    setProgress({ done, failed, total });
+    const total = file.rows.length; let done = 0; let failed = 0; let known = 0;
+    setProgress({ done, failed, known, total });
     for (const row of file.rows) {
       const field_values = Object.fromEntries(mapping.map((field, index) => [field?.key, row[index]]).filter(([key, value]) => key && value));
-      try { await api.post(`${base}/leads`, { field_values, trigger_ai_call: callNow }); done += 1; } catch { failed += 1; }
-      setProgress({ done, failed, total });
+      // someone already in the CRM (same phone or email) is skipped, never added twice
+      try { await api.post(`${base}/leads`, { field_values, trigger_ai_call: callNow }); done += 1; } catch (e) { if (e.response?.status === 409) known += 1; else failed += 1; }
+      setProgress({ done, failed, known, total });
     }
     onDone();
   };
-  const finished = progress && progress.done + progress.failed === progress.total;
+  const finished = progress && progress.done + progress.failed + (progress.known || 0) === progress.total;
   return <div className="sm ld-veil" onMouseDown={(event) => { if (event.target === event.currentTarget && (!progress || finished)) onClose(); }}>
     <div className="ld-dialog" role="dialog" aria-modal="true" aria-labelledby="ld-import-title">
       <h2 id="ld-import-title">Import leads from a CSV file</h2>
@@ -221,7 +222,7 @@ export function ImportCsv({ base, fields, onClose, onDone }) {
         <ul className="ld-map">{file.headers.map((header, index) => <li key={`${header}${index}`}><span>{header}</span><span data-skip={!mapping[index] || undefined}>{mapping[index] ? `→ ${mapping[index].label}` : "not imported"}</span></li>)}</ul>
         <label className="ld-check"><input type="checkbox" checked={callNow} onChange={(event) => setCallNow(event.target.checked)} />Let the AI call each imported lead (uses AI calls)</label>
       </>}
-      {progress && <p className="ld-muted" role="status">{finished ? `Imported ${progress.done} of ${progress.total}.${progress.failed ? ` ${progress.failed} could not be saved (missing or invalid required fields).` : ""}` : `Importing… ${progress.done + progress.failed} of ${progress.total}`}</p>}
+      {progress && <p className="ld-muted" role="status">{finished ? `Imported ${progress.done} of ${progress.total}.${progress.known ? ` ${progress.known} already in your CRM, skipped.` : ""}${progress.failed ? ` ${progress.failed} could not be saved (missing or invalid required fields).` : ""}` : `Importing… ${progress.done + progress.failed + (progress.known || 0)} of ${progress.total}`}</p>}
       <div className="ld-dialog-actions">
         {(!progress || finished) && <button type="button" className="ld-btn" onClick={onClose}>{finished ? "Close" : "Cancel"}</button>}
         {file && !progress && <button type="button" className="ld-btn" data-kind="primary" disabled={!file.rows.length || !mapping.some(Boolean)} onClick={run}>Import {file.rows.length} lead{file.rows.length === 1 ? "" : "s"}</button>}
