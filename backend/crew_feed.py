@@ -19,7 +19,10 @@ router = APIRouter(prefix="/workspaces/{ws_id}/ai-crew", tags=["AI crew"])
 
 AGENT_FIELDS = ("agent_id", "agent_name", "agent_role")
 ACTION_PLANNED = ("scheduled", "awaiting_approval", "suggested")
-ACTION_RUNNING = ("running", "in_progress", "awaiting_admin")
+ACTION_RUNNING = ("running", "in_progress")
+ACTION_ASKS = ("awaiting_admin",)   # a lead asked for something on a call: it waits for the owner's answer, it is not running
+STUCK_MINUTES = 40                  # an active call or step with no news for this long is shown as "no result", not as running
+STUCK_TEXT = "No result came back"
 ACTION_FINISHED = ("done", "failed", "skipped", "cancelled")
 RUN_WAITING = ("scheduled",)
 RUN_RUNNING = ("running", "calling")
@@ -112,6 +115,28 @@ async def day_start_of(db, ws):
     return now, now.astimezone(zone).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc), zone
 
 
+def call_state(row, now):
+    """'live' while a call is really on, 'stuck' when its status still says active but nothing came back for
+    STUCK_MINUTES (the result never reached us), '' when it has finished."""
+    from plivo_calls import ACTIVE_CALL_SESSION_STATUSES
+    if row.get("status") not in ACTIVE_CALL_SESSION_STATUSES:
+        return ""
+    seen = parse(row.get("updated_at") or row.get("created_at"))
+    return "live" if not seen or now - seen < timedelta(minutes=STUCK_MINUTES) else "stuck"
+
+
+def action_state(row, now):
+    status = row.get("status")
+    if status in ACTION_PLANNED:
+        return "needs_you" if status in ("awaiting_approval", "suggested") else "upcoming"
+    if status in ACTION_ASKS:
+        return "needs_you"
+    if status in ACTION_RUNNING:
+        seen = parse(row.get("updated_at") or row.get("started_at") or row.get("scheduled_for"))
+        return "failed" if seen and now - seen > timedelta(minutes=STUCK_MINUTES) else "running"
+    return "done" if status == "done" else "failed" if status == "failed" else "skipped"
+
+
 def item(source, item_id, kind, state, at, lead_id="", name="", agent=None, title="", detail="", extra=None):
     agent = agent or {}
     return {"id": f"{source}:{item_id}", "source": source, "kind": kind, "state": state, "at": at, "lead_id": str(lead_id or ""), "lead_name": name,
@@ -132,12 +157,11 @@ def first_call_text(call):
 
 async def feed(db, ws_id, ws, days_ahead=7):
     """Done, running and upcoming work of the whole crew: today's past steps plus everything waiting for the next days."""
-    from plivo_calls import ACTIVE_CALL_SESSION_STATUSES
     now, day_start, _ = await day_start_of(db, ws)
     start, horizon = iso(day_start), iso(now + timedelta(days=days_ahead))
     sessions, scheduled_calls, runs, actions, meetings, automations, rova = await asyncio.gather(
         db.plivo_call_sessions.find({"workspace_id": ws_id, "created_at": {"$gte": start}},
-                                    {"lead_id": 1, "status": 1, "answered_at": 1, "created_at": 1, "crew_agent": 1, "call_brief": 1,
+                                    {"lead_id": 1, "status": 1, "answered_at": 1, "created_at": 1, "updated_at": 1, "crew_agent": 1, "call_brief": 1,
                                      "auto_triggered": 1, "engine_result.call_outcome": 1, "duration": 1}).sort("created_at", -1).to_list(300),
         db.crm_leads.find({"workspace_id": ws_id, "qualification_call.status": "scheduled", "deleted_at": {"$in": [None, ""]}},
                           {"field_values.full_name": 1, "full_name": 1, "qualification_call": 1}).to_list(300),
@@ -146,10 +170,10 @@ async def feed(db, ws_id, ws, days_ahead=7):
             {"status": {"$in": list(RUN_RUNNING)}},
             {"status": {"$in": list(RUN_FINISHED)}, "run_at": {"$gte": start, "$lte": iso(now)}}]}).to_list(500),
         db.ai_ops_actions.find({"workspace_id": ws_id, "$or": [
-            {"status": {"$in": [*ACTION_PLANNED, *ACTION_RUNNING]}, "scheduled_for": {"$lte": horizon}},
+            {"status": {"$in": [*ACTION_PLANNED, *ACTION_RUNNING, *ACTION_ASKS]}, "scheduled_for": {"$lte": horizon}},
             {"status": {"$in": list(ACTION_FINISHED)}, "updated_at": {"$gte": start}}]},
             {"lead_id": 1, "lead_name": 1, "kind": 1, "status": 1, "scheduled_for": 1, "completed_at": 1, "updated_at": 1, "agent_id": 1,
-             "agent_name": 1, "agent_role": 1, "purpose_label": 1, "reason": 1, "skip_reason": 1, "call_outcome": 1}).to_list(500),
+             "agent_name": 1, "agent_role": 1, "purpose_label": 1, "reason": 1, "skip_reason": 1, "call_outcome": 1, "started_at": 1}).to_list(500),
         db.ai_ops_meetings.find({"workspace_id": ws_id, "status": {"$in": list(MEETING_OPEN)}, "$or": [{"start": {"$gte": start, "$lte": horizon}}, {"start": None}]},
                                 {"lead_id": 1, "lead_name": 1, "status": 1, "start": 1, "source": 1, "created_at": 1}).to_list(200),
         db.automations.find({"workspace_id": ws_id}, {"name": 1, "steps": 1}).to_list(100),
@@ -160,9 +184,10 @@ async def feed(db, ws_id, ws, days_ahead=7):
         brief = row.get("call_brief") or {}
         agent = row.get("crew_agent") or (rova if row.get("auto_triggered") or not brief.get("agent_name") else {"agent_name": brief.get("agent_name")})
         outcome = (row.get("engine_result") or {}).get("call_outcome")
-        running = row.get("status") in ACTIVE_CALL_SESSION_STATUSES
-        state = "running" if running else "done" if row.get("answered_at") or outcome else "failed" if row.get("status") == "failed" else "done"
-        detail = "On the call now" if running else OUTCOME_TEXT.get(outcome) or ("Talked" if row.get("answered_at") else str(row.get("status") or "").replace("_", " ").capitalize())
+        live = call_state(row, now)
+        running = live == "live"
+        state = "running" if running else "failed" if live == "stuck" else "done" if row.get("answered_at") or outcome else "failed" if row.get("status") == "failed" else "done"
+        detail = "On the call now" if running else STUCK_TEXT if live == "stuck" else OUTCOME_TEXT.get(outcome) or ("Talked" if row.get("answered_at") else str(row.get("status") or "").replace("_", " ").capitalize())
         items.append(item("call", row["_id"], "call", state, row.get("created_at"), row.get("lead_id"), names.get(str(row.get("lead_id")), "Lead"), agent,
                           "AI call", detail))
     for row in scheduled_calls:
@@ -186,21 +211,30 @@ async def feed(db, ws_id, ws, days_ahead=7):
                           {"editable": state == "upcoming", "automation_id": row.get("automation_id")}))
     for row in actions:
         status = row.get("status")
-        state = ("needs_you" if status in ("awaiting_approval", "suggested") else "upcoming") if status in ACTION_PLANNED else \
-            "running" if status in ACTION_RUNNING else "done" if status == "done" else "failed" if status == "failed" else "skipped"
+        state = action_state(row, now)
         detail = row.get("purpose_label") or row.get("reason") or ""
+        if status in ACTION_ASKS:
+            detail = "The lead asked for something on a call: answer them"
+        elif status in ACTION_RUNNING and state == "failed":
+            detail = f"{detail} · {STUCK_TEXT}" if detail else STUCK_TEXT
         if state == "skipped" and row.get("skip_reason"):
             detail = f"{detail} · {row['skip_reason']}" if detail else row["skip_reason"]
         if state == "done" and row.get("call_outcome"):
             detail = f"{detail} · {OUTCOME_TEXT.get(row['call_outcome'], row['call_outcome'])}" if detail else OUTCOME_TEXT.get(row["call_outcome"], "")
         items.append(item("action", row["_id"], row.get("kind") or "task", state,
                           row.get("completed_at") if state in {"done", "failed", "skipped"} and row.get("completed_at") else row.get("scheduled_for") or row.get("updated_at"),
-                          row.get("lead_id"), row.get("lead_name") or "Lead", row, "", str(detail)[:200], {"editable": state in {"upcoming", "needs_you"}}))
+                          row.get("lead_id"), row.get("lead_name") or "Lead", row, "", str(detail)[:200],
+                          {"editable": state in {"upcoming", "needs_you"} and status in ACTION_PLANNED}))
     for row in meetings:
         needs = row.get("status") in ("proposed", "needs_time")
         items.append(item("meeting", row["_id"], "meeting", "needs_you" if needs else "upcoming", row.get("start") or row.get("created_at"),
                           row.get("lead_id"), row.get("lead_name") or "Lead", None, "Meeting",
                           "Waiting for your yes" if row.get("status") == "proposed" else "Needs a time" if row.get("status") == "needs_time" else "Booked"))
+    # Questions the crew asked the owner (how a meeting went, what a visitor wanted to know) wait for them too.
+    for row in await db.agent_questions.find({"workspace_id": ws_id, "status": "open"}).sort("created_at", -1).to_list(40):
+        items.append(item("question", row["_id"], "lead_request", "needs_you", row.get("updated_at") or row.get("created_at"), row.get("lead_id") or "",
+                          row.get("lead_name") or "", row, "Meeting outcome" if row.get("meeting_id") else "Question for you", row.get("question") or "",
+                          {"answerable": True}))
     order = {"running": 0, "needs_you": 1}
     items.sort(key=lambda row: (order.get(row["state"], 2), str(row.get("at") or "")))
     counts = {state: sum(row["state"] == state for row in items) for state in ("done", "running", "upcoming", "needs_you", "failed", "skipped")}
@@ -287,13 +321,22 @@ STAGE_NOTE = "The AI only moves a lead forward (New → Contacted → Qualified 
 
 
 async def stage_rows(db, ws_id, states):
-    """Every pipeline stage with how many leads sit in it now and the rule that moves leads into it."""
+    """Every pipeline stage with how many leads sit in it now, how many ever reached it (now or in their stage history),
+    how many of those later went to Lost, and the rule that moves leads into it."""
     alive = {"workspace_id": ws_id, "deleted_at": {"$in": [None, ""]}}
-    counts = await asyncio.gather(*(db.crm_leads.count_documents({**alive, "status": state["key"]}) for state in states))
+    keys = [state["key"] for state in states]
+    now_in = db.crm_leads.count_documents
+    counts = await asyncio.gather(*(now_in({**alive, "status": key}) for key in keys))
+    reached = await asyncio.gather(*(now_in({**alive, "$or": [{"status": key}, {"stage_history.to": key}]}) for key in keys))
+    dropped = await asyncio.gather(*(now_in({**alive, "status": "lost", "stage_history.to": key}) if key != "lost" else asyncio.sleep(0, 0) for key in keys))
+    total = await now_in(alive)
     rows = []
-    for state, count in zip(states, counts):
+    for state, count, ever, lost in zip(states, counts, reached, dropped):
         rule, by = STAGE_RULES.get(state["key"], ("You move leads here (or the AI Manager, when you ask it to).", "you"))
-        rows.append({"key": state["key"], "label": state.get("label") or state["key"], "count": count, "rule": rule, "by": by})
+        if by == "start":
+            ever = total   # every lead starts here
+        rows.append({"key": state["key"], "label": state.get("label") or state["key"], "count": count, "reached": max(ever, count), "dropped": lost or 0,
+                     "rule": rule, "by": by})
     return rows
 
 
@@ -304,14 +347,14 @@ async def flow(db, ws_id, ws):
     from connectors import connector_status
     from crm import ensure_crm_settings
     from managed_voice import voice_agent_state
-    from plivo_calls import ACTIVE_CALL_SESSION_STATUSES, ensure_calling_workflow_config
+    from plivo_calls import ensure_calling_workflow_config
     now, day_start, _ = await day_start_of(db, ws)
     start = iso(day_start)
     (agents, workflow, voice, channels, crm_settings, (sources, leads_today), sessions, waiting, next_call, qualified_rows,
      meetings, automations, run_stats, rova) = await asyncio.gather(
         ensure_agents(db, ws_id), ensure_calling_workflow_config(db, ws_id), voice_agent_state(db, ws_id), connector_status(db, ws_id),
         ensure_crm_settings(db, ws_id), source_rows(db, ws_id, start),
-        db.plivo_call_sessions.find({"workspace_id": ws_id, "created_at": {"$gte": start}}, {"status": 1, "answered_at": 1, "crew_agent": 1,
+        db.plivo_call_sessions.find({"workspace_id": ws_id, "created_at": {"$gte": start}}, {"status": 1, "answered_at": 1, "updated_at": 1, "crew_agent": 1,
                                                                                           "auto_triggered": 1, "call_brief.purpose": 1}).to_list(5000),
         db.crm_leads.count_documents({"workspace_id": ws_id, "qualification_call.status": "scheduled", "deleted_at": {"$in": [None, ""]}}),
         db.crm_leads.find_one({"workspace_id": ws_id, "qualification_call.status": "scheduled", "deleted_at": {"$in": [None, ""]}},
@@ -330,7 +373,7 @@ async def flow(db, ws_id, ws):
     # Calls: everything the voice agent placed today, and the first-call agent's share of it.
     placed = len(sessions)
     answered = sum(bool(row.get("answered_at")) for row in sessions)
-    running = sum(row.get("status") in ACTIVE_CALL_SESSION_STATUSES for row in sessions)
+    running = sum(call_state(row, now) == "live" for row in sessions)
     qualified = {"qualified": 0, "not_qualified": 0, "other": 0}
     for row in qualified_rows:
         key = row.get("qualification_status")
@@ -430,13 +473,13 @@ RUN_STATE = {"scheduled": "upcoming", "needs_you": "needs_you", "running": "runn
              "failed": "failed", "skipped": "skipped", "cancelled": "skipped"}
 
 
-def session_row(row, names, rova):
+def session_row(row, names, rova, now=None):
     outcome = (row.get("engine_result") or {}).get("call_outcome")
-    from plivo_calls import ACTIVE_CALL_SESSION_STATUSES
-    running = row.get("status") in ACTIVE_CALL_SESSION_STATUSES
+    live = call_state(row, now or datetime.now(timezone.utc))
+    running = live == "live"
     return {"lead_id": str(row.get("lead_id") or ""), "lead_name": names.get(str(row.get("lead_id")), "Lead"), "at": row.get("created_at"),
-            "state": "running" if running else "failed" if row.get("status") == "failed" else "done",
-            "text": "On the call now" if running else OUTCOME_TEXT.get(outcome) or ("Talked" if row.get("answered_at") else str(row.get("status") or "").replace("_", " ").capitalize()),
+            "state": "running" if running else "failed" if live == "stuck" or row.get("status") == "failed" else "done",
+            "text": "On the call now" if running else STUCK_TEXT if live == "stuck" else OUTCOME_TEXT.get(outcome) or ("Talked" if row.get("answered_at") else str(row.get("status") or "").replace("_", " ").capitalize()),
             "agent": (row.get("crew_agent") or rova or {}).get("agent_name") or ""}
 
 
@@ -459,7 +502,7 @@ async def node_runs(db, ws_id, ws, node, limit=40):
             call = lead.get("qualification_call") or {}
             rows.append({"lead_id": str(lead["_id"]), "lead_name": lead_name(lead), "at": call.get("scheduled_for"), "state": "upcoming",
                          "text": first_call_text(call), "agent": rova.get("agent_name") or "", "source": "first_call", "id": str(lead["_id"])})
-        sessions = await db.plivo_call_sessions.find({"workspace_id": ws_id}, {"lead_id": 1, "status": 1, "answered_at": 1, "created_at": 1, "crew_agent": 1,
+        sessions = await db.plivo_call_sessions.find({"workspace_id": ws_id}, {"lead_id": 1, "status": 1, "answered_at": 1, "created_at": 1, "updated_at": 1, "crew_agent": 1,
                                                                              "engine_result.call_outcome": 1}).sort("created_at", -1).to_list(limit)
         names = await lead_names(db, ws_id, [row.get("lead_id") for row in sessions])
         rows += [session_row(row, names, rova) for row in sessions]
@@ -544,11 +587,10 @@ async def lead_journey(db, ws_id, ws, lead_id):
     for row in sessions:
         result = row.get("engine_result") or {}
         outcome = result.get("call_outcome")
-        from plivo_calls import ACTIVE_CALL_SESSION_STATUSES
-        running = row.get("status") in ACTIVE_CALL_SESSION_STATUSES
+        live = call_state(row, now)
         summary = result.get("call_summary") or result.get("summary") or ""
-        add("call", row.get("created_at"), "running" if running else "failed" if row.get("status") == "failed" else "done",
-            "AI call" + (f" · {OUTCOME_TEXT.get(outcome)}" if OUTCOME_TEXT.get(outcome) else " · Talked" if row.get("answered_at") else ""),
+        add("call", row.get("created_at"), "running" if live == "live" else "failed" if live == "stuck" or row.get("status") == "failed" else "done",
+            "AI call" + (f" · {OUTCOME_TEXT.get(outcome)}" if OUTCOME_TEXT.get(outcome) else " · Talked" if row.get("answered_at") else f" · {STUCK_TEXT}" if live == "stuck" else ""),
             summary, (row.get("crew_agent") or rova).get("agent_name"), duration=row.get("duration"),
             recording=((row.get("callbacks") or {}).get("recording_url") or row.get("recording_url") or ""), node="calling")
     call = lead.get("qualification_call") or {}
@@ -580,14 +622,13 @@ async def lead_journey(db, ws_id, ws, lead_id):
             row.get("agent_name"), source="automation", id=str(row["_id"]), editable=state == "upcoming", node=f"step:{row.get('automation_id')}:{row.get('step_id')}")
     for row in actions:
         status = row.get("status")
-        state = ("needs_you" if status in ("awaiting_approval", "suggested") else "upcoming") if status in ACTION_PLANNED else \
-            "running" if status in ACTION_RUNNING else "done" if status == "done" else "failed" if status == "failed" else "skipped"
+        state = action_state(row, now)
         detail = row.get("purpose_label") or row.get("reason") or ""
         if row.get("call_outcome"):
             detail = " · ".join(part for part in (detail, OUTCOME_TEXT.get(row["call_outcome"], "")) if part)
         add(row.get("kind") or "task", row.get("completed_at") if state in ("done", "failed", "skipped") and row.get("completed_at") else row.get("scheduled_for") or row.get("created_at"),
             state, f"{STEP_KIND_TEXT.get(row.get('kind'), 'Step')} · AI plan", detail, row.get("agent_name"), source="action", id=str(row["_id"]),
-            editable=state in ("upcoming", "needs_you"), approvable=status == "awaiting_approval")
+            editable=state in ("upcoming", "needs_you") and status in ACTION_PLANNED, approvable=status == "awaiting_approval")
     for row in meetings:
         status = row.get("status")
         add("meeting", row.get("start") or row.get("created_at"), "needs_you" if status in ("proposed", "needs_time") else "upcoming" if status in MEETING_OPEN and parse(row.get("start")) and parse(row.get("start")) > now else "done",

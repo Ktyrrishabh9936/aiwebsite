@@ -31,7 +31,7 @@ function Kpis({ flow, feed, questions }) {
   const calls = flow.calling?.today || {};
   const tiles = [["New leads today", flow.leads_today || 0], ["Calls today", calls.placed || 0, `${calls.answered || 0} answered`],
     ["Happening now", counts.running || 0, null, counts.running ? "live" : undefined], ["Coming up · 7 days", counts.upcoming || 0],
-    ["Need you", (counts.needs_you || 0) + (questions?.open || 0), questions?.open ? `${questions.open} questions` : null, counts.needs_you || questions?.open ? "warn" : undefined]];
+    ["Need you", counts.needs_you || 0, questions?.open ? `${questions.open} question${questions.open === 1 ? "" : "s"} from your crew` : null, counts.needs_you ? "warn" : undefined]];
   return <div className="ct-kpis" aria-live="polite">{tiles.map(([label, value, sub, tone]) => <div key={label} className="ct-kpi" data-tone={tone}><b>{value}</b><span>{label}</span>{sub && <small>{sub}</small>}</div>)}</div>;
 }
 
@@ -90,7 +90,7 @@ export default function Crew() {
           onAskStrategist={strategist ? () => chatWith(strategist.id) : undefined}
           onConnect={(key) => navigate(`${base}/settings?source=${SOURCE_SETUP[key] || "sheet"}`)} />}
         {view === "timeline" && <CrewTimeline ws={ws} base={base} flow={flow} feed={feed} onChangeRow={setChange} onSaved={reload} />}
-        {view === "activity" && <CrewActivity ws={ws} team={team} feed={feed} flow={flow} onChange={setChange} />}
+        {view === "activity" && <CrewActivity ws={ws} team={team} feed={feed} flow={flow} onChange={setChange} onSaved={reload} />}
       </section>
       {change && <FeedChangeModal ws={ws} flow={flow || { agents: [] }} row={change} onClose={() => setChange(null)} onSaved={reload} />}
     </div>

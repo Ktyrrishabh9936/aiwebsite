@@ -110,3 +110,112 @@ def test_an_email_step_can_choose_salesmars_mail(monkeypatch):
     monkeypatch.setattr(connectors, "platform_smtp", lambda: {"host": "platform"})
     result = run(connectors.send_workspace_email(FakeDb(), {"_id": ObjectId(), "name": "Acme"}, "lead@example.com", "Hi", "<p>Hi</p>", sender="platform"))
     assert result == {"sent": True, "via": "platform", "error": ""} and used == ["platform"]    # the workspace mailbox was never touched
+
+
+def test_stage_badges_count_who_reached_each_stage_and_who_dropped_out(world):
+    import crew_feed
+    db, ws_id = world
+    states = [{"key": "new", "label": "New"}, {"key": "contacted", "label": "Contacted"}, {"key": "ai_qualified", "label": "Qualified"}, {"key": "lost", "label": "Lost"}]
+    db.crm_leads.docs += [{"_id": ObjectId(), "workspace_id": ws_id, "status": "new"},
+                          {"_id": ObjectId(), "workspace_id": ws_id, "status": "ai_qualified", "stage_history": [{"from": "new", "to": "contacted"}, {"from": "contacted", "to": "ai_qualified"}]},
+                          {"_id": ObjectId(), "workspace_id": ws_id, "status": "lost", "stage_history": [{"from": "new", "to": "contacted"}, {"from": "contacted", "to": "lost"}]}]
+    rows = {row["key"]: row for row in run(crew_feed.stage_rows(db, ws_id, states))}
+    assert (rows["new"]["reached"], rows["contacted"]["reached"], rows["contacted"]["count"], rows["contacted"]["dropped"]) == (3, 2, 0, 1)
+    assert (rows["ai_qualified"]["reached"], rows["ai_qualified"]["dropped"], rows["lost"]["dropped"]) == (1, 0, 0)
+
+
+def test_after_a_meeting_the_owner_is_asked_and_the_answer_goes_on_the_lead_and_replans_it(world, monkeypatch):
+    import ai_ops_meetings
+    import lead_plans
+    db, ws_id = world
+    ws = {"_id": ObjectId(ws_id), "name": "Acme", "owner_email": "owner@acme.test", "ai_ops": {"timezone": "Asia/Kolkata"}}
+    db.workspaces.docs.append(ws)
+    told, sent = [], []
+
+    async def tell_owner(db_, ws_, title, body, url, kind="approval"):
+        told.append((title, url))
+
+    async def send(db_, ws_, to, subject, html, **kwargs):
+        sent.append((to, subject))
+        return {"sent": True}
+
+    async def owner(db_, ws_, settings=None):
+        return "owner@acme.test"
+
+    monkeypatch.setattr(lead_plans, "tell_owner", tell_owner)
+    monkeypatch.setattr(ai_ops_meetings, "send_workspace_email", send)
+    monkeypatch.setattr(ai_ops_meetings, "owner_email", owner)
+    lead_id = ObjectId()
+    db.crm_leads.docs.append({"_id": lead_id, "workspace_id": ws_id, "status": "meeting", "field_values": {"full_name": "Asha"}})
+    meeting = {"_id": ObjectId(), "workspace_id": ws_id, "lead_id": str(lead_id), "lead_name": "Asha", "status": "confirmed", "start": NOW.isoformat()}
+    run(ai_ops_meetings.after_meeting(db, ws, meeting, NOW))
+    question = db.agent_questions.docs[0]
+    assert question["meeting_id"] == str(meeting["_id"]) and question["lead_id"] == str(lead_id) and question["agent_role"] == "strategist"
+    assert told[0][0].startswith("How did the meeting with Asha go?") and sent[0][1] == "How did the meeting with Asha go?"
+    assert (db.crm_leads.docs[0].get("ai_ops") or {}).get("plan_due") is None          # nothing is planned before the owner answers
+    # A day later the owner is reminded; after the third time the strategist plans with what it has.
+    from datetime import timedelta
+    for day in (1, 2, 3):
+        assert run(agent_questions.nudge_tick(db, NOW + timedelta(hours=24 * day + 1))) == 1
+    assert run(agent_questions.nudge_tick(db, NOW + timedelta(days=9))) == 0
+    assert db.crm_leads.docs[0]["ai_ops"]["plan_due"] == f"meeting:{meeting['_id']}"
+    db.crm_leads.docs[0]["ai_ops"]["plan_due"] = None
+    done = run(agent_questions.answer(db, ws_id, str(question["_id"]), "They want 20 seats from January; send the annual price."))
+    lead = db.crm_leads.docs[0]
+    assert done["lead_id"] == str(lead_id) and lead["ai_ops"]["meeting_outcome"].startswith("They want 20 seats")
+    assert lead["ai_ops"]["plan_due"] == f"meeting:{meeting['_id']}" and any("20 seats" in note.get("body", "") for note in lead.get("lead_notes") or [])
+    strategist = next(agent for agent in db.ai_agents.docs if agent.get("role") == "strategist")
+    assert not strategist.get("memory")      # a lead's story is kept on the lead, not in the agent's memory
+
+
+def test_late_plan_tells_the_owner_once(world, monkeypatch):
+    import lead_plans
+    from datetime import timedelta
+    db, ws_id = world
+    db.workspaces.docs.append({"_id": ObjectId(ws_id), "name": "Acme", "ai_ops": {"timezone": "Asia/Kolkata"}})
+    told, sent = [], []
+
+    async def tell_owner(db_, ws_, title, body, url, kind="approval"):
+        told.append((title, body, url))
+
+    async def send(db_, ws_, to, subject, html, **kwargs):
+        sent.append(subject)
+        return {"sent": True}
+
+    async def owner(db_, ws_, settings=None):
+        return "owner@acme.test"
+
+    monkeypatch.setattr(lead_plans, "tell_owner", tell_owner)
+    monkeypatch.setattr(ai_ops, "send_workspace_email", send)
+    monkeypatch.setattr(ai_ops, "owner_email", owner)
+    run_id = ObjectId()
+    db.ai_ops_runs.docs.append({"_id": run_id, "workspace_id": ws_id, "status": "completed", "approval": {"status": "pending"}, "created_at": (NOW - timedelta(hours=3)).isoformat()})
+    db.ai_ops_actions.docs += [{"_id": ObjectId(), "workspace_id": ws_id, "run_id": str(run_id), "status": "awaiting_approval", "kind": "call",
+                                "scheduled_for": (NOW - timedelta(minutes=minutes)).isoformat()} for minutes in (90, 5, -60)]
+    assert run(ai_ops.late_plans_tick(db, NOW)) == 1
+    assert run(ai_ops.late_plans_tick(db, NOW + timedelta(minutes=5))) == 0          # once per plan
+    assert told[0][0] == "Today’s plan is waiting for you" and told[0][1].startswith("1 of 3 steps are past their time")
+    assert told[0][2].endswith("/agents?view=activity") and sent and sent[0].startswith("Today’s plan is waiting for you")
+
+
+def test_daily_email_is_a_short_digest_not_a_list_of_leads():
+    from ai_ops_emails import daily_brief_email
+    ws = {"_id": ObjectId(), "name": "Acme"}
+    actions = [{"status": "awaiting_approval", "kind": "call", "lead_name": f"Lead {n}", "agent_name": "Calling agent", "scheduled_for": NOW.isoformat()} for n in range(12)]
+    actions += [{"status": "awaiting_approval", "kind": "email", "lead_name": "Mira", "agent_name": "Follow-up agent", "scheduled_for": NOW.isoformat()},
+                {"status": "suggested", "kind": "task", "lead_name": "Kiran"}]
+    run_doc = {"strategy": {"headline": "Call the warm leads", "summary": "Two proposals are open.", "focus": ["Arjun first"]}, "strategy_source": "ai",
+               "stats": {"stage_counts": {"New": 5, "Contacted": 3}}, "day": "2026-12-19"}
+    html = daily_brief_email(ws, run_doc, actions, [], "Asia/Kolkata", "https://x/approve", previous_stages={"New": 7, "Contacted": 1}, needs_you=2, questions=1)
+    assert "Lead 7" not in html and "Calling agent" in html and "12 calls" in html and "Follow-up agent" in html
+    assert "Since the last plan" in html and "-2" in html and "+2" in html
+    assert "Nothing in today’s plan runs until you approve it" in html and "Review and approve the plan" in html and "agents?view=activity" in html
+    assert "1 question from your crew" in html and "Kiran" in html
+
+
+def test_new_automations_use_email_where_the_templates_had_whatsapp(world):
+    db, ws_id = world
+    for template in ("new_lead", "meeting", "proposal", "won", "quiet"):
+        doc = run(automations.create(db, {"_id": ObjectId(ws_id)}, {"template": template}, now=NOW))
+        assert all(step["kind"] != "whatsapp" for step in doc["steps"]), template
+        assert all(step.get("subject") for step in doc["steps"] if step["kind"] == "email"), template

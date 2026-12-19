@@ -65,68 +65,98 @@ def _heading(text):
 ACTION_LABELS = {"call": "AI call", "email": "Email", "task": "For you", "lead_request": "Lead request"}
 
 
-def daily_brief_email(ws, run, actions, meetings, zone_name, approve_link=""):
+def crew_url(ws_id, view="activity"):
+    """The AI crew page in the new app (the daily plan lives in its Activity view)."""
+    return f"{frontend_url()}/app/w/{ws_id}/agents?view={view}"
+
+
+def _tiles(tiles):
+    """A row of big numbers (Gmail/Outlook safe table)."""
+    cells = "".join(f'<td align="center" style="padding:12px 6px;border:1px solid {SM["border"]};border-radius:10px;width:{100 // max(1, len(tiles))}%">'
+                    f'<div style="font-size:22px;line-height:28px;font-weight:700;color:{SM["text"]}">{esc(value)}</div>'
+                    f'<div style="font-size:12px;line-height:16px;color:{SM["muted"]}">{esc(label)}</div></td>' for label, value in tiles)
+    return f'<table role="presentation" cellspacing="6" cellpadding="0" style="width:100%;border-collapse:separate;margin:0 0 14px"><tr>{cells}</tr></table>'
+
+
+def _change(now, before):
+    if before is None:
+        return ""
+    diff = now - before
+    return "no change" if not diff else f"+{diff}" if diff > 0 else str(diff)
+
+
+def daily_brief_email(ws, run, actions, meetings, zone_name, approve_link="", previous_stages=None, needs_you=0, questions=0):
+    """The owner's morning digest: the numbers, where leads stand and what changed, what each agent does today and what
+    waits for the owner. Not a list of every lead: the full plan is one click away in the app."""
     strategy = run.get("strategy") or {}
     stats = run.get("stats") or {}
-    parts = [f'<p style="margin:0 0 14px">{esc(strategy.get("summary"))}</p>']
-    focus = [item for item in strategy.get("focus") or [] if item]
-    if focus:
-        parts.append(_heading("Today's focus"))
-        parts.append('<ul style="margin:0 0 14px;padding-left:20px">' + "".join(f'<li style="margin:0 0 6px">{esc(item)}</li>' for item in focus) + "</ul>")
-    stage_rows = [{"stage": label, "count": count} for label, count in (stats.get("stage_counts") or {}).items()]
-    if stage_rows:
-        parts.append(_heading("Where your leads stand"))
-        parts.append(_rows(stage_rows, [("Stage", lambda r: r["stage"]), ("Leads", lambda r: r["count"])]))
-    if strategy.get("pipeline_strategy"):
-        parts.append(_heading("Sales pipeline"))
-        parts.append(f'<p style="margin:0 0 14px">{esc(strategy["pipeline_strategy"])}</p>')
-    if strategy.get("customer_strategy"):
-        parts.append(_heading("Existing customers"))
-        parts.append(f'<p style="margin:0 0 14px">{esc(strategy["customer_strategy"])}</p>')
     planned = [a for a in actions if a["status"] in {"scheduled", "awaiting_approval"}]
     manual = [a for a in actions if a["status"] == "suggested"]
     waiting = any(a["status"] == "awaiting_approval" for a in planned)
-    columns = [("Time", lambda a: time_text(a.get("scheduled_for"), zone_name)),
-               ("Lead", lambda a: f"{a.get('lead_name')} · {a.get('stage_label')}" if a.get("stage_label") else a.get("lead_name")),
-               ("Action", lambda a: a.get("purpose_label") or ACTION_LABELS.get(a["kind"], a["kind"])), ("Why", lambda a: a.get("reason"))]
+    parts = []
+    if strategy.get("summary"):
+        parts.append(f'<p style="margin:0 0 14px">{esc(strategy.get("summary"))}</p>')
+    parts.append(_tiles([("Calls planned", sum(a["kind"] == "call" for a in planned)), ("Emails planned", sum(a["kind"] == "email" for a in planned)),
+                         ("Meetings coming", len(meetings)), ("Need you", len(manual) + needs_you + questions)]))
+    if waiting:
+        parts.append(f'<p style="margin:0 0 14px;padding:10px 12px;border-radius:8px;background:#FFF4DE;color:#5A3B00">Nothing in today’s plan runs until you approve it. '
+                     f'Steps whose time passes while you decide are moved to the next free slot.</p>')
+    focus = [item for item in strategy.get("focus") or [] if item][:4]
+    if focus:
+        parts.append(_heading("Today’s focus"))
+        parts.append('<ul style="margin:0 0 14px;padding-left:20px">' + "".join(f'<li style="margin:0 0 6px">{esc(item)}</li>' for item in focus) + "</ul>")
+    counts = stats.get("stage_counts") or {}
+    if counts:
+        before = previous_stages if isinstance(previous_stages, dict) else None
+        rows = [{"stage": label, "count": count, "change": _change(count, (before or {}).get(label, 0) if before is not None else None)} for label, count in counts.items()]
+        parts.append(_heading("Where your leads stand"))
+        columns = [("Stage", lambda r: r["stage"]), ("Leads", lambda r: r["count"])]
+        if before is not None:
+            columns.append(("Since the last plan", lambda r: r["change"]))
+        parts.append(_rows(rows, columns))
     if planned:
-        parts.append(_heading(f"Today's plan ({len(planned)} actions)"))
-        if waiting:
-            parts.append('<p style="margin:0 0 14px">Nothing below runs until you approve the plan. You can remove or change any action first.</p>')
         teams = {}
-        for action in planned:  # one block per agent, in the order the plan runs
+        for action in planned:
             teams.setdefault(action.get("agent_name") or "AI Manager", []).append(action)
+        parts.append(_heading("Your crew today"))
+        lines = []
         for name, items in teams.items():
-            parts.append(f'<p style="margin:16px 0 6px;font-weight:700;color:{SM["text"]}">{esc(name)} <span style="font-weight:400;color:{SM["muted"]}">· {len(items)} action{"s" if len(items) != 1 else ""}</span></p>')
-            parts.append(_rows(items[:25], columns))
-    if manual:
-        parts.append(_heading(f"For you and your team ({len(manual)})"))
-        parts.append(_rows(manual[:40], columns[1:]))
+            kinds = [f"{n} {word}{'s' if n != 1 else ''}" for word, n in (("call", sum(a["kind"] == "call" for a in items)), ("email", sum(a["kind"] == "email" for a in items))) if n]
+            lines.append(f'<li style="margin:0 0 6px"><b>{esc(name)}</b> · {esc(", ".join(kinds) or f"{len(items)} steps")}</li>')
+        parts.append('<ul style="margin:0 0 14px;padding-left:20px">' + "".join(lines) + "</ul>")
+    if manual or needs_you or questions:
+        parts.append(_heading("Waiting for you"))
+        items = []
+        if manual:
+            names = ", ".join(a.get("lead_name") or "a lead" for a in manual[:3])
+            items.append(f"{len(manual)} task{'s' if len(manual) != 1 else ''} for you and your team ({names}{'…' if len(manual) > 3 else ''})")
+        if needs_you:
+            items.append(f"{needs_you} lead question{'s' if needs_you != 1 else ''} or meeting{'s' if needs_you != 1 else ''} to answer")
+        if questions:
+            items.append(f"{questions} question{'s' if questions != 1 else ''} from your crew")
+        parts.append('<ul style="margin:0 0 14px;padding-left:20px">' + "".join(f'<li style="margin:0 0 6px">{esc(item)}</li>' for item in items) + "</ul>")
     if not (planned or manual):
         parts.append('<p style="margin:0 0 14px">No lead needs action today. I will check again tomorrow.</p>')
-    if stats.get("resting"):
-        parts.append(f'<p style="margin:0 0 14px;color:{SM["muted"]};font-size:13px">{esc(stats["resting"])} leads are left alone today because they have no current requirement or were already followed up enough.</p>')
-    if meetings:
-        parts.append(_heading("Upcoming meetings"))
-        parts.append(_rows(meetings[:20], [("When", lambda m: when_text(m.get("start"), zone_name)), ("Lead", lambda m: m.get("lead_name")),
-                                           ("Status", lambda m: str(m.get("status", "")).replace("_", " ").title())]))
     previous = run.get("previous_results") or {}
     if any(previous.values()):
-        parts.append(_heading("Since the last run"))
-        parts.append(f'<p style="margin:0 0 14px">{previous.get("calls", 0)} AI calls, {previous.get("emails", 0)} emails sent, '
-                     f'{previous.get("meetings", 0)} meetings arranged, {previous.get("failed", 0)} actions that could not be completed.</p>')
-    risks = [item for item in strategy.get("risks") or [] if item]
+        parts.append(_heading("Since the last plan"))
+        count = lambda n, one, many: f"{n} {one if n == 1 else many}"
+        parts.append('<p style="margin:0 0 14px">' + esc(f'{count(previous.get("calls", 0), "AI call", "AI calls")}, {count(previous.get("emails", 0), "email", "emails")} sent, '
+                     f'{count(previous.get("meetings", 0), "meeting", "meetings")} arranged, {count(previous.get("failed", 0), "step", "steps")} that could not be done.') + '</p>')
+    risks = [item for item in strategy.get("risks") or [] if item][:3]
     if risks:
         parts.append(_heading("Watch out for"))
         parts.append('<ul style="margin:0 0 14px;padding-left:20px">' + "".join(f'<li style="margin:0 0 6px">{esc(item)}</li>' for item in risks) + "</ul>")
     if run.get("strategy_source") != "ai":
         parts.append(f'<p style="margin:14px 0 0;color:{SM["muted"]};font-size:13px">The AI model was unavailable for this run, so this plan was built from your CRM rules only.</p>')
     title = strategy.get("headline") or f"Daily plan for {ws.get('name') or 'your business'}"
-    app_link = plan_url(str(ws["_id"]))
+    app_link = crew_url(str(ws["_id"]))
+    preheader = (f"{sum(a['kind'] == 'call' for a in planned)} calls and {sum(a['kind'] == 'email' for a in planned)} emails planned"
+                 + (" · waiting for your approval" if waiting else ""))
     if waiting:
-        parts.append(f'<p style="margin:14px 0 0;font-size:14px">To change an action, a lead or an email before approving, <a href="{esc(app_link)}" style="color:{SM["link"]}">edit the plan in the app</a>.</p>')
-        return _base_email(title[:120], f"Daily AI plan · {run.get('day', '')}", "".join(parts), "Review and approve the plan", approve_link or app_link)
-    return _base_email(title[:120], f"Daily AI plan · {run.get('day', '')}", "".join(parts), "Open today's plan", app_link)
+        parts.append(f'<p style="margin:14px 0 0;font-size:14px">Want to change a step, a lead or an email first? <a href="{esc(app_link)}" style="color:{SM["link"]}">Review the plan in the app</a>.</p>')
+        return _base_email(title[:120], f"Daily AI plan · {run.get('day', '')}", "".join(parts), "Review and approve the plan", approve_link or app_link, preheader=preheader)
+    return _base_email(title[:120], f"Daily AI plan · {run.get('day', '')}", "".join(parts), "Open today’s plan", app_link, preheader=preheader)
 
 
 def meeting_who(meeting):

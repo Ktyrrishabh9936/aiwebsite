@@ -344,3 +344,22 @@ def test_node_runs_list_real_leads_per_box(world):
     assert len(run(crew_feed.node_runs(db, ws_id, ws, "sources"))["items"]) == 2
     with pytest.raises(HTTPException):
         run(crew_feed.node_runs(db, ws_id, ws, "nope"))
+
+
+def test_a_call_with_no_result_and_a_lead_question_never_show_as_running(world):
+    db, ws, ws_id = world
+    run(ensure_agents(db, ws_id))
+    asha = lead(db, ws_id, "Asha")
+    dev = lead(db, ws_id, "Dev")
+    db.plivo_call_sessions.docs += [
+        {"_id": ObjectId(), "workspace_id": ws_id, "lead_id": str(asha["_id"]), "status": "started", "created_at": at(-300), "updated_at": at(-299)},   # result never came
+        {"_id": ObjectId(), "workspace_id": ws_id, "lead_id": str(dev["_id"]), "status": "in_progress", "created_at": at(-2), "updated_at": at(-1)}]
+    db.ai_ops_actions.docs.append({"_id": ObjectId(), "workspace_id": ws_id, "lead_id": str(dev["_id"]), "lead_name": "Dev", "kind": "lead_request",
+                                   "status": "awaiting_admin", "scheduled_for": at(-60), "updated_at": at(-60)})
+    items = run(crew_feed.feed(db, ws_id, ws))["items"]
+    calls = {row["lead_name"]: row for row in items if row["source"] == "call"}
+    assert calls["Asha"]["state"] == "failed" and calls["Asha"]["detail"] == "No result came back"
+    assert calls["Dev"]["state"] == "running"
+    ask = next(row for row in items if row["source"] == "action")
+    assert ask["state"] == "needs_you" and not ask["editable"] and "answer them" in ask["detail"]
+    assert run(crew_feed.flow(db, ws_id, ws))["calling"]["running"] == 1

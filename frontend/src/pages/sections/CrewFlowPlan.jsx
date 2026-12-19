@@ -99,7 +99,9 @@ export function StageRules({ flow }) {
     <h3 id="fp-stages-h">How leads move between stages</h3>
     <p className="cf-note">{stageFlow.note}</p>
     <ol className="fp-stages">{stageFlow.rows.map((row) => { const [by, tone] = BY[row.by] || BY.you;
-      return <li key={row.key} data-key={row.key}><div><b>{row.label}</b><span className="fp-count">{row.count}</span><span className="ca-tag" data-tone={tone}>{by}</span></div><p>{row.rule}</p></li>; })}</ol>
+      return <li key={row.key} data-key={row.key}><div><b>{row.label}</b><span className="fp-count" title="Leads here now">{row.count}</span><span className="ca-tag" data-tone={tone}>{by}</span></div>
+        {row.reached !== undefined && row.key !== "lost" && <p className="fp-badges"><span>{row.reached} reached</span>{row.dropped ? <span data-tone="bad">{row.dropped} later lost</span> : null}</p>}
+        <p>{row.rule}</p></li>; })}</ol>
   </section>;
 }
 
@@ -119,4 +121,16 @@ export function FollowUpPlan({ flow, strategist, onPlan, onStrategist }) {
         {onStrategist && <button type="button" className="cw-btn" data-size="sm" onClick={onStrategist}><Sparkles size={14} aria-hidden="true" /> Ask {strategist?.name || "the strategist"} to improve the flow</button>}</li>
     </ol>
   </section>;
+}
+
+/** One line above the canvas: every stage with how many leads are there now, how many ever reached it and how many of
+    those were lost later. */
+export function StageStrip({ flow }) {
+  const rows = flow?.stage_flow?.rows || [];
+  if (!rows.length) return null;
+  return <ol className="fp-strip" aria-label="Leads by stage">{rows.map((row) => <li key={row.key} data-key={row.key}>
+    <span className="fp-strip-label">{row.label}</span>
+    <b title="Here now">{row.count}</b>
+    {row.key !== "lost" && row.reached !== undefined && <small>{row.reached} reached{row.dropped ? <em> · {row.dropped} lost</em> : null}</small>}
+  </li>)}</ol>;
 }

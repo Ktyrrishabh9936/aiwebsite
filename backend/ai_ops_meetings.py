@@ -440,15 +440,25 @@ async def remind(db, ws, meeting, now):
 
 
 async def after_meeting(db, ws, meeting, now):
-    """After the meeting: the owner is asked how it went, and Orbit writes the next step (reviewed as the owner chose)."""
-    from lead_plans import tell_owner
+    """After the meeting the sales strategist asks the owner how it went (bell, push and email, then once a day until
+    answered). The answer is kept on the lead and the strategist plans the next step with it."""
+    from agent_questions import ask
+    from ai_agents import ensure_agents
+    from ai_ops_emails import crew_url, simple_email, when_text
     ws_id = str(ws["_id"])
-    await tell_owner(db, ws, f"How did the meeting with {meeting['lead_name']} go?", "Record the outcome on the lead so the next step fits.",
-                     f"/app/w/{ws_id}/leads/{meeting['lead_id']}", kind="info")
-    if ((ws.get("ai_ops") or {}).get("lead_plans") or "review") != "off" and ObjectId.is_valid(str(meeting["lead_id"])):
-        await db.crm_leads.update_one({"_id": ObjectId(meeting["lead_id"]), "workspace_id": ws_id, "deleted_at": None},
-                                      {"$set": {"ai_ops.plan_due": f"meeting:{meeting['_id']}"}})
-    await add_lead_note(db, ws_id, meeting["lead_id"], "The meeting time has passed. The owner was asked to record how it went.", "Meeting follow-up")
+    agents = await ensure_agents(db, ws_id)
+    strategist = next((agent for agent in agents if agent.get("role") == "strategist"), None) or (agents[0] if agents else None)
+    question = f"How did the meeting with {meeting['lead_name']} go? What was agreed, and what should happen next?"
+    asked = await ask(db, ws_id, strategist, question, context=f"Meeting on {when_text(meeting.get('start'), settings_of(ws)['timezone'])}.",
+                      source="meeting", lead={"id": meeting["lead_id"], "name": meeting["lead_name"]}, meeting_id=str(meeting["_id"]))
+    recipient = await owner_email(db, ws)
+    if recipient and asked:
+        await send_workspace_email(db, ws, recipient, f"How did the meeting with {meeting['lead_name']} go?",
+                                   simple_email(f"How did the meeting with {meeting['lead_name']} go?", "Meeting follow-up",
+                                                ["Tell your crew in a line or two: what they want, what was agreed, and what should happen next.",
+                                                 "Your answer is kept on the lead and the sales strategist plans the next step with it. Until you answer, nothing new is planned for this lead from the meeting."],
+                                                "Answer in the app", crew_url(ws_id, "team")), to_owner=True)
+    await add_lead_note(db, ws_id, meeting["lead_id"], "The meeting time has passed. The owner was asked how it went.", "Meeting follow-up")
 
 
 async def text_lead(db, ws, meeting, text):

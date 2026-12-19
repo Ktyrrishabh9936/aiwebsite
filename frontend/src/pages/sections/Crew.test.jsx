@@ -289,7 +289,7 @@ const FLOW = { now: "2026-12-19T10:00:00+00:00", leads_today: 12,
     steps: [{ id: "s1", kind: "email", offset_minutes: 60, subject: "Hi", message: "Hi {{first_name}}", label: "First email" }, { id: "s2", kind: "call", offset_minutes: 1440, message: "", label: "" }],
     stats: { waiting: 4, done_today: 2, next_at: "2026-12-19T12:00:00+00:00", steps: { s1: { waiting: 4 } } } }],
   stages: [{ key: "new", label: "New" }], email: { mode: "platform", sending_from: "", own: false },
-  stage_flow: { note: "The AI only moves a lead forward.", rows: [{ key: "new", label: "New", count: 3, rule: "Every new lead starts here.", by: "start" },
+  stage_flow: { note: "The AI only moves a lead forward.", rows: [{ key: "new", label: "New", count: 3, reached: 12, dropped: 2, rule: "Every new lead starts here.", by: "start" },
     { key: "lost", label: "Lost", count: 1, rule: "Moves here when you mark the lead as junk.", by: "you" }] } };
 const FEED = { items: [
   { id: "call_session:c1", source: "call_session", kind: "call", state: "running", at: "2026-12-19T09:58:00+00:00", lead_id: "l1", lead_name: "Meera", agent: { id: "a1", name: "Rova", role: "first_call" }, title: "First call", detail: "" },
@@ -556,4 +556,61 @@ test("the timeline groups many steps of one type into one pill that opens the li
   } finally {
     jest.useRealTimers();
   }
+});
+
+test("Activity: a plan waiting for a yes says how late it is and approves in one click; a crew question is answered right from the list", async () => {
+  jest.useFakeTimers({ now: new Date("2026-12-19T11:00:00Z"), doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] });
+  mockSearch = "view=activity";
+  const RUNS = [{ id: "r2", status: "completed", created_at: "2026-12-19T03:30:00+00:00", strategy: { headline: "Call the warm leads" }, action_counts: { calls: 2, emails: 0, awaiting_approval: 2 },
+    approval: { status: "pending", mode: "review" } }];
+  const feed = { items: [
+    { id: "action:x1", source: "action", kind: "call", state: "needs_you", at: "2026-12-19T05:00:00+00:00", lead_id: "l1", lead_name: "Asha", agent: { id: "a1", name: "Rova" }, title: "AI call", detail: "", editable: true },
+    { id: "action:x2", source: "action", kind: "call", state: "needs_you", at: "2026-12-19T15:00:00+00:00", lead_id: "l2", lead_name: "Dev", agent: { id: "a1", name: "Rova" }, title: "AI call", detail: "", editable: true },
+    { id: "question:q7", source: "question", kind: "lead_request", state: "needs_you", at: "2026-12-19T09:00:00+00:00", lead_id: "l3", lead_name: "Kavya", agent: { id: "a0", name: "Sales Strategist" },
+      title: "Meeting outcome", detail: "How did the meeting with Kavya go?", answerable: true }], counts: { needs_you: 3 } };
+  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-agents") ? TEAM : url.endsWith("/ai-crew/flow") ? FLOW : url.endsWith("/ai-crew/feed") ? feed : url.endsWith("/ai-ops/runs") ? RUNS : {} }));
+  api.post.mockResolvedValue({ data: { approved: 2, removed: 0 } });
+  try {
+    await act(async () => root.render(<Crew />));
+    await flush();
+    const wait = container.querySelector(".ca-wait");
+    expect(wait.textContent).toContain("2 steps wait for your yes. 1 is already past its time.");
+    await act(async () => button("Approve and run").click());
+    await flush();
+    expect(api.post).toHaveBeenCalledWith("/workspaces/w1/ai-ops/plan/approve", { skip: [] });
+    // The meeting question: Answer opens a box and saves on the lead.
+    await act(async () => button("Answer").click());
+    expect(document.querySelector(".md-box h2").textContent).toBe("Meeting outcome");
+    const box = document.querySelector(".md-box textarea");
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(box, "They want 20 seats."); box.dispatchEvent(new Event("input", { bubbles: true })); });
+    await act(async () => dialogButton("Answer").click());
+    await flush();
+    expect(api.post).toHaveBeenCalledWith("/workspaces/w1/ai-crew/questions/q7/answer", { answer: "They want 20 seats." });
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("Flow: stage badges show who reached each stage and who was lost; WhatsApp steps are marked manual and turn into emails in one click", async () => {
+  mockSearch = "view=flow";
+  const flow = { ...FLOW, automations: [{ ...FLOW.automations[0], steps: [...FLOW.automations[0].steps, { id: "s3", kind: "whatsapp", offset_minutes: 2880, message: "Hi {{first_name}}", label: "day 2" }] }] };
+  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-agents") ? TEAM : url.endsWith("/ai-crew/flow") ? flow : url.endsWith("/ai-crew/feed") ? FEED : {} }));
+  api.put.mockResolvedValue({ data: {} });
+  await act(async () => root.render(<Crew />));
+  await flush();
+  const strip = [...container.querySelectorAll(".fp-strip li")].map((node) => node.textContent);
+  expect(strip[0]).toBe("New312 reached · 2 lost");
+  expect(strip[1]).toBe("Lost1");
+  const whatsapp = container.querySelector('[data-testid="box-step-s3"]');
+  expect(whatsapp.getAttribute("data-health")).toBe("manual");
+  expect(whatsapp.textContent).toContain("WhatsApp · manual, you send it");
+  await act(async () => container.querySelector('[data-testid="box-automation-f1"] .cf-hit').click());
+  await act(async () => button("Change settings").click());
+  expect(document.querySelector(".cf-callout[data-tone=manual]").textContent).toContain("1 WhatsApp step is manual");
+  await act(async () => dialogButton("Make it an email").click());
+  await flush();
+  const [url, body] = api.put.mock.calls[0];
+  expect(url).toBe("/workspaces/w1/automations/f1");
+  expect(body.steps.map((step) => step.kind)).toEqual(["email", "call", "email"]);
+  expect(body.steps[2].subject).toBe("day 2");
 });

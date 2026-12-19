@@ -9,7 +9,13 @@ MISSING = object()
 
 def get_path(doc, path):
     current = doc
-    for part in path.split("."):
+    parts = path.split(".")
+    for index, part in enumerate(parts):
+        if isinstance(current, list) and not part.isdigit():
+            # Like Mongo, "items.key" on a list of objects matches any element's value.
+            values = [get_path(entry, ".".join(parts[index:])) for entry in current if isinstance(entry, dict)]
+            values = [value for value in values if value is not MISSING]
+            return values if values else MISSING
         if not isinstance(current, dict) or part not in current:
             return MISSING
         current = current[part]

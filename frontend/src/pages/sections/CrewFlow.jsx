@@ -10,7 +10,7 @@ import { Bone } from "../../components/Skeleton";
 import CrewCharacter, { tintFor } from "../../components/CrewCharacters";
 import { clock, FeedChangeModal, failToast } from "../../components/StepChange";
 import { AgentChat } from "./CrewChat";
-import { FollowUpPlan, PlanWithAi, StageRules } from "./CrewFlowPlan";
+import { FollowUpPlan, PlanWithAi, StageRules, StageStrip } from "./CrewFlowPlan";
 import "./CrewFlow.css";
 
 // Opens an agent's own page (set by the AI crew page), from a box's face or a dialog.
@@ -40,8 +40,9 @@ export function delayText(calling) {
 }
 
 // The steps an automation can really run (automations.KINDS on the server).
-const STEP_KINDS = [["email", "Email", "From your mailbox or SalesMars mail"], ["whatsapp", "WhatsApp", "Ready for you to send from your phone"], ["call", "AI call", "Your calling agent phones them"], ["notify", "Note for you", "A reminder in your bell"]];
-const HEALTH_TEXT = { ok: "Working", setup: "Set up", off: "Off" };
+// WhatsApp is last and marked manual: the app cannot send it, it only reminds you to send it from your phone.
+const STEP_KINDS = [["email", "Email", "From your mailbox or SalesMars mail"], ["call", "AI call", "Your calling agent phones them"], ["notify", "Note for you", "A reminder in your bell"], ["whatsapp", "WhatsApp · manual", "Not automatic: you get a reminder to send it from your phone"]];
+const HEALTH_TEXT = { ok: "Working", setup: "Set up", off: "Off", manual: "Manual" };
 
 const hoursText = (hours) => hours.map((h) => (h < 1 ? `${Math.round(h * 60)} min` : h < 24 ? `${h} h` : h === 24 ? "1 day" : `${h / 24} days`)).join(", ");
 
@@ -196,8 +197,8 @@ export function buildGraph(flow, open) {
       nodes.push({ id, type: "box", position: { x: x0 + COL * (index + 1), y }, data: {
         testid: `step-${step.id}`, nodeKey: `step:${automation.id}:${step.id}`, live: { running: per.running || 0, needs: per.needs_you || 0, waiting: per.waiting || 0 }, icon: KIND_ICON[step.kind], kicker: stepWhen(step, automation.trigger?.type), title: step.label || KIND[step.kind] || step.kind,
         label: `${KIND[step.kind]}: ${step.label || stepWhen(step, automation.trigger?.type)}`, tone: automation.enabled ? undefined : "off",
-        health: !automation.enabled ? "off" : step.kind === "call" && !voiceOk ? "setup" : "ok", fix: step.kind === "call" && !voiceOk ? "Set up the voice agent so this call can go out" : step.kind === "whatsapp" ? "You send this one: it shows up under Needs you" : "",
-        lines: [step.kind === "email" ? `Email · ${step.sender === "platform" || !flow.email?.own ? "SalesMars mail" : "your mailbox"}` : step.kind === "whatsapp" ? "WhatsApp · you send it" : KIND[step.kind], per.waiting ? `${per.waiting} waiting · next ${clock(per.next_at)}` : null, per.done_today ? `${per.done_today} done today` : null,
+        health: !automation.enabled ? "off" : step.kind === "call" && !voiceOk ? "setup" : step.kind === "whatsapp" ? "manual" : "ok", fix: step.kind === "call" && !voiceOk ? "Set up the voice agent so this call can go out" : step.kind === "whatsapp" ? "Not automatic: you send this WhatsApp by hand. Change it to an email to make it automatic." : "",
+        lines: [step.kind === "email" ? `Email · ${step.sender === "platform" || !flow.email?.own ? "SalesMars mail" : "your mailbox"}` : step.kind === "whatsapp" ? "WhatsApp · manual, you send it" : KIND[step.kind], per.waiting ? `${per.waiting} waiting · next ${clock(per.next_at)}` : null, per.done_today ? `${per.done_today} done today` : null,
           ...children.map((child) => ({ text: `${stepWhen(child)} → ${KIND[child.kind]}`, tone: "muted" }))],
         onOpen: () => open("step", { automation, step }) } });
       edge(previous, id, { onAdd: () => open("add-step", { automation, index }), addLabel: `Add a step before ${step.label || KIND[step.kind]}` });
@@ -254,6 +255,7 @@ export function buildGraph(flow, open) {
   edges.forEach((row) => {
     const target = healthOf[row.target];
     if (target === "setup" || healthOf[row.source] === "setup") row.style = { stroke: "var(--sm-error)", strokeDasharray: "6 4" };
+    else if (target === "manual") row.style = { stroke: "var(--sm-warning)", strokeDasharray: "3 5" };
     else if (target === "ok") row.style = { stroke: "color-mix(in srgb, var(--sm-success) 75%, transparent)" };
     else if (target === "off") row.style = { strokeDasharray: "4 4", opacity: 0.6 };
   });
@@ -393,6 +395,16 @@ function AutomationModal({ ws, automation, flow, onClose, onSaved, onPlan }) {
   const agent = (flow.agents || []).find((row) => row.id === automation.agent?.agent_id);
   const [tab, setTab] = useState("about");
   const [busy, setBusy] = useState(false);
+  const manual = (automation.steps || []).filter((step) => step.kind === "whatsapp");
+  // WhatsApp cannot go out on its own: turn those steps into emails with the same words (the subject is their label).
+  const toEmail = async () => {
+    setBusy(true);
+    try {
+      const steps = (automation.steps || []).map((step) => (step.kind === "whatsapp" ? { ...step, kind: "email", subject: step.subject || step.label || "A quick note from {{business}}", sender: "" } : step));
+      await api.put(`/workspaces/${ws.id}/automations/${automation.id}`, { steps });
+      toast.success(`${manual.length} WhatsApp step${manual.length === 1 ? " is" : "s are"} now email${manual.length === 1 ? "" : "s"}`); onSaved(); onClose();
+    } catch (e) { fail(e); } finally { setBusy(false); }
+  };
   const toggle = async () => {
     setBusy(true);
     try { await api.post(`/workspaces/${ws.id}/automations/${automation.id}/toggle`, { enabled: !automation.enabled }); toast.success(automation.enabled ? "Switched off. Waiting steps are cancelled." : "Switched on"); onSaved(); onClose(); }
@@ -403,6 +415,8 @@ function AutomationModal({ ws, automation, flow, onClose, onSaved, onPlan }) {
   return <Modal size="lg" title={automation.name} subtitle={`Starts when ${triggerText}. Stops when the lead answers.`} onClose={onClose} locked={busy}
     footer={tab === "about" ? <><button type="button" className="cw-btn" onClick={() => { onClose(); onPlan(); }} disabled={busy}>Plan with AI</button><span className="cf-grow" /><button type="button" className="cw-btn" onClick={onClose} disabled={busy}>Close</button><button type="button" className="cw-btn" data-kind={automation.enabled ? undefined : "primary"} onClick={toggle} disabled={busy}>{busy ? "Saving…" : automation.enabled ? "Switch off" : "Switch on"}</button></> : null}>
     {agent && <Tabs value={tab} onChange={setTab} items={[["about", "Steps"], ["teach", `Teach ${agent.name}`]]} />}
+    {tab === "about" && manual.length > 0 && <div className="cf-callout" data-tone="manual"><p>{manual.length} WhatsApp step{manual.length === 1 ? " is" : "s are"} manual: the app cannot send WhatsApp, so each one only reminds you to send it from your phone.</p>
+      <button type="button" className="cw-btn" data-kind="primary" disabled={busy} onClick={toEmail}>Make {manual.length === 1 ? "it an email" : "them emails"}</button></div>}
     {tab === "about" ? <ol className="cf-steps">{(automation.steps || []).filter((step) => !step.parent).map((step) => <li key={step.id}><span aria-hidden="true">{KIND_ICON[step.kind]}</span><div><b>{step.label || KIND[step.kind]}</b><small>{stepWhen(step, automation.trigger?.type)} · {KIND[step.kind]}</small></div></li>)}
       {!(automation.steps || []).length && <li className="cf-note">No steps yet. Use + on the canvas to add one.</li>}</ol>
       : <AgentTalk ws={ws} agent={agent} onChanged={onSaved} />}
@@ -441,6 +455,7 @@ export function Feed({ feed, agents, onChange, label = "What your crew is doing"
           {byName[row.agent.id] ? <Face agent={byName[row.agent.id]} size={28} /> : <span className="cf-icon" data-size="sm" aria-hidden="true">{icon(row.kind, 14)}</span>}
           <div><p><b>{row.agent.name || (row.source === "meeting" ? "You" : row.source === "automation" ? "Automation" : "AI")}</b> · {row.title} · {row.lead_name}</p><small>{clock(row.at)}{row.detail ? ` · ${row.detail}` : ""}</small></div>
           {row.editable && <button type="button" className="cw-text" onClick={() => onChange(row)}>Change</button>}
+          {row.answerable && <button type="button" className="cw-text" onClick={() => onChange(row)}>Answer</button>}
         </li>)}</ul></section>;
     })}
   </aside>;
@@ -642,7 +657,8 @@ function ReviewList({ ws, base, feed, onChangeRow, onSaved }) {
       : <ul className="cf-runs">{rows.map((row) => <li key={row.id} data-state="needs_you"><span className="cf-sdot" aria-hidden="true" />
         <div><p>{row.lead_id ? <Link to={`${base}/leads/${row.lead_id}`}>{row.lead_name}</Link> : row.lead_name}<small> · {row.title}</small></p><small>{row.detail}{row.agent?.name ? ` · ${row.agent.name}` : ""}</small></div>
         <span className="cf-row-actions">{row.source === "action" && <button type="button" className="cw-btn" data-size="sm" data-kind="primary" disabled={busy === row.id} onClick={() => approve(row)}>{busy === row.id ? "…" : "Approve"}</button>}
-          {row.editable && <button type="button" className="cw-text" onClick={() => onChangeRow(row)}>Change</button>}</span></li>)}</ul>}</div>
+          {row.editable && <button type="button" className="cw-text" onClick={() => onChangeRow(row)}>Change</button>}
+          {row.answerable && <button type="button" className="cw-btn" data-size="sm" data-kind="primary" onClick={() => onChangeRow(row)}>Answer</button>}</span></li>)}</ul>}</div>
   </aside>;
 }
 
@@ -706,11 +722,12 @@ export default function CrewFlow({ ws, base, flow, feed, error, reload, onConnec
   const ui = useMemo(() => ({ selected: nodeIdOf(selection), review }), [selection, review]);
 
   return <div className="cf-flowbox" data-full={full || undefined}>
+    {flow && <StageStrip flow={flow} />}
     <div className="cf-toolbar" role="toolbar" aria-label="Flow tools">
-      <div className="cf-legend" aria-hidden="true"><span data-kind="ok">Working</span><span data-kind="setup">Needs set-up</span><span data-kind="running">Now</span><span data-kind="needs">Needs you</span><span data-kind="off">Off</span></div>
+      <div className="cf-legend" aria-hidden="true"><span data-kind="ok">Working</span><span data-kind="setup">Needs set-up</span><span data-kind="manual">Manual</span><span data-kind="running">Now</span><span data-kind="needs">Needs you</span><span data-kind="off">Off</span></div>
       <span className="cf-grow" />
       {broken.length > 0 && <button type="button" className="cw-btn" data-size="sm" data-tone="setup" onClick={() => broken[0].data.onOpen()} title={broken.map((node) => `${node.data.title}: ${node.data.fix}`).join("\n")}>
-        {broken.length} part{broken.length === 1 ? "" : "s"} need set-up</button>}
+        {broken.length === 1 ? "1 part needs set-up" : `${broken.length} parts need set-up`}</button>}
       <button type="button" className="cw-btn" data-size="sm" aria-pressed={review} onClick={() => { setReview(!review); setSelection(null); }}>
         <ScanEye size={15} aria-hidden="true" /> Review{needs ? <span className="ct-badge">{needs}</span> : null}</button>
       <button type="button" className="cw-btn" data-size="sm" onClick={() => instance.current?.fitView({ padding: 0.12, duration: 300 })}>See everything</button>

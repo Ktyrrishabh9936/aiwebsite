@@ -260,6 +260,17 @@ def meeting_steps():
     ]
 
 
+def automatic_only(steps):
+    """Ready-made steps without WhatsApp: the app cannot send WhatsApp (the owner sends it by hand), so a new automation
+    uses an email in its place. The owner can still add a WhatsApp step on purpose."""
+    out = []
+    for row in steps:
+        if row["kind"] == "whatsapp":
+            row = {**row, "kind": "email", "subject": row.get("subject") or "A quick note from {{business}}"}
+        out.append(row)
+    return out
+
+
 TEMPLATES = {
     "new_lead": {"name": "New lead — no response", "trigger": {"type": "lead_added"}, "summary": "Balanced · 10 touches over 14 days",
                  "steps": lambda: NEW_LEAD["balanced"]()},
@@ -454,8 +465,8 @@ def apply_suggestion(doc, name, step_id=""):
     reminders = [row for row in steps if row.get("anchor") == "meeting" and not row.get("parent") and row["kind"] in ("email", "whatsapp") and row["offset_minutes"] < 0]
     keep = [row for row in steps if row not in reminders]
     spread = [step("email", -DAY, "Hi {{first_name}}, a reminder: you’re meeting {{owner}} tomorrow at {{meeting_time}}. {{join_link}}", "24 h", anchor="meeting", subject="Tomorrow at {{meeting_time}}"),
-              step("whatsapp", -60, "See you at {{meeting_time}} today with {{owner}}. {{join_link}}", "1 h before", anchor="meeting"),
-              step("whatsapp", -10, "Starting in 10 minutes. {{join_link}}", "10 min", anchor="meeting")]
+              step("email", -60, "See you at {{meeting_time}} today with {{owner}}. {{join_link}}", "1 h before", anchor="meeting", subject="Today at {{meeting_time}}"),
+              step("email", -10, "Starting in 10 minutes. {{join_link}}", "10 min", anchor="meeting", subject="Starting in 10 minutes")]
     first = [row for row in keep if row.get("anchor") != "meeting" and not row.get("parent")]
     rest = [row for row in keep if row not in first]
     return [*first, *spread, *rest]
@@ -1109,7 +1120,7 @@ async def create(db, ws, body, now=None):
         if trigger["type"] == "stage":
             trigger["stage"] = resolve_stage(trigger["stage"], states)
         persistence = body.get("persistence") if template == "new_lead" and body.get("persistence") in NEW_LEAD else None
-        steps = NEW_LEAD[persistence]() if persistence else item["steps"]()
+        steps = automatic_only(NEW_LEAD[persistence]() if persistence else item["steps"]())
         name, summary = item["name"], f"{PERSISTENCE[persistence].split(' · ')[0]} · {summary_text(steps)}" if persistence else item["summary"]
     doc = {"workspace_id": ws_id, "name": str(body.get("name") or name).strip()[:80] or name, "template": template, "trigger": trigger,
            "steps": clean_steps(steps, trigger["type"]), "summary": summary, "enabled": False, "enabled_at": None,
@@ -1336,7 +1347,7 @@ Each step: {"id": keep the given id for steps you keep, "" for new ones, "kind":
 Timing: for a meeting automation use anchor "meeting" with negative minutes before the start (-60 = 1 h before) and anchor "enrol" with 0 for "at booking";
 otherwise minutes after the lead entered the flow (1440 = day 1) with "at" for a time of day. A branch has a parent and condition call_answered or call_not_answered.
 Tokens allowed in text: {{first_name}} {{owner}} {{business}} {{meeting_day}} {{meeting_time}} {{join_link}} {{booking_link}}.
-Change only what the owner asked for. WhatsApp steps are sent by the owner by hand; never promise the app sends them. Never invent prices or facts about the business."""
+Change only what the owner asked for. The app cannot send WhatsApp: a WhatsApp step only reminds the owner to send it by hand, so never add a WhatsApp step unless the owner asks for WhatsApp by name (use an email instead), and never promise the app sends it. Never invent prices or facts about the business."""
 
 
 @router.post("/{automation_id}/assist")

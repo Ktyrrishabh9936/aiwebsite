@@ -35,7 +35,38 @@ export async function changeStep(wsId, row, { at, agentId, skip } = {}) {
 
 export const DOER_ROLES = ["first_call", "follow_up", "proposal", "custom"];
 
-export function FeedChangeModal({ ws, row, flow, onClose, onSaved }) {
+/** A question the crew asked (how a meeting went, what a visitor wanted): answer it here. */
+function AnswerModal({ ws, row, onClose, onSaved }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const id = row.id.slice("question:".length);
+  const send = async (dismiss) => {
+    if (!dismiss && !text.trim()) { toast.error("Write the answer first"); return; }
+    setBusy(true);
+    try {
+      await api.post(`/workspaces/${ws.id}/ai-crew/questions/${id}/${dismiss ? "dismiss" : "answer"}`, dismiss ? {} : { answer: text.trim() });
+      toast.success(dismiss ? "Removed" : row.lead_id ? "Saved on the lead. The sales strategist plans the next step with it." : "Your crew will use this from now on");
+      onSaved(); onClose();
+    } catch (e) { failToast(e); } finally { setBusy(false); }
+  };
+  return <Modal title={row.title} subtitle={row.lead_name ? `${row.lead_name}${row.agent?.name ? ` · asked by ${row.agent.name}` : ""}` : row.agent?.name} onClose={onClose} locked={busy}
+    footer={<><button type="button" className="cw-text" onClick={() => send(true)} disabled={busy}>Not needed</button><span className="cf-grow" />
+      <button type="button" className="cw-btn" onClick={onClose} disabled={busy}>Cancel</button>
+      <button type="button" className="cw-btn" data-kind="primary" onClick={() => send(false)} disabled={busy || !text.trim()}>{busy ? "Saving…" : "Answer"}</button></>}>
+    <div className="cf-form">
+      <p className="ct-q-text">{row.detail}</p>
+      <label className="sm-field">Your answer<textarea className="cw-input" rows={4} maxLength={1500} value={text} onChange={(event) => setText(event.target.value)}
+        placeholder={row.title === "Meeting outcome" ? "What they want, what was agreed, what should happen next…" : "Your answer…"} /></label>
+    </div>
+  </Modal>;
+}
+
+export function FeedChangeModal(props) {
+  if (props.row.source === "question") return <AnswerModal {...props} />;
+  return <StepChangeModal {...props} />;
+}
+
+function StepChangeModal({ ws, row, flow, onClose, onSaved }) {
   const local = (value) => { const at = value ? new Date(value) : new Date(); const pad = (n) => String(n).padStart(2, "0"); return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`; };
   const [when, setWhen] = useState(local(row.at));
   const [agentId, setAgentId] = useState(row.agent?.id || "");

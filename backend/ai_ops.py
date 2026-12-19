@@ -901,7 +901,15 @@ async def advance_run(db, run_id, deadline):
                 pending = (run.get("approval") or {}).get("status") == "pending"
                 subject = f"{'Approve today’s plan: ' if pending else ''}{(run.get('strategy') or {}).get('headline') or 'Your daily AI plan'} · {ws.get('name') or 'AI Manager'}"
                 link = plan_link(run, now) if pending else ""
-                report = {**await send_workspace_email(db, ws, recipient, subject, daily_brief_email(ws, run, actions, meetings, settings["timezone"], link), to_owner=True), "to": recipient}
+                # The digest compares stages with the last plan and counts what waits for the owner; never a list of every lead.
+                before = await db.ai_ops_runs.find_one({"workspace_id": run["workspace_id"], "_id": {"$ne": run_id}, "status": "completed"},
+                                                       {"stats.stage_counts": 1}, sort=[("created_at", -1)])
+                needs_you = await db.ai_ops_actions.count_documents({"workspace_id": run["workspace_id"], "status": "awaiting_admin"})
+                questions = await db.agent_questions.count_documents({"workspace_id": run["workspace_id"], "status": "open"})
+                html_body = daily_brief_email(ws, run, actions, meetings, settings["timezone"], link,
+                                              previous_stages=((before or {}).get("stats") or {}).get("stage_counts") if before else None,
+                                              needs_you=needs_you, questions=questions)
+                report = {**await send_workspace_email(db, ws, recipient, subject, html_body, to_owner=True), "to": recipient}
             from models import Notification
             waiting = (run.get("approval") or {}).get("status") == "pending"
             from notifications_store import add_notification; await add_notification(db, Notification(workspace_id=run["workspace_id"], kind="info",
@@ -1408,6 +1416,8 @@ async def tick(db, now=None, budget_seconds=20):
         summary["owner_calls"] = await lead_plans.owner_calls_tick(db, now, deadline, scope)
         import ai_ops_meetings
         summary["meeting_follow_ups"] = await ai_ops_meetings.follow_ups_tick(db, now, deadline, scope)
+        import agent_questions
+        summary["meeting_questions"] = await agent_questions.nudge_tick(db, now, scope)
     except Exception:
         logger.exception("meeting work failed")
     try:
@@ -1416,8 +1426,53 @@ async def tick(db, now=None, budget_seconds=20):
             summary["lead_plans_rewritten"] = await lead_plans.rewrite_template_plans(db, now, deadline, plan_ids)
     except Exception:
         logger.exception("lead plans tick failed")
+    try:
+        summary["late_plans"] = await late_plans_tick(db, now, scope)
+    except Exception:
+        logger.exception("late plans tick failed")
     await sweep(db, now)
     return summary
+
+
+LATE_MINUTES = 30   # a waiting plan's first step this late starts the reminder
+
+
+async def late_plans_tick(db, now, scope=None):
+    """Today's plan waits for the owner's yes while its steps' times pass: tell them once (bell, push and email) so
+    the plan does not silently miss its day. Returns how many owners were told."""
+    from ai_ops_emails import crew_url, simple_email
+    from lead_plans import tell_owner
+    query = {"approval.status": "pending", "status": "completed", "late_told_at": {"$in": [None]},
+             "created_at": {"$gte": (now - timedelta(hours=20)).isoformat()}}
+    if scope:
+        query["workspace_id"] = {"$in": scope}
+    told = 0
+    for run in await db.ai_ops_runs.find(query, {"workspace_id": 1}).to_list(20):
+        late = await db.ai_ops_actions.count_documents({"workspace_id": run["workspace_id"], "run_id": str(run["_id"]), "status": "awaiting_approval",
+                                                        "scheduled_for": {"$lte": (now - timedelta(minutes=LATE_MINUTES)).isoformat()}})
+        if not late:
+            continue
+        claimed = await db.ai_ops_runs.update_one({"_id": run["_id"], "late_told_at": {"$in": [None]}}, {"$set": {"late_told_at": now.isoformat()}})
+        if not claimed.modified_count:
+            continue
+        ws = await db.workspaces.find_one({"_id": ObjectId(run["workspace_id"])}) if ObjectId.is_valid(run["workspace_id"]) else None
+        if not ws:
+            continue
+        waiting = await db.ai_ops_actions.count_documents({"workspace_id": run["workspace_id"], "run_id": str(run["_id"]), "status": "awaiting_approval"})
+        title = "Today’s plan is waiting for you"
+        body = f"{late} of {waiting} steps are past their time. Nothing runs until you approve; late steps move to the next free slot."
+        try:
+            await tell_owner(db, ws, title, body, f"/app/w/{run['workspace_id']}/agents?view=activity", kind="approval")
+            recipient = await owner_email(db, ws)
+            if recipient:
+                await send_workspace_email(db, ws, recipient, f"{title} · {ws.get('name') or 'SalesMars'}",
+                                           simple_email(title, "Daily AI plan", [body, "Approve it as it is, or open it to change or remove steps first. "
+                                                                                 "To let plans run without waiting for you, switch approval off on the Activity page."],
+                                                        "Review today’s plan", crew_url(run["workspace_id"])), to_owner=True)
+            told += 1
+        except Exception:
+            logger.exception("late_plan_notice_failed workspace=%s", run["workspace_id"])
+    return told
 
 
 async def ai_ops_loop(db):

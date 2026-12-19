@@ -195,6 +195,7 @@ PLAN_SYSTEM = (
     "or is a task for the owner (channel \"task\", agent null). after_hours is the delay from now (0 to 168). "
     "Never plan a call sooner than 20 hours after the call that just finished unless the lead asked for a callback at a stated time. "
     "Plan a call only when can_call is true and an email only when can_email is true. When meeting_in_progress is true plan no calls. "
+    "meeting_outcome and owner_answer are what the business owner said about this lead (how the meeting went, what was agreed): they come first, plan around them. "
     "A step that needs the owner's decision (price, discount, documents, special terms) must be a task. "
     "Every call step needs talking_points that make this call different from the first one. Every email step needs email_subject and a complete email_body "
     "signed with the business name. Never invent prices, dates or promises. "
@@ -294,6 +295,8 @@ async def lead_facts(db, ws, lead, now):
         "meeting_in_progress": bool(meeting), "meeting_at": (meeting or {}).get("start"),
         "callback_in_hours": max(0, round((callback - now).total_seconds() / 3600, 1)) if callback and now - timedelta(hours=1) < callback < now + timedelta(days=7) else None,
         "last_conversation": clean(call.get("summary") or lead.get("conversation_summary") or summary.get("latest_summary"), 900),
+        # What the owner told the crew about this lead: how the meeting went, or an answer to the crew's question.
+        "meeting_outcome": clean((lead.get("ai_ops") or {}).get("meeting_outcome"), 1200), "owner_answer": clean((lead.get("ai_ops") or {}).get("owner_answer"), 900),
         "transcript_tail": str(call.get("transcript") or "")[-3500:],
         "answers": {clean(key, 60): clean(value, 200) for key, value in list(answers.items())[:14]},
         "still_to_discuss": [clean(item, 160) for item in (summary.get("pending_discussion") or [])[:5]],
