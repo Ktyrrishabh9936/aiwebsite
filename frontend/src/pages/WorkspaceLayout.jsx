@@ -83,7 +83,7 @@ const TITLES = { crm: "Lead", embed: "Blogs", ai: "AI control",
   tasks: "Content tasks", blogs: "Blogs", projects: "Code projects" };
 const PARENTS = { crm: ["leads", "Leads"], ai: ["agents", "AI crew"] };
 // Screens that bring their own page header in the new design: the top bar shows where they sit, not a second title.
-const SUB_PAGES = { "daily-plan": "Today’s plan", customers: "Customers", "agents/autonomy": "Autonomy and daily run", "agents/voice": "Voice agent", "agents/automations": "Automations",
+const SUB_PAGES = { "daily-plan": "Today’s plan", customers: "Customers", "agents/autonomy": "Autonomy and daily run", "agents/voice": "Voice agent", "agents/automations": "Automations", "agents/team": "Agent",
   "brain/history": "Version history", "brain/strategy": "Sales strategy", "settings/usage": "Plan and usage", "settings/billing": "Billing", "settings/workspace": "Workspaces",
   "settings/voice": "Voice and channels", "settings/crm": "CRM settings", "settings/app": "App and alerts",
   "settings/sources/add": "Add source", "settings/sources/meta-sheet": "Meta ads and Google Sheet", "settings/sources/forms": "Landing page forms" };
@@ -273,7 +273,7 @@ export default function WorkspaceLayout() {
   };
   const isBlogEditor = /\/blogs\/[^/]+$/.test(location.pathname);
   // Full-height pages: the page fills the space under the top bar and scrolls inside itself.
-  const isFullHeight = isBlogEditor || /\/agents\/?$/.test(location.pathname);
+  const isFullHeight = isBlogEditor || /\/agents(\/team\/[^/]+)?\/?$/.test(location.pathname);
 
   if (notFound) return <div className="min-h-screen grid place-items-center text-muted-foreground">Workspace not found. <Link to="/app" className="text-primary ml-1">Back</Link></div>;
   if (!ws || ws.id !== wsId) return <ShellSkeleton />;

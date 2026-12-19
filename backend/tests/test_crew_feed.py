@@ -214,3 +214,81 @@ def test_move_and_skip_one_upcoming_step(world, monkeypatch):
     with pytest.raises(HTTPException):   # another workspace's run
         db.automation_runs.docs.append({"_id": "r2", "workspace_id": "other", "status": "scheduled", "run_at": at(10)})
         run(crew_feed.move_step(db, ws_id, "automation", "r2", at=at(90)))
+
+
+# ---------------------------------------------------------------- agent page and playbooks
+def test_every_agent_has_a_playbook_from_the_brain_on_day_one(world):
+    from agent_playbook import build
+    db, ws, ws_id = world
+    ws["brain"] = {"business_profile": {"company_name": "Acme Studio", "description": "Website redesigns for small brands", "offers": ["Website redesign"],
+                                        "pricing_summary": "From ₹80,000"},
+                   "audience": {"icps": [{"name": "Founders of small brands", "pains": ["old website"], "objections": ["price is high"]}]},
+                   "brand_identity": {"voice": "Friendly and direct"}}
+    ws["quick_start"] = {"questions": ["What is your budget?", "When do you want to start?"]}
+    agents = run(ensure_agents(db, ws_id))
+    rova = next(agent for agent in agents if agent["role"] == "first_call")
+    book = build(ws, rova, kind="calling", questions=ws["quick_start"]["questions"], max_attempts=5)
+    by = {section["key"]: section for section in book["sections"]}
+    assert by["goal"]["source"] == "pre-built" and "Acme Studio" in by["goal"]["lines"][0]
+    assert by["business"]["source"] == "brain" and "Pricing: From ₹80,000" in by["business"]["lines"]
+    assert by["questions"]["lines"] == ["What is your budget?", "When do you want to start?"]
+    assert by["objections"]["lines"][0] == "Expect: price is high"
+    assert by["tone"]["lines"] == ["Friendly and direct"]
+    assert "up to 5 times" in " ".join(by["handover"]["lines"])
+    assert book["ready"] == 100 and book["missing"] == []
+
+    # A workspace with no details yet: the pre-built playbook is still there, and the page says what is missing.
+    empty = build({"name": "New Co"}, rova, kind="calling", questions=[])
+    assert next(section for section in empty["sections"] if section["key"] == "how")["lines"]
+    assert [item["key"] for item in empty["missing"]] == ["offer", "pricing", "customers", "tone", "questions"]
+    assert next(section for section in empty["sections"] if section["key"] == "business")["source"] == "missing"
+
+
+def test_agent_page_shows_its_jobs_and_work_and_owner_edits_reach_prompts_and_calls(world):
+    import ai_agents
+    from ai_agents import agent_prompt
+    from lead_plans import call_brief_for
+    db, ws, ws_id = world
+    agents = run(ensure_agents(db, ws_id))
+    rova = next(agent for agent in agents if agent["role"] == "first_call")
+    rova_id = str(rova["_id"])
+    lead_id = lead(db, ws_id, "Meera", qualification_call={"status": "scheduled", "scheduled_for": at(30), "trigger_mode": "retry", "retry_attempt": 2, "retry_limit": 5})
+
+    async def channels(db_, ws_id_, ws_=None):
+        return {"calendar": {"connected": True}, "voice": {"connected": True}, "email": {"connected": True}, "calling": {"enabled": True}}
+    import pytest as _pytest
+    mp = _pytest.MonkeyPatch()
+    mp.setattr(ai_agents, "channel_status", channels)
+    try:
+        page = run(crew_feed.agent_page(db, ws_id, ws, rova_id))
+        assert page["agent"]["name"] == "Rova"
+        assert [job["key"] for job in page["jobs"]][:2] == ["first_call", "retries"]
+        assert page["jobs"][0]["detail"].startswith("Within 2 min") and page["jobs"][0]["waiting"] == 1
+        assert [entry["lead_id"] for entry in page["work"]["items"]] == [str(lead_id["_id"])]
+        assert page["voice"]["ready"] is True
+
+        # The owner rewrites "How it works" and the call questions.
+        body = crew_feed.PlaybookEdit(section="how", text="Ask about their deadline first.\nNever push someone who is just exploring.")
+        page = run(crew_feed.save_playbook(db, ws_id, ws, rova_id, body))
+        how = next(section for section in page["playbook"]["sections"] if section["key"] == "how")
+        assert how["source"] == "you" and how["lines"] == ["Ask about their deadline first.", "Never push someone who is just exploring."]
+        page = run(crew_feed.save_playbook(db, ws_id, ws, rova_id, crew_feed.PlaybookEdit(section="questions", questions=["Budget?", " "])))
+        assert next(section for section in page["playbook"]["sections"] if section["key"] == "questions")["lines"] == ["Budget?"]
+        with _pytest.raises(HTTPException):
+            run(crew_feed.save_playbook(db, ws_id, ws, rova_id, crew_feed.PlaybookEdit(section="business", text="x")))
+    finally:
+        mp.undo()
+
+    stored = next(doc for doc in db.ai_agents.docs if str(doc["_id"]) == rova_id)
+    assert "How it works (set by the owner, follow it)" in agent_prompt(ws, stored)
+    # A plain first call now carries the owner's playbook edits and lessons; with neither it stays empty as before.
+    brief = call_brief_for(stored, "first_call", "", {}, first_call=True)
+    assert brief["first_call"] and "Never push someone who is just exploring." in brief["text"]
+    plain = call_brief_for({**stored, "playbook_edits": {}, "memory": []}, "first_call", "", {}, first_call=True)
+    assert plain["text"] == ""
+    taught = call_brief_for({**stored, "playbook_edits": {}, "memory": [{"id": "m", "text": "Offer the portfolio on WhatsApp"}]}, "first_call", "", {}, first_call=True)
+    assert "Offer the portfolio on WhatsApp" in taught["text"]
+
+    # Putting a section back to the pre-built text.
+    run(crew_feed.save_playbook(db, ws_id, ws, rova_id, crew_feed.PlaybookEdit(section="how", text="")))
+    assert "how" not in (next(doc for doc in db.ai_agents.docs if str(doc["_id"]) == rova_id).get("playbook_edits") or {})

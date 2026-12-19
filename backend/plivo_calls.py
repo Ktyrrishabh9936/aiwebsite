@@ -2351,6 +2351,15 @@ async def _start_qualification_call(db, ws_id, lead_id, request: Request, auto=F
     session_id = str(session["_id"])
     from crew_feed import calling_agent
     crew = crew_agent or await calling_agent(db, ws_id)
+    if call_brief is None and crew.get("agent_id") and ObjectId.is_valid(crew["agent_id"]):
+        # A plain first call, retry or callback is Rova's: what the owner taught Rova and wrote into its playbook travels with it.
+        try:
+            from lead_plans import call_brief_for
+            caller = await db.ai_agents.find_one({"_id": ObjectId(crew["agent_id"]), "workspace_id": ws_id})
+            built = call_brief_for(caller, "first_call", "", lead, first_call=True) if caller else None
+            call_brief = built if built and built.get("text") else None
+        except Exception:
+            logger.exception("Could not build the calling agent's brief for lead %s", lead_id)
     await update_call_session(db, ws_id, session_id, {"profile_snapshot": profile.model_dump(mode="json"), "profile_id": profile_id, "crew_agent": crew})
     base_payload = qualification_payload(public_base(), ws_id, lead_id, lead, lead_phone, agent_config, session_id)
     base_payload["qualification_profile"] = profile.model_dump(mode="json")

@@ -184,6 +184,12 @@ def agent_prompt(ws, agent):
         parts.append("Your job: " + " ".join(str(agent["description"]).split())[:400])
     if str(agent.get("instructions") or "").strip():
         parts.append("Your master instructions from the business owner (follow them):\n" + str(agent["instructions"]).strip()[:INSTRUCTIONS_LIMIT])
+    # The role's playbook (pre-built, with the owner's rewritten sections), so the agent knows its job from day one.
+    from agent_playbook import build, prompt_text
+    from managed_voice import first_call_questions
+    playbook = prompt_text(build(ws, agent, kind=kind, questions=first_call_questions(ws) if kind == "calling" else ()))
+    if playbook:
+        parts.append("Your playbook:\n" + playbook)
     taught = memory_lines(agent, limit=MEMORY_LIMIT, size=300)
     if taught:
         parts.append("What the owner has taught you (apply it):\n" + "\n".join(f"- {line}" for line in taught))

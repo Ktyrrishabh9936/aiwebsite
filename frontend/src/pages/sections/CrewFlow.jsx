@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { ReactFlow, Background, Controls, Handle, Position, BaseEdge, EdgeLabelRenderer, getSmoothStepPath } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Bell, CalendarDays, CheckSquare, HelpCircle, Mail, MessageCircle, Phone, Repeat, Zap } from "lucide-react";
 import api, { API, formatError } from "../../lib/api";
+
+// Opens an agent's own page (set by the AI crew page), from a box's face or a dialog.
+export const OpenAgent = createContext(null);
 import Modal from "../../components/Modal";
 import { Bone } from "../../components/Skeleton";
 import CrewCharacter, { tintFor } from "../../components/CrewCharacters";
@@ -69,12 +72,18 @@ function Face({ agent, size = 32 }) {
   return <span className="cf-face" style={{ width: size, height: size }} aria-hidden="true"><CrewCharacter who={who} size={size} tint={who === "custom" ? tintFor(agent.id) : undefined} /></span>;
 }
 
+function FaceButton({ agent }) {
+  const openAgent = useContext(OpenAgent);
+  if (!agent?.id || !openAgent) return <Face agent={agent} />;
+  return <button type="button" className="cf-facebtn nodrag" onClick={() => openAgent(agent.id)} aria-label={`Open ${agent.name}`} title={`Open ${agent.name}`}><Face agent={agent} /></button>;
+}
+
 function BoxNode({ data }) {
   return <div className="cf-box" data-tone={data.tone || undefined} data-shape={data.shape || undefined} data-testid={`box-${data.testid || ""}`}>
     <Handle type="target" position={Position.Left} isConnectable={false} />
     <button type="button" className="cf-hit nodrag" onClick={data.onOpen} aria-label={data.label || data.title} />
     <div className="cf-box-head">
-      {data.agent ? <Face agent={data.agent} /> : data.icon ? <span className="cf-icon" aria-hidden="true">{data.icon}</span> : null}
+      {data.agent ? <FaceButton agent={data.agent} /> : data.icon ? <span className="cf-icon" aria-hidden="true">{data.icon}</span> : null}
       <div>{data.kicker && <p className="cf-kicker">{data.kicker}</p>}<h3>{data.title}</h3></div>
     </div>
     {data.lines?.filter(Boolean).map((line, index) => <p key={index} className="cf-line" data-tone={line.tone || undefined}>{line.text || line}</p>)}
@@ -228,8 +237,9 @@ export function buildGraph(flow, open) {
 
 /* ------------------------------------------------------------------ modals */
 function AgentTalk({ ws, agent, onChanged }) {
+  const openAgent = useContext(OpenAgent);
   if (!agent?.id) return <p className="cf-note">This agent is not part of your crew yet.</p>;
-  return <div className="cf-talk"><AgentChat ws={ws} agent={agent} google={{}} onGoogle={() => window.open(`${API}/google/connect?workspace_id=${ws.id}`, "Google Connect", "width=550,height=650")} onChanged={onChanged} /></div>;
+  return <div className="cf-talk">{openAgent && <p className="cf-note">Teach {agent.name} here, or <button type="button" className="cw-add" onClick={() => openAgent(agent.id)}>open {agent.name}’s page</button> for its playbook and work.</p>}<AgentChat ws={ws} agent={agent} google={{}} onGoogle={() => window.open(`${API}/google/connect?workspace_id=${ws.id}`, "Google Connect", "width=550,height=650")} onChanged={onChanged} /></div>;
 }
 
 function Tabs({ value, onChange, items }) {
@@ -392,7 +402,7 @@ function QualifyModal({ flow, onClose, base }) {
   </Modal>;
 }
 
-function FeedChangeModal({ ws, row, flow, onClose, onSaved }) {
+export function FeedChangeModal({ ws, row, flow, onClose, onSaved }) {
   const local = (value) => { const at = value ? new Date(value) : new Date(); const pad = (n) => String(n).padStart(2, "0"); return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`; };
   const [when, setWhen] = useState(local(row.at));
   const [agentId, setAgentId] = useState(row.agent?.id || "");
@@ -422,11 +432,11 @@ function FeedChangeModal({ ws, row, flow, onClose, onSaved }) {
 /* ------------------------------------------------------------------ the live list */
 const GROUPS = [["running", "Now"], ["needs_you", "Needs you"], ["upcoming", "Coming up"], ["done", "Done today"], ["failed", "Didn’t work"], ["skipped", "Skipped"]];
 
-function Feed({ feed, agents, onChange }) {
+export function Feed({ feed, agents, onChange, label = "What your crew is doing", empty = "Nothing yet today. When a lead comes, every call, email and meeting shows up here." }) {
   const byName = Object.fromEntries((agents || []).map((agent) => [agent.id, agent]));
-  if (!feed) return <aside className="cf-feed" aria-busy="true" aria-label="What your crew is doing">{Array.from({ length: 6 }, (_, i) => <div key={i} className="cf-feed-skel"><Bone w={28} h={28} r={8} /><span><Bone w="70%" h={11} /><Bone w="45%" h={10} /></span></div>)}</aside>;
-  return <aside className="cf-feed" aria-label="What your crew is doing">
-    {!feed.items.length && <p className="cf-note">Nothing yet today. When a lead comes, every call, email and meeting shows up here.</p>}
+  if (!feed) return <aside className="cf-feed" aria-busy="true" aria-label={label}>{Array.from({ length: 6 }, (_, i) => <div key={i} className="cf-feed-skel"><Bone w={28} h={28} r={8} /><span><Bone w="70%" h={11} /><Bone w="45%" h={10} /></span></div>)}</aside>;
+  return <aside className="cf-feed" aria-label={label}>
+    {!feed.items.length && <p className="cf-note">{empty}</p>}
     {GROUPS.map(([state, label]) => {
       const rows = feed.items.filter((row) => row.state === state).slice(0, state === "done" ? 30 : 40);
       if (!rows.length) return null;
@@ -447,20 +457,9 @@ export function FlowSkeleton() {
   </div>;
 }
 
-export default function CrewFlow({ ws, base, onConnect }) {
-  const [flow, setFlow] = useState(null);
-  const [feed, setFeed] = useState(null);
-  const [error, setError] = useState("");
+/** The canvas of how leads are handled. The AI crew page loads `flow` and `feed` (one load for the team strip, canvas and activity). */
+export default function CrewFlow({ ws, base, flow, feed, error, reload, onConnect }) {
   const [dialog, setDialog] = useState(null);
-  const loadFlow = useCallback(() => api.get(`/workspaces/${ws.id}/ai-crew/flow`).then(({ data }) => { setFlow(data); setError(""); }).catch((e) => setError(formatError(e.response?.data?.detail || e.message))), [ws.id]);
-  const loadFeed = useCallback(() => api.get(`/workspaces/${ws.id}/ai-crew/feed`).then(({ data }) => setFeed(data)).catch(() => setFeed((current) => current || { items: [], counts: {} })), [ws.id]);
-  const reload = useCallback(() => { loadFlow(); loadFeed(); }, [loadFlow, loadFeed]);
-  useEffect(() => {
-    reload();
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") reload(); }, 30000);
-    return () => window.clearInterval(timer);
-  }, [reload]);
-
   const open = useCallback((kind, payload = {}) => setDialog({ kind, ...payload }), []);
   const graph = useMemo(() => (flow ? buildGraph(flow, open) : null), [flow, open]);
   const connectCalendar = async () => {
@@ -481,10 +480,11 @@ export default function CrewFlow({ ws, base, onConnect }) {
         <span><b>{counts.upcoming || 0}</b> coming up this week</span>
         <span data-tone={counts.needs_you ? "warn" : undefined}><b>{counts.needs_you || 0}</b> need you</span>
         {counts.running ? <span data-tone="live"><b>{counts.running}</b> happening now</span> : null}
+        <span className="cf-hint">Click a box to change it · click a face to open that agent</span>
       </> : <><Bone w={140} h={14} /><Bone w={160} h={14} /><Bone w={130} h={14} /><Bone w={90} h={14} /></>}
     </div>
     {error && <p role="alert" className="sm-alert">{error}</p>}
-    <div className="cf-body">
+    <div className="cf-body" data-solo>
       {graph ? <div className="cf-canvas" data-testid="crew-canvas">
         <ReactFlow nodes={graph.nodes} edges={graph.edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} colorMode="dark" fitView fitViewOptions={{ padding: 0.15, maxZoom: 1 }}
           minZoom={0.3} maxZoom={1.5} nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} proOptions={{ hideAttribution: true }}
@@ -493,7 +493,6 @@ export default function CrewFlow({ ws, base, onConnect }) {
           <Controls showInteractive={false} position="bottom-left" />
         </ReactFlow>
       </div> : <FlowSkeleton />}
-      <Feed feed={feed} agents={flow?.agents} onChange={(row) => open("feed", { row })} />
     </div>
     {dialog?.kind === "calling" && flow && <CallingModal ws={ws} flow={flow} onClose={() => setDialog(null)} onSaved={reload} />}
     {dialog?.kind === "meeting" && flow && <MeetingModal ws={ws} flow={flow} onClose={() => setDialog(null)} onSaved={reload} onConnectCalendar={connectCalendar} />}
@@ -502,6 +501,5 @@ export default function CrewFlow({ ws, base, onConnect }) {
     {dialog?.kind === "automation" && <AutomationModal ws={ws} flow={flow} automation={dialog.automation} onClose={() => setDialog(null)} onSaved={reload} />}
     {(dialog?.kind === "step" || dialog?.kind === "add-step") && <StepModal ws={ws} flow={flow} automation={dialog.automation} step={dialog.step} index={dialog.index ?? 0} onClose={() => setDialog(null)} onSaved={reload} />}
     {dialog?.kind === "new-automation" && <NewAutomationModal ws={ws} branch={dialog.branch} onClose={() => setDialog(null)} onSaved={reload} />}
-    {dialog?.kind === "feed" && <FeedChangeModal ws={ws} flow={flow} row={dialog.row} onClose={() => setDialog(null)} onSaved={reload} />}
   </div>;
 }

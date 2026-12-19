@@ -5,7 +5,7 @@ import { streamAgentChat, foldAnswer } from "../../lib/managerAgent";
 import { pickDriveFile } from "../../lib/googlePicker";
 import Modal from "../../components/Modal";
 import { ProposalCard } from "../../components/ManagerProposal";
-import CrewCharacter, { tintFor } from "../../components/CrewCharacters";
+import CrewCharacter, { CHARACTERS, FACE_KEYS, tintFor } from "../../components/CrewCharacters";
 import "../../styles/salesmars.css";
 import "./Crew.css";
 
@@ -204,4 +204,44 @@ export function AgentChat({ ws, agent, google, onGoogle, onChanged }) {
         catch (e) { fail(e); } finally { setAdding((current) => current.filter((item) => item !== "app")); }
       }} />}
   </div>;
+}
+
+/* ------------------------------------------------------------------ ⋯ menu dialogs */
+export function InstructionsDialog({ agent, busy, onSave, onClose }) {
+  const [draft, setDraft] = useState({ name: agent.name, character: agent.character || "custom", description: agent.description, instructions: agent.instructions });
+  const set = (key) => (event) => setDraft((current) => ({ ...current, [key]: event.target.value }));
+  return <Modal as="form" size="lg" title="Instructions" subtitle={`What ${agent.name} always follows. You can also change it just by telling the agent in its chat.`} onClose={onClose} locked={busy}
+    onSubmit={(event) => { event.preventDefault(); onSave(draft); }}
+    footer={<><button type="button" className="cw-btn" onClick={onClose} disabled={busy}>Cancel</button><button type="submit" className="cw-btn" data-kind="primary" disabled={busy || !draft.name.trim()}>{busy ? "Saving…" : "Save"}</button></>}>
+    <label className="sm-field">Name<input className="cw-input" value={draft.name} onChange={set("name")} maxLength={60} /></label>
+    <div className="sm-field" role="radiogroup" aria-label="Face">Face
+      <div className="cr-faces">{FACE_KEYS.map((key) => <button key={key} type="button" role="radio" aria-checked={draft.character === key} aria-label={key === "custom" ? "Plain face" : CHARACTERS[key].name}
+        title={key === "custom" ? "Plain face" : CHARACTERS[key].name} onClick={() => setDraft((current) => ({ ...current, character: key }))}>
+        <CrewCharacter who={key} size={40} tint={key === "custom" ? tintFor(agent.id) : undefined} /></button>)}</div></div>
+    <label className="sm-field">What it’s for<input className="cw-input" value={draft.description} onChange={set("description")} maxLength={400} /></label>
+    <label className="sm-field">Master instructions<textarea className="cw-input" rows={12} value={draft.instructions} onChange={set("instructions")} maxLength={6000} placeholder="You …" /></label>
+  </Modal>;
+}
+
+export function KnowsDialog({ ws, agent, onChanged, onClose }) {
+  const [items, setItems] = useState(null);
+  const [busy, setBusy] = useState("");
+  const url = `/workspaces/${ws.id}/ai-agents/${agent.id}`;
+  useEffect(() => { api.get(`${url}/knowledge`).then(({ data }) => setItems(data.items)).catch((e) => { setItems([]); fail(e); }); }, [url]);
+  const remove = async (key, request, after) => {
+    setBusy(key);
+    try { const { data } = await request(); after(data); onChanged(); } catch (e) { fail(e); } finally { setBusy(""); }
+  };
+  const memory = [...(agent.memory || [])].reverse();
+  const empty = items !== null && !items.length && !memory.length;
+  return <Modal size="lg" title={`What ${agent.name} knows`} subtitle="Files, links and notes you gave it, and what it learned from your chats. Remove anything it should forget." onClose={onClose}
+    footer={<button type="button" className="cw-btn" onClick={onClose}>Close</button>}>
+    {items === null ? <Skeleton rows={3} kind="row" /> : empty ? <p className="cr-empty-note">Nothing yet. Teach it in the chat or add files with +.</p>
+      : <ul className="cr-knows">
+        {items.map((item) => <li key={item.id}><div><p>{item.name}</p><span>{item.kind === "link" ? "Link" : item.kind === "drive" ? "Google Drive" : item.kind === "note" ? "Note" : "File"}{item.summary ? ` · ${item.summary}` : ""}</span></div>
+          <button type="button" className="cw-text" disabled={busy === item.id} aria-label={`Remove ${item.name}`} onClick={() => remove(item.id, () => api.delete(`${url}/knowledge/${item.id}`), (data) => setItems(data.items))}>Remove</button></li>)}
+        {memory.map((item) => <li key={item.id}><div><p>{item.text}</p><span>{item.source === "owner" ? "You added this" : "Learned in chat"}</span></div>
+          <button type="button" className="cw-text" disabled={busy === item.id} aria-label={`Forget: ${item.text}`} onClick={() => remove(item.id, () => api.delete(`${url}/memory/${item.id}`), () => {})}>Forget</button></li>)}
+      </ul>}
+  </Modal>;
 }

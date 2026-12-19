@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 from bson import ObjectId
 from fastapi import APIRouter, Body, HTTPException, Query, Request
+from pydantic import BaseModel, ConfigDict, Field
 
 router = APIRouter(prefix="/workspaces/{ws_id}/ai-crew", tags=["AI crew"])
 
@@ -410,3 +411,77 @@ async def get_feed(ws_id: str, request: Request, days: int = Query(default=7, ge
 async def change_step(ws_id: str, source: str, item_id: str, request: Request, body: dict = Body(...)):
     db, _, _ = await access(request, ws_id)
     return await move_step(db, ws_id, source, item_id, at=body.get("at"), skip=bool(body.get("skip")))
+
+
+# ---------------------------------------------------------------- one agent's page
+async def agent_page(db, ws_id, ws, agent_id):
+    """Everything one agent's page shows: who it is, its playbook, the jobs it does in the flow, and its work."""
+    from agent_playbook import build
+    from ai_agents import channel_status, kind_of, one_agent, stage_list, agent_view
+    from crm import ensure_crm_settings
+    from managed_voice import first_call_questions
+    agent = await one_agent(db, ws_id, agent_id)
+    the_flow, the_feed, channels, crm_settings = await asyncio.gather(flow(db, ws_id, ws), feed(db, ws_id, ws, 7), channel_status(db, ws_id, ws), ensure_crm_settings(db, ws_id))
+    kind = kind_of(agent)
+    calling = the_flow["calling"]
+    view = agent_view(agent, channels, stage_list(crm_settings.get("states")))
+    playbook = build(ws, agent, kind=kind, questions=first_call_questions(ws), max_attempts=calling.get("max_attempts"))
+    jobs = []
+    if agent.get("role") == "first_call":
+        jobs.append({"key": "first_call", "title": "Calls every new lead", "kind": "call",
+                     "detail": {"manual": "Only when you press Call", "scheduled": f"At {calling['window']['start']} each morning"}.get(calling["mode"])
+                     or (f"Within {max(1, round(calling['delay_seconds'] / 60))} min" if calling["delay_seconds"] >= 60 else "Right away")
+                     + f", {calling['window']['start']}–{calling['window']['end']}", "waiting": calling["waiting"], "next_at": (calling.get("next") or {}).get("at")})
+        jobs.append({"key": "retries", "title": "Calls again when nobody answers", "kind": "call",
+                     "detail": f"Up to {calling.get('max_attempts') or 5} tries, after " + ", ".join(f"{h:g} h" for h in calling["retry_hours"][:3]) + "…"})
+    for row in the_flow["automations"]:
+        if (row.get("agent") or {}).get("agent_id") == str(agent["_id"]):
+            stats = row["stats"]
+            jobs.append({"key": f"automation:{row['id']}", "title": row["name"], "kind": "automation", "automation_id": row["id"], "enabled": row["enabled"],
+                         "detail": f"{len([step for step in row['steps'] if not step.get('parent')])} steps", "waiting": stats["waiting"], "next_at": stats["next_at"]})
+    mine = [entry for entry in the_feed["items"] if entry["agent"].get("id") == str(agent["_id"])]
+    counts = {}
+    for entry in mine:
+        counts[entry["state"]] = counts.get(entry["state"], 0) + 1
+    voice = calling["voice"] if kind == "calling" else None
+    return {"agent": view, "playbook": playbook, "jobs": jobs, "work": {"items": mine[:120], "counts": counts}, "voice": voice}
+
+
+class PlaybookEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    section: str
+    text: str | None = Field(default=None, max_length=2000)          # None or "" puts the pre-built text back
+    questions: list[str] | None = Field(default=None, max_length=12)  # only with section "questions"
+
+
+async def save_playbook(db, ws_id, ws, agent_id, body):
+    from agent_playbook import EDITABLE
+    from ai_agents import one_agent
+    from ai_ops import utcnow
+    agent = await one_agent(db, ws_id, agent_id)
+    if body.section == "questions":
+        if agent.get("role") != "first_call":
+            raise HTTPException(422, "Only the calling agent asks first-call questions")
+        questions = [" ".join(str(item).split())[:200] for item in body.questions or [] if str(item).strip()]
+        # The same list the first call reads (managed_voice.first_call_questions) and onboarding writes.
+        await db.workspaces.update_one({"_id": ObjectId(ws_id)}, {"$set": {"quick_start.questions": questions}})
+    elif body.section in EDITABLE:
+        text = str(body.text or "").strip()
+        change = {"$set": {f"playbook_edits.{body.section}": text, "updated_at": utcnow()}} if text else {"$unset": {f"playbook_edits.{body.section}": ""}, "$set": {"updated_at": utcnow()}}
+        await db.ai_agents.update_one({"_id": agent["_id"], "workspace_id": ws_id}, change)
+    else:
+        raise HTTPException(422, "This part of the playbook comes from the Business brain; change it there")
+    ws = await db.workspaces.find_one({"_id": ObjectId(ws_id)}) or ws
+    return await agent_page(db, ws_id, ws, agent_id)
+
+
+@router.get("/agents/{agent_id}")
+async def get_agent_page(ws_id: str, agent_id: str, request: Request):
+    db, _, ws = await access(request, ws_id)
+    return await agent_page(db, ws_id, ws, agent_id)
+
+
+@router.put("/agents/{agent_id}/playbook")
+async def put_playbook(ws_id: str, agent_id: str, request: Request, body: PlaybookEdit):
+    db, _, ws = await access(request, ws_id)
+    return await save_playbook(db, ws_id, ws, agent_id, body)

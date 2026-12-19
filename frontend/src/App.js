@@ -42,6 +42,7 @@ const SettingsVoice = lazy(() => import("./pages/sections/SettingsVoice"));
 const SettingsCrm = lazy(() => import("./pages/sections/SettingsCrm"));
 const SettingsApp = lazy(() => import("./pages/sections/SettingsApp"));
 const Crew = lazy(() => import("./pages/sections/Crew"));
+const AgentPage = lazy(() => import("./pages/sections/AgentPage"));
 const Autonomy = lazy(() => import("./pages/sections/Autonomy"));
 const VoiceAgent = lazy(() => import("./pages/sections/VoiceAgent"));
 const Automations = lazy(() => import("./pages/sections/Automations"));
@@ -202,6 +203,7 @@ function App() {
                   <Route path="settings/app" element={<SettingsApp />} />
                   <Route path="settings/developer" element={<Navigate to="../settings/usage" replace />} />
                   <Route path="agents" element={<Crew />} />
+                  <Route path="agents/team/:agentId" element={<AgentPage />} />
                   <Route path="agents/autonomy" element={<Autonomy />} />
                   <Route path="agents/voice" element={<VoiceAgent />} />
                   <Route path="agents/automations" element={<Automations />} />

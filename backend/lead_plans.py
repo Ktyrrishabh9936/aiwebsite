@@ -145,6 +145,10 @@ def call_brief_for(agent, purpose, reason, lead=None, plan=None, talking_points=
         lines.append("Objections raised before: " + "; ".join(objections))
     if clean(agent.get("instructions"), 700):
         lines.append(f"Guidance from the business for this agent: {clean(agent.get('instructions'), 700)}")
+    from agent_playbook import call_guidance
+    guidance = call_guidance(agent)
+    if guidance:
+        lines.append("The business set this agent's playbook to:\n" + guidance)
     from ai_agents import memory_lines
     taught = memory_lines(agent, 6, 160)
     if taught:
@@ -152,8 +156,8 @@ def call_brief_for(agent, purpose, reason, lead=None, plan=None, talking_points=
     if not first:
         lines.append("Open by referring to the earlier conversation. Do not repeat questions that are already answered. End by agreeing one clear next step.")
     text = "\n".join(line for line in lines if line)
-    if first and not points and not clean(agent.get("instructions"), 10) and not plan:
-        text = ""  # a plain first call needs no brief
+    if first and not points and not clean(agent.get("instructions"), 10) and not plan and not taught and not guidance:
+        text = ""  # a plain first call with nothing taught needs no brief
     return {"text": text[:1800], "purpose": purpose, "agent_name": name, "first_call": first}
 
 
