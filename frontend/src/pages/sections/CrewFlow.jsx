@@ -1,20 +1,24 @@
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
-import { ReactFlow, Background, Controls, Handle, Position, BaseEdge, EdgeLabelRenderer, getSmoothStepPath } from "@xyflow/react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { ReactFlow, Background, Controls, Handle, Position, BaseEdge, EdgeLabelRenderer, getSmoothStepPath, applyNodeChanges } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { Bell, CalendarDays, CheckSquare, HelpCircle, Mail, MessageCircle, Phone, Repeat, Zap } from "lucide-react";
-import api, { API, formatError } from "../../lib/api";
-
-// Opens an agent's own page (set by the AI crew page), from a box's face or a dialog.
-export const OpenAgent = createContext(null);
+import { Bell, CalendarDays, CheckSquare, HelpCircle, Mail, Maximize2, MessageCircle, Minimize2, Phone, Repeat, ScanEye, X, Zap } from "lucide-react";
+import api, { API } from "../../lib/api";
 import Modal from "../../components/Modal";
 import { Bone } from "../../components/Skeleton";
 import CrewCharacter, { tintFor } from "../../components/CrewCharacters";
+import { clock, FeedChangeModal, failToast } from "../../components/StepChange";
 import { AgentChat } from "./CrewChat";
 import "./CrewFlow.css";
 
-const fail = (e) => toast.error(formatError(e.response?.data?.detail || e.message));
+// Opens an agent's own page (set by the AI crew page), from a box's face or a dialog.
+export const OpenAgent = createContext(null);
+// Which box is open in the side panel, and whether review mode dims everything that does not need the owner.
+const FlowUi = createContext({ selected: "", review: false });
+export { clock, FeedChangeModal };
+
+const fail = failToast;
 const KIND = { call: "AI call", email: "Email", whatsapp: "WhatsApp", notify: "Note for you", task: "Task for you", meeting: "Meeting", lead_request: "Lead question" };
 const KIND_ICON_OF = { call: Phone, email: Mail, whatsapp: MessageCircle, notify: Bell, task: CheckSquare, meeting: CalendarDays, lead_request: HelpCircle, start: Zap, repeat: Repeat };
 const icon = (kind, size = 16) => { const Icon = KIND_ICON_OF[kind] || CheckSquare; return <Icon size={size} strokeWidth={1.8} />; };
@@ -24,20 +28,6 @@ const ROW = 210;          // distance between lanes
 const STEP_X = 1000;      // where automation lanes start
 
 /* ------------------------------------------------------------------ words */
-export function clock(value) {
-  if (!value) return "";
-  const at = new Date(value);
-  if (Number.isNaN(at.getTime())) return "";
-  const now = new Date();
-  const time = at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).toLowerCase();
-  const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const diff = Math.round((day(at) - day(now)) / 86400000);
-  if (diff === 0) return time;
-  if (diff === 1) return `tomorrow ${time}`;
-  if (diff === -1) return `yesterday ${time}`;
-  return `${at.toLocaleDateString([], { day: "numeric", month: "short" })} ${time}`;
-}
-
 export function delayText(calling) {
   if (!calling) return "";
   if (calling.mode === "manual") return "calls only when you press Call";
@@ -47,6 +37,9 @@ export function delayText(calling) {
   const minutes = Math.round(seconds / 60);
   return minutes < 60 ? `calls within ${minutes} min` : `calls within ${Math.round(minutes / 60)} h`;
 }
+
+// The steps an automation can really run (automations.KINDS on the server).
+const STEP_KINDS = [["email", "Email", "From your connected mailbox"], ["whatsapp", "WhatsApp", "From your WhatsApp number"], ["call", "AI call", "Your calling agent phones them"], ["notify", "Note for you", "A reminder in your bell"]];
 
 const hoursText = (hours) => hours.map((h) => (h < 1 ? `${Math.round(h * 60)} min` : h < 24 ? `${h} h` : h === 24 ? "1 day" : `${h / 24} days`)).join(", ");
 
@@ -78,10 +71,19 @@ function FaceButton({ agent }) {
   return <button type="button" className="cf-facebtn nodrag" onClick={() => openAgent(agent.id)} aria-label={`Open ${agent.name}`} title={`Open ${agent.name}`}><Face agent={agent} /></button>;
 }
 
-function BoxNode({ data }) {
-  return <div className="cf-box" data-tone={data.tone || undefined} data-shape={data.shape || undefined} data-testid={`box-${data.testid || ""}`}>
+function BoxNode({ id, data }) {
+  const ui = useContext(FlowUi);
+  const live = data.live || {};
+  const dim = ui.review && !live.needs;
+  return <div className="cf-box" data-tone={data.tone || undefined} data-shape={data.shape || undefined} data-testid={`box-${data.testid || ""}`}
+    data-selected={ui.selected === id || undefined} data-running={live.running ? true : undefined} data-needs={live.needs ? true : undefined} data-dim={dim || undefined}>
     <Handle type="target" position={Position.Left} isConnectable={false} />
     <button type="button" className="cf-hit nodrag" onClick={data.onOpen} aria-label={data.label || data.title} />
+    {(live.running || live.needs || live.waiting) ? <span className="cf-badges" aria-hidden="true">
+      {live.running ? <i data-kind="running">{live.running} now</i> : null}
+      {live.needs ? <i data-kind="needs">{live.needs} need you</i> : null}
+      {live.waiting ? <i data-kind="waiting">{live.waiting} waiting</i> : null}
+    </span> : null}
     <div className="cf-box-head">
       {data.agent ? <FaceButton agent={data.agent} /> : data.icon ? <span className="cf-icon" aria-hidden="true">{data.icon}</span> : null}
       <div>{data.kicker && <p className="cf-kicker">{data.kicker}</p>}<h3>{data.title}</h3></div>
@@ -104,6 +106,8 @@ function PlusEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targ
   const [path, x, y] = getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, borderRadius: 16 });
   return <>
     <BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} />
+    {/* Leads in flight: a dot travels along the line while the next box has work waiting or running. */}
+    {data?.flowing && path ? <circle r="4" className="cf-dot"><animateMotion dur="2.6s" repeatCount="indefinite" path={path} /></circle> : null}
     {(data?.label || data?.onAdd) && <EdgeLabelRenderer>
       <div className="cf-edge nodrag nopan" style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y}px)` }}>
         {data.label && <span className="cf-edge-label" data-tone={data.tone || undefined}>{data.label}</span>}
@@ -135,14 +139,14 @@ export function buildGraph(flow, open) {
   const live = (flow.sources || []).filter((row) => row.connected || row.leads_today);
   const idle = (flow.sources || []).filter((row) => !row.connected && !row.leads_today);
   nodes.push({ id: "sources", type: "box", position: { x: 0, y: 0 }, data: {
-    testid: "sources", icon: KIND_ICON.start, kicker: "Start", title: "When a new lead comes…", label: "Lead sources",
+    testid: "sources", nodeKey: "sources", icon: KIND_ICON.start, kicker: "Start", title: "When a new lead comes…", label: "Lead sources",
     lines: [...live.map((row) => `${row.label} · ${row.leads_today} today`), idle.length ? { text: `${idle.map((row) => row.label).join(", ")}: not set up`, tone: "muted" } : null],
     chip: { text: `${plural(flow.leads_today || 0, "new lead")} today` }, onOpen: () => open("sources") } });
 
   // 2. The calling agent.
   const calling = flow.calling || {};
   nodes.push({ id: "calling", type: "box", position: { x: COL, y: 0 }, data: {
-    testid: "calling", agent: rova, kicker: "Calling agent", title: `${rova.name} ${delayText(calling)}`, label: `${rova.name}, calling agent`,
+    testid: "calling", nodeKey: "calling", live: { running: calling.running || 0, waiting: calling.waiting || 0 }, agent: rova, kicker: "Calling agent", title: `${rova.name} ${delayText(calling)}`, label: `${rova.name}, calling agent`,
     tone: calling.voice?.ready ? undefined : "warn",
     lines: [
       `${plural(calling.today?.placed || 0, "call")} today · ${calling.today?.answered || 0} answered`,
@@ -157,7 +161,7 @@ export function buildGraph(flow, open) {
   // 3. The yes / no question.
   const q = flow.qualify?.today || {};
   nodes.push({ id: "qualify", type: "box", position: { x: COL * 2, y: 0 }, data: {
-    testid: "qualify", icon: KIND_ICON.lead_request, shape: "question", kicker: "After the call", title: "Qualified?", label: "Qualified or not",
+    testid: "qualify", nodeKey: "qualify", icon: KIND_ICON.lead_request, shape: "question", kicker: "After the call", title: "Qualified?", label: "Qualified or not",
     lines: [`Today: ${q.qualified || 0} yes · ${q.not_qualified || 0} no`], onOpen: () => open("qualify") } });
   edge("calling", "qualify");
 
@@ -169,7 +173,7 @@ export function buildGraph(flow, open) {
     const agent = agentById[automation.agent?.agent_id] || (automation.agent?.agent_name ? { name: automation.agent.agent_name } : null);
     const head = `auto-${automation.id}`;
     nodes.push({ id: head, type: "box", position: { x: x0, y }, data: {
-      testid: `automation-${automation.id}`, agent, icon: agent ? undefined : KIND_ICON.repeat, kicker: agent ? `${agent.name} · ${automation.enabled ? "on" : "off"}` : automation.enabled ? "On" : "Off",
+      testid: `automation-${automation.id}`, nodeKey: `automation:${automation.id}`, live: { running: stats.running || 0, needs: stats.needs_you || 0 }, agent, icon: agent ? undefined : KIND_ICON.repeat, kicker: agent ? `${agent.name} · ${automation.enabled ? "on" : "off"}` : automation.enabled ? "On" : "Off",
       title: automation.name, tone: automation.enabled ? undefined : "off",
       lines: [stats.waiting ? `${stats.waiting} waiting · next ${clock(stats.next_at)}` : { text: "Nothing waiting", tone: "muted" },
         stats.done_today ? `${stats.done_today} done today` : null],
@@ -182,7 +186,7 @@ export function buildGraph(flow, open) {
       const children = (automation.steps || []).filter((child) => child.parent === step.id);
       const per = stats.steps?.[step.id] || {};
       nodes.push({ id, type: "box", position: { x: x0 + COL * (index + 1), y }, data: {
-        testid: `step-${step.id}`, icon: KIND_ICON[step.kind], kicker: stepWhen(step, automation.trigger?.type), title: step.label || KIND[step.kind] || step.kind,
+        testid: `step-${step.id}`, nodeKey: `step:${automation.id}:${step.id}`, live: { running: per.running || 0, needs: per.needs_you || 0, waiting: per.waiting || 0 }, icon: KIND_ICON[step.kind], kicker: stepWhen(step, automation.trigger?.type), title: step.label || KIND[step.kind] || step.kind,
         label: `${KIND[step.kind]}: ${step.label || stepWhen(step, automation.trigger?.type)}`, tone: automation.enabled ? undefined : "off",
         lines: [KIND[step.kind], per.waiting ? `${per.waiting} waiting · next ${clock(per.next_at)}` : null, per.done_today ? `${per.done_today} done today` : null,
           ...children.map((child) => ({ text: `${stepWhen(child)} → ${KIND[child.kind]}`, tone: "muted" }))],
@@ -207,7 +211,7 @@ export function buildGraph(flow, open) {
   const modeText = { auto: "Books a free time at once", owner_call: "Calls you for a yes first", app: "Asks you in the app first" }[meeting.mode] || "";
   const meetY = -ROW;
   nodes.push({ id: "meeting", type: "box", position: { x: COL * 3 + 40, y: meetY }, data: {
-    testid: "meeting", icon: KIND_ICON.meeting, kicker: "Yes", title: "Book a meeting", tone: meeting.calendar?.connected ? (meeting.mode === "auto" ? undefined : "warn") : "warn",
+    testid: "meeting", nodeKey: "meeting", live: { needs: meeting.needs_you || 0, waiting: meeting.upcoming || 0 }, icon: KIND_ICON.meeting, kicker: "Yes", title: "Book a meeting", tone: meeting.calendar?.connected ? (meeting.mode === "auto" ? undefined : "warn") : "warn",
     lines: [meeting.calendar?.connected ? (meeting.calendar.provider === "calendly" ? "On your Calendly link" : "Google Calendar + Meet link") : { text: "Connect Google Calendar", tone: "warn" },
       modeText ? { text: modeText, tone: meeting.mode === "auto" ? undefined : "warn" } : null,
       meeting.upcoming ? `${plural(meeting.upcoming, "meeting")} booked · next ${clock(meeting.next?.at)}` : { text: "No meetings booked", tone: "muted" },
@@ -215,7 +219,7 @@ export function buildGraph(flow, open) {
     onOpen: () => open("meeting") } });
   edge("qualify", "meeting", { label: "Yes", tone: "good" });
   nodes.push({ id: "reminder", type: "box", position: { x: COL * 4 + 40, y: meetY }, data: {
-    testid: "reminder", icon: KIND_ICON.email, kicker: "Before each meeting", title: `Reminder ${meeting.reminder_hours || 24} h before`,
+    testid: "reminder", nodeKey: "meeting", icon: KIND_ICON.email, kicker: "Before each meeting", title: `Reminder ${meeting.reminder_hours || 24} h before`,
     lines: ["Email to the lead, and a text if SMS is set up", "After the meeting you get “How did it go?”"], onOpen: () => open("meeting") } });
   edge("meeting", "reminder");
   const afterReminder = COL * 5 + 40;
@@ -232,6 +236,8 @@ export function buildGraph(flow, open) {
   lanes.no.forEach((automation) => { addAutomationLane(automation, "no", down, "qualify", "No / no answer"); down += ROW; });
   if (!lanes.no.length) { addEmptyLane("no", down, "qualify", "No / no answer"); down += ROW; }
   lanes.new.forEach((automation) => { addAutomationLane(automation, "new", down, "sources", "Also from the start"); down += ROW; });
+  const liveOf = Object.fromEntries(nodes.map((node) => [node.id, node.data?.live]));
+  edges.forEach((row) => { const live = liveOf[row.target]; if (live && (live.waiting || live.running)) row.data = { ...row.data, flowing: true }; });
   return { nodes, edges };
 }
 
@@ -337,8 +343,10 @@ function StepModal({ ws, automation, step, index, flow, onClose, onSaved }) {
   return <Modal size="lg" title={adding ? `Add a step to “${automation.name}”` : `${KIND[step.kind]} · ${automation.name}`} subtitle={agent ? `${agent.name} does this step.` : undefined} onClose={onClose} locked={busy} footer={footer}>
     {agent && <Tabs value={tab} onChange={setTab} items={[["step", "The step"], ["teach", `Teach ${agent.name}`]]} />}
     {tab === "step" ? <div className="cf-form">
-      <label className="sm-field">What happens<select className="cw-input" value={draft.kind} onChange={set("kind")}>
-        <option value="call">AI call</option><option value="email">Email</option><option value="whatsapp">WhatsApp</option><option value="notify">Note for you</option></select></label>
+      <div className="sm-field"><span>What happens</span>
+        <div className="cf-kinds" role="radiogroup" aria-label="What happens">{STEP_KINDS.map(([key, title, text]) =>
+          <button key={key} type="button" role="radio" aria-checked={draft.kind === key} className="cf-kind" onClick={() => setDraft((current) => ({ ...current, kind: key }))}>
+            <span className="cf-icon" aria-hidden="true">{icon(key, 18)}</span><b>{title}</b><small>{text}</small></button>)}</div></div>
       {!draft.parent && <div className="cf-two">
         <label className="sm-field">{trigger === "meeting" && draft.anchor === "meeting" ? "How long" : "Wait"}<span className="cf-inline"><input className="cw-input" type="number" min="0" value={draft.amount} onChange={set("amount")} />
           <select className="cw-input" value={draft.unit} onChange={set("unit")}><option value="minutes">minutes</option><option value="hours">hours</option><option value="days">days</option></select></span></label>
@@ -402,33 +410,6 @@ function QualifyModal({ flow, onClose, base }) {
   </Modal>;
 }
 
-export function FeedChangeModal({ ws, row, flow, onClose, onSaved }) {
-  const local = (value) => { const at = value ? new Date(value) : new Date(); const pad = (n) => String(n).padStart(2, "0"); return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`; };
-  const [when, setWhen] = useState(local(row.at));
-  const [agentId, setAgentId] = useState(row.agent?.id || "");
-  const [busy, setBusy] = useState(false);
-  const [source, id] = [row.source, row.id.slice(row.source.length + 1)];
-  const doers = (flow.agents || []).filter((agent) => agent.enabled && ["first_call", "follow_up", "proposal", "customer_care", "custom"].includes(agent.role));
-  const run = async (skip) => {
-    setBusy(true);
-    try {
-      if (source === "action") {
-        if (skip) await api.post(`/workspaces/${ws.id}/ai-ops/actions/${id}/cancel`);
-        else await api.patch(`/workspaces/${ws.id}/ai-ops/actions/${id}`, { scheduled_for: new Date(when).toISOString(), ...(agentId && agentId !== row.agent?.id ? { agent_id: agentId } : {}) });
-      } else await api.post(`/workspaces/${ws.id}/ai-crew/steps/${source}/${id}`, skip ? { skip: true } : { at: new Date(when).toISOString() });
-      toast.success(skip ? "Skipped" : "Moved"); onSaved(); onClose();
-    } catch (e) { fail(e); } finally { setBusy(false); }
-  };
-  return <Modal title={`${row.title} · ${row.lead_name}`} subtitle={row.detail} onClose={onClose} locked={busy}
-    footer={<><button type="button" className="cw-btn" data-kind="danger" onClick={() => run(true)} disabled={busy}>Skip it</button><span className="cf-grow" />
-      <button type="button" className="cw-btn" onClick={onClose} disabled={busy}>Cancel</button><button type="button" className="cw-btn" data-kind="primary" onClick={() => run(false)} disabled={busy || !when}>{busy ? "Saving…" : "Save"}</button></>}>
-    <div className="cf-form">
-      <label className="sm-field">When<input className="cw-input" type="datetime-local" value={when} onChange={(event) => setWhen(event.target.value)} /></label>
-      {source === "action" && <label className="sm-field">Who does it<select className="cw-input" value={agentId} onChange={(event) => setAgentId(event.target.value)}>{doers.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</select></label>}
-    </div>
-  </Modal>;
-}
-
 /* ------------------------------------------------------------------ the live list */
 const GROUPS = [["running", "Now"], ["needs_you", "Needs you"], ["upcoming", "Coming up"], ["done", "Done today"], ["failed", "Didn’t work"], ["skipped", "Skipped"]];
 
@@ -450,6 +431,205 @@ export function Feed({ feed, agents, onChange, label = "What your crew is doing"
   </aside>;
 }
 
+/* ------------------------------------------------------------------ the side panel of one box */
+const PANEL_TABS = [["overview", "Overview"], ["connections", "Connections"], ["decision", "Decision"], ["runs", "Runs"]];
+const BOX_KINDS = new Set(["sources", "calling", "qualify", "meeting", "automation", "step"]);
+const STATE_TEXT = { running: "Now", needs_you: "Needs you", upcoming: "Planned", done: "Done", failed: "Didn’t work", skipped: "Skipped" };
+
+export function nodeIdOf(selection) {
+  if (!selection) return "";
+  if (selection.kind === "automation") return `auto-${selection.automation.id}`;
+  if (selection.kind === "step") return `step-${selection.automation.id}-${selection.step.id}`;
+  return selection.kind;
+}
+
+function Uses({ flow, selection, onConnect, onConnectCalendar }) {
+  const calling = flow.calling || {};
+  const rows = [];
+  const voice = () => rows.push({ key: "voice", name: "Voice agent", ok: !!calling.voice?.ready, text: calling.voice?.ready ? `${calling.voice.agent_name || "Your voice agent"} places the calls` : "Not set up: calls cannot go out" });
+  const email = () => rows.push({ key: "email", name: "Email", ok: true, text: flow.email?.mode === "gmail" || flow.email?.mode === "smtp" ? `Sends from ${flow.email.sending_from || "your mailbox"}` : "Sends from SalesMars on your behalf" });
+  const whatsapp = () => rows.push({ key: "whatsapp", name: "WhatsApp", ok: true, text: "From your connected WhatsApp number, or ready for you to send" });
+  const calendar = () => rows.push({ key: "calendar", name: "Google Calendar", ok: !!flow.meeting?.calendar?.connected, text: flow.meeting?.calendar?.connected ? "Free times and Meet links" : "Not connected", connect: flow.meeting?.calendar?.connected ? null : onConnectCalendar });
+  const kinds = selection.kind === "step" ? [selection.step.kind] : selection.kind === "automation" ? (selection.automation.steps || []).map((step) => step.kind) : [];
+  if (selection.kind === "sources") (flow.sources || []).forEach((row) => rows.push({ key: row.key, name: row.label, ok: row.connected, text: row.connected ? `${row.leads_today} new today${row.how ? ` · ${row.how}` : ""}` : "Not set up", connect: row.connected || row.key === "manual" ? null : () => onConnect?.(row.key) }));
+  if (selection.kind === "calling" || selection.kind === "qualify" || kinds.includes("call")) voice();
+  if (selection.kind === "meeting") { calendar(); email(); }
+  if (kinds.includes("email")) email();
+  if (kinds.includes("whatsapp")) whatsapp();
+  if (!rows.length) return null;
+  return <section className="cf-psec"><h3>Uses</h3><ul className="cf-uses">{rows.map((row) => <li key={row.key} data-ok={row.ok || undefined}>
+    <span className="cf-okdot" aria-hidden="true" /><div><b>{row.name}</b><small>{row.text}</small></div>
+    {row.connect && <button type="button" className="cw-btn" data-size="sm" data-kind="primary" onClick={row.connect}>Connect</button>}</li>)}</ul></section>;
+}
+
+function Connections({ graph, nodeId, flow, selection, onConnect, onConnectCalendar }) {
+  const byId = Object.fromEntries(graph.nodes.map((node) => [node.id, node]));
+  const link = (id, label) => {
+    const node = byId[id];
+    if (!node) return null;
+    if (node.type !== "box") return <li key={id}><span className="cf-muted">{node.data.text || "Empty: add a step here"}</span>{label && <em>{label}</em>}</li>;
+    return <li key={id}><button type="button" className="cf-link" onClick={node.data.onOpen}>{node.data.title}</button>{label && <em>{label}</em>}</li>;
+  };
+  const incoming = graph.edges.filter((edge) => edge.target === nodeId);
+  const outgoing = graph.edges.filter((edge) => edge.source === nodeId);
+  return <>
+    <section className="cf-psec"><h3>Comes from</h3><ul className="cf-links">{incoming.length ? incoming.map((edge) => link(edge.source, edge.data?.label)) : <li className="cf-muted">This is where the flow starts.</li>}</ul></section>
+    <section className="cf-psec"><h3>Goes to</h3><ul className="cf-links">{outgoing.length ? outgoing.map((edge) => link(edge.target, edge.data?.label)) : <li className="cf-muted">Nothing after this yet.</li>}</ul></section>
+    <Uses flow={flow} selection={selection} onConnect={onConnect} onConnectCalendar={onConnectCalendar} />
+  </>;
+}
+
+function Rule({ label, children }) {
+  return <li><span>{label}</span><b>{children}</b></li>;
+}
+
+const WEIGHT_TEXT = { product_fit: "Fits what you sell", budget_eligibility: "Budget fits", buying_intent: "Wants to buy", purchase_timeline: "Buying soon", decision_readiness: "Can decide" };
+const OP_TEXT = { eq: "is", ne: "is not", gte: "at least", lte: "at most", gt: "more than", lt: "less than", contains: "contains", in: "is one of", exists: "is known" };
+const ruleText = (rule) => rule.reason || `${String(rule.field || "").replace(/_/g, " ")} ${OP_TEXT[rule.operator] || rule.operator}${rule.operator === "exists" ? "" : ` ${Array.isArray(rule.value) ? rule.value.join(", ") : rule.value}`}`;
+const PROFILE_KEYS = ["voice_provider", "product_name", "product_description", "target_customer", "campaign_id", "price_range", "qualification_criteria", "mandatory_qualification_criteria",
+  "disqualification_criteria", "required_information", "service_locations", "desired_next_action", "available_next_actions", "special_rules", "weights", "scoring_rules", "qualified_threshold",
+  "sales_ready_threshold", "retry"];
+
+/** The real yes/no rule: the default qualification profile's pass mark, weights and must-have rules. The pass mark saves here. */
+function QualifyDecision({ ws, base, flow, onSaved }) {
+  const [data, setData] = useState(null);
+  const [mark, setMark] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => api.get(`/workspaces/${ws.id}/crm/qualification/profiles`).then(({ data: result }) => {
+    setData(result);
+    const profile = (result.profiles || []).find((row) => row.id === result.default_profile_id) || (result.profiles || [])[0];
+    setMark(profile ? profile.qualified_threshold ?? 50 : null);
+  }).catch(() => setData({ profiles: [] })), [ws.id]);
+  useEffect(() => { load(); }, [load]);
+  const q = flow.qualify?.today || {};
+  if (!data) return <div className="cf-psec" aria-busy="true"><Bone w="70%" h={13} /><Bone w="90%" h={11} /><Bone w="60%" h={11} /></div>;
+  const profile = (data.profiles || []).find((row) => row.id === data.default_profile_id) || (data.profiles || [])[0];
+  const save = async () => {
+    setBusy(true);
+    try {
+      const body = Object.fromEntries(PROFILE_KEYS.filter((key) => profile[key] !== undefined).map((key) => [key, profile[key]]));
+      await api.put(`/workspaces/${ws.id}/crm/qualification/profiles/${profile.id}`, { ...body, qualified_threshold: Number(mark) });
+      toast.success("Pass mark saved. The next calls use it."); load(); onSaved?.();
+    } catch (e) { fail(e); } finally { setBusy(false); }
+  };
+  return <>
+    <section className="cf-psec"><h3>Today</h3><p className="cf-big">{q.qualified || 0} <small>yes</small> · {q.not_qualified || 0} <small>no</small></p></section>
+    {!profile ? <section className="cf-psec"><p className="cf-note">No scoring rules yet: each call is judged from what the lead says about need, budget and timing.</p>
+      <Link className="cw-btn" to={`${base}/settings/crm/qualification`}>Set the rules</Link></section> : <>
+      <section className="cf-psec"><h3>Qualified when the score is at least</h3>
+        <div className="cf-mark"><input type="range" min="0" max={profile.sales_ready_threshold || 100} value={mark ?? 50} onChange={(event) => setMark(event.target.value)} aria-label="Pass mark" /><b>{mark}</b></div>
+        <p className="cf-note">Sales-ready at {profile.sales_ready_threshold}. Below {mark} the lead goes to follow-up.</p>
+        <button type="button" className="cw-btn" data-kind="primary" disabled={busy || Number(mark) === Number(profile.qualified_threshold)} onClick={save}>{busy ? "Saving…" : "Save pass mark"}</button></section>
+      <section className="cf-psec"><h3>How the score is made</h3><ul className="cf-rules">{Object.entries(profile.weights || {}).map(([key, value]) => <Rule key={key} label={WEIGHT_TEXT[key] || key}>{value} pts</Rule>)}</ul></section>
+      {(profile.mandatory_qualification_criteria || []).length > 0 && <section className="cf-psec"><h3>Must have</h3><ul className="cf-rules">{profile.mandatory_qualification_criteria.map((rule, index) => <li key={index}><b>{ruleText(rule)}</b></li>)}</ul></section>}
+      {(profile.disqualification_criteria || []).length > 0 && <section className="cf-psec"><h3>Never qualified if</h3><ul className="cf-rules">{profile.disqualification_criteria.map((rule, index) => <li key={index}><b>{ruleText(rule)}</b></li>)}</ul></section>}
+      <Link className="cf-link" to={`${base}/settings/crm/qualification`}>Change questions and all rules</Link>
+    </>}
+  </>;
+}
+
+function Decision({ ws, base, flow, selection, onEdit, onSaved }) {
+  const calling = flow.calling || {};
+  const meeting = flow.meeting || {};
+  const rova = (flow.agents || []).find((row) => row.id === calling.agent?.agent_id)?.name || calling.agent?.agent_name || "Your calling agent";
+  const edit = (label = "Change") => <button type="button" className="cw-btn" onClick={onEdit}>{label}</button>;
+  if (selection.kind === "qualify") return <QualifyDecision ws={ws} base={base} flow={flow} onSaved={onSaved} />;
+  if (selection.kind === "sources") return <section className="cf-psec"><h3>What happens</h3><ul className="cf-rules"><Rule label="Every new lead">goes to {rova}</Rule><Rule label="Then">{rova} {delayText(calling)}</Rule></ul></section>;
+  if (selection.kind === "calling") return <section className="cf-psec"><h3>The calling rule</h3><ul className="cf-rules">
+    <Rule label="New lead">{delayText(calling)}</Rule><Rule label="Calling hours">{calling.window?.start}–{calling.window?.end}</Rule>
+    <Rule label="No answer">tries again after {hoursText(calling.retry_hours || [])}</Rule><Rule label="Most tries">{calling.max_attempts || 5}</Rule>
+    <Rule label="Answered">goes to “Qualified?”</Rule><Rule label="Asked to call back">always kept</Rule></ul>{edit("Change the calling rule")}</section>;
+  if (selection.kind === "meeting") return <section className="cf-psec"><h3>When a lead wants to meet</h3><ul className="cf-rules">
+    <Rule label="Booking">{{ auto: "Books a free time at once", owner_call: "Calls you for a yes first", app: "Asks you in the app first" }[meeting.mode] || "Not set"}</Rule>
+    <Rule label="Calendar">{meeting.calendar?.connected ? "Google Calendar + Meet" : "Not connected"}</Rule><Rule label="Reminder">{meeting.reminder_hours || 24} h before, then “How did it go?”</Rule></ul>{edit("Change booking")}</section>;
+  const automation = selection.automation;
+  const trigger = automation.trigger?.type;
+  const startText = { lead_added: "A new lead comes", meeting: "A meeting is booked", flow_ended: "The new-lead follow-up ends without an answer" }[trigger]
+    || `A lead moves to ${(flow.stages || []).find((stage) => stage.key === automation.trigger?.stage)?.label || automation.trigger?.stage}`;
+  if (selection.kind === "automation") return <section className="cf-psec"><h3>The rule</h3><ul className="cf-rules"><Rule label="Starts when">{startText}</Rule><Rule label="Stops when">the lead answers or moves on</Rule>
+    <Rule label="Status">{automation.enabled ? "On" : "Off"}</Rule><Rule label="Steps">{(automation.steps || []).filter((step) => !step.parent).length}</Rule></ul>{edit(automation.enabled ? "Switch off or see steps" : "Switch on")}</section>;
+  const step = selection.step;
+  const children = (automation.steps || []).filter((child) => child.parent === step.id);
+  return <section className="cf-psec"><h3>The rule</h3><ul className="cf-rules"><Rule label="When">{stepWhen(step, trigger)}</Rule><Rule label="Does">{KIND[step.kind]}</Rule>
+    {children.map((child) => <Rule key={child.id} label={stepWhen(child)}>{KIND[child.kind]}{child.label ? ` · ${child.label}` : ""}</Rule>)}
+    <Rule label="Skipped when">the lead already answered or asked not to be contacted</Rule></ul>
+    {step.message && <blockquote className="cf-quote">{step.subject ? <b>{step.subject}</b> : null}{step.message}</blockquote>}{edit("Change this step")}</section>;
+}
+
+function Runs({ ws, base, nodeKey, onChangeRow, revision }) {
+  const [rows, setRows] = useState(null);
+  useEffect(() => {
+    let live = true; setRows(null);
+    api.get(`/workspaces/${ws.id}/ai-crew/runs`, { params: { node: nodeKey } }).then(({ data }) => { if (live) setRows(data.items || []); }).catch(() => { if (live) setRows([]); });
+    return () => { live = false; };
+  }, [ws.id, nodeKey, revision]);
+  if (!rows) return <ul className="cf-runs" aria-busy="true">{Array.from({ length: 5 }, (_, i) => <li key={i}><Bone w={8} h={8} r={4} /><span><Bone w="60%" h={12} /><Bone w="80%" h={10} /></span></li>)}</ul>;
+  if (!rows.length) return <p className="cf-note">No lead has passed through here yet. Each one shows up here with what happened.</p>;
+  return <ul className="cf-runs">{rows.map((row, index) => <li key={`${row.id || row.lead_id}-${index}`} data-state={row.state} data-tone={row.tone || undefined}>
+    <span className="cf-sdot" title={STATE_TEXT[row.state]} aria-hidden="true" />
+    <div><p>{row.lead_id ? <Link to={`${base}/leads/${row.lead_id}`}>{row.lead_name}</Link> : row.lead_name}<small> · {STATE_TEXT[row.state]} · {clock(row.at)}</small></p>
+      <small>{row.text}{row.agent ? ` · ${row.agent}` : ""}</small></div>
+    {row.editable && <button type="button" className="cw-text" onClick={() => onChangeRow({ id: `${row.source}:${row.id}`, source: row.source, at: row.at, title: row.text.split(" · ")[0] || "Step", lead_name: row.lead_name, detail: row.text, agent: { name: row.agent } })}>Change</button>}
+  </li>)}</ul>;
+}
+
+function NodePanel({ ws, base, flow, graph, selection, onClose, onEdit, onChangeRow, onConnect, onConnectCalendar, onSaved, revision }) {
+  const [tab, setTab] = useState("overview");
+  const nodeId = nodeIdOf(selection);
+  const node = graph.nodes.find((row) => row.id === nodeId);
+  const openAgent = useContext(OpenAgent);
+  useEffect(() => { setTab("overview"); }, [nodeId]);
+  if (!node) return null;
+  const data = node.data;
+  const live = data.live || {};
+  const agent = data.agent?.id ? data.agent : null;
+  return <aside className="cf-panel nowheel" aria-label={`${data.title}: details`} data-testid="node-panel">
+    <header className="cf-panel-head">
+      {data.agent ? <Face agent={data.agent} size={40} /> : <span className="cf-icon" aria-hidden="true">{data.icon}</span>}
+      <div>{data.kicker && <p className="cf-kicker">{data.kicker}</p>}<h2>{data.title}</h2></div>
+      <button type="button" className="cf-x" onClick={onClose} aria-label="Close details"><X size={18} /></button>
+    </header>
+    <Tabs value={tab} onChange={setTab} items={PANEL_TABS} />
+    <div className="cf-panel-body">
+      {tab === "overview" && <>
+        <div className="cf-tiles">
+          <span data-kind="running"><b>{live.running || 0}</b>now</span><span data-kind="needs"><b>{live.needs || 0}</b>need you</span><span><b>{live.waiting || 0}</b>waiting</span>
+        </div>
+        <section className="cf-psec"><h3>Right now</h3>{data.lines?.filter(Boolean).map((line, index) => <p key={index} className="cf-line" data-tone={line.tone || undefined}>{line.text || line}</p>)}
+          {data.chip && <p className="cf-line">{data.chip.text}</p>}</section>
+        {agent && <section className="cf-psec"><h3>Who does it</h3><div className="cf-who"><Face agent={agent} size={32} /><b>{agent.name}</b>
+          {openAgent && <button type="button" className="cw-btn" data-size="sm" onClick={() => openAgent(agent.id)}>Open {agent.name}</button>}</div></section>}
+        <div className="cf-panel-actions">
+          {selection.kind !== "qualify" && <button type="button" className="cw-btn" data-kind="primary" onClick={onEdit}>Change settings</button>}
+          <button type="button" className="cw-btn" onClick={() => setTab("runs")}>See leads</button>
+        </div>
+      </>}
+      {tab === "connections" && <Connections graph={graph} nodeId={nodeId} flow={flow} selection={selection} onConnect={onConnect} onConnectCalendar={onConnectCalendar} />}
+      {tab === "decision" && <Decision ws={ws} base={base} flow={flow} selection={selection} onEdit={onEdit} onSaved={onSaved} />}
+      {tab === "runs" && <Runs ws={ws} base={base} nodeKey={data.nodeKey} onChangeRow={onChangeRow} revision={revision} />}
+    </div>
+  </aside>;
+}
+
+/** Review mode: everything waiting for the owner, with a yes right here for AI plan steps. */
+function ReviewList({ ws, base, feed, onChangeRow, onSaved }) {
+  const rows = (feed?.items || []).filter((row) => row.state === "needs_you");
+  const [busy, setBusy] = useState("");
+  const approve = async (row) => {
+    setBusy(row.id);
+    try { await api.post(`/workspaces/${ws.id}/ai-ops/actions/${row.id.slice(7)}/approve`, {}); toast.success("Approved. Your crew does it now."); onSaved(); }
+    catch (e) { fail(e); } finally { setBusy(""); }
+  };
+  return <aside className="cf-panel nowheel" aria-label="Waiting for you" data-testid="review-panel">
+    <header className="cf-panel-head"><span className="cf-icon" aria-hidden="true"><ScanEye size={18} /></span><div><p className="cf-kicker">Review</p><h2>{rows.length ? `${rows.length} waiting for you` : "Nothing waiting for you"}</h2></div></header>
+    <div className="cf-panel-body">{!rows.length ? <p className="cf-note">When the crew needs a yes, a time or an answer from you, it shows up here and its box turns amber.</p>
+      : <ul className="cf-runs">{rows.map((row) => <li key={row.id} data-state="needs_you"><span className="cf-sdot" aria-hidden="true" />
+        <div><p>{row.lead_id ? <Link to={`${base}/leads/${row.lead_id}`}>{row.lead_name}</Link> : row.lead_name}<small> · {row.title}</small></p><small>{row.detail}{row.agent?.name ? ` · ${row.agent.name}` : ""}</small></div>
+        <span className="cf-row-actions">{row.source === "action" && <button type="button" className="cw-btn" data-size="sm" data-kind="primary" disabled={busy === row.id} onClick={() => approve(row)}>{busy === row.id ? "…" : "Approve"}</button>}
+          {row.editable && <button type="button" className="cw-text" onClick={() => onChangeRow(row)}>Change</button>}</span></li>)}</ul>}</div>
+  </aside>;
+}
+
 /* ------------------------------------------------------------------ page */
 export function FlowSkeleton() {
   return <div className="cf-canvas cf-skeleton" aria-busy="true" aria-label="Loading your crew">
@@ -457,11 +637,40 @@ export function FlowSkeleton() {
   </div>;
 }
 
-/** The canvas of how leads are handled. The AI crew page loads `flow` and `feed` (one load for the team strip, canvas and activity). */
+const LAYOUT_KEY = (wsId) => `sm-crew-layout:${wsId}`;
+const readLayout = (wsId) => { try { return JSON.parse(window.localStorage.getItem(LAYOUT_KEY(wsId)) || "{}"); } catch { return {}; } };
+const FIRST_VIEW = [{ id: "sources" }, { id: "calling" }, { id: "qualify" }, { id: "meeting" }, { id: "reminder" }];
+
+/** The canvas of how leads are handled: boxes from the real flow, a side panel for the open box, review mode and full screen. */
 export default function CrewFlow({ ws, base, flow, feed, error, reload, onConnect }) {
   const [dialog, setDialog] = useState(null);
-  const open = useCallback((kind, payload = {}) => setDialog({ kind, ...payload }), []);
+  const [selection, setSelection] = useState(null);
+  const [review, setReview] = useState(false);
+  const [full, setFull] = useState(false);
+  const [change, setChange] = useState(null);
+  const [revision, setRevision] = useState(0);
+  const instance = useRef(null);
+  const moved = useRef(readLayout(ws.id));
+  const open = useCallback((kind, payload = {}) => {
+    if (BOX_KINDS.has(kind)) { setReview(false); setSelection({ kind, ...payload }); }
+    else setDialog({ kind, ...payload });
+  }, []);
   const graph = useMemo(() => (flow ? buildGraph(flow, open) : null), [flow, open]);
+  const [nodes, setNodes] = useState([]);
+  useEffect(() => { if (graph) setNodes(graph.nodes.map((node) => (moved.current[node.id] ? { ...node, position: moved.current[node.id] } : node))); }, [graph]);
+  const onNodesChange = useCallback((changes) => setNodes((current) => applyNodeChanges(changes, current)), []);
+  const onDragStop = useCallback((event, node) => {
+    moved.current = { ...moved.current, [node.id]: node.position };
+    try { window.localStorage.setItem(LAYOUT_KEY(ws.id), JSON.stringify(moved.current)); } catch { /* private mode */ }
+  }, [ws.id]);
+  const tidy = () => { moved.current = {}; try { window.localStorage.removeItem(LAYOUT_KEY(ws.id)); } catch { /* ignore */ } if (graph) setNodes(graph.nodes); window.setTimeout(() => instance.current?.fitView({ padding: 0.12 }), 30); };
+  useEffect(() => {
+    if (!full) return undefined;
+    const onKey = (event) => { if (event.key === "Escape" && !document.querySelector(".md-veil")) setFull(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [full]);
+  const saved = useCallback(() => { reload(); setRevision((value) => value + 1); }, [reload]);
   const connectCalendar = async () => {
     try {
       const { data } = await api.post(`/workspaces/${ws.id}/connectors/google/start`, { services: ["calendar", "gmail"] });
@@ -470,36 +679,49 @@ export default function CrewFlow({ ws, base, flow, feed, error, reload, onConnec
       window.addEventListener("message", listener);
     } catch (e) { fail(e); }
   };
+  // "Change settings" in the panel opens the same dialogs a box used to open.
+  const edit = () => {
+    if (!selection) return;
+    if (selection.kind === "qualify") return;
+    setDialog({ ...selection });
+  };
+  const needs = feed?.counts?.needs_you || 0;
+  const ui = useMemo(() => ({ selected: nodeIdOf(selection), review }), [selection, review]);
 
-  const counts = feed?.counts || {};
-  return <div className="cf-page">
-    <div className="cf-strip" aria-live="polite">
-      {flow ? <>
-        <span><b>{flow.leads_today}</b> new leads today</span>
-        <span><b>{flow.calling.today.placed}</b> calls · {flow.calling.today.answered} answered</span>
-        <span><b>{counts.upcoming || 0}</b> coming up this week</span>
-        <span data-tone={counts.needs_you ? "warn" : undefined}><b>{counts.needs_you || 0}</b> need you</span>
-        {counts.running ? <span data-tone="live"><b>{counts.running}</b> happening now</span> : null}
-        <span className="cf-hint">Click a box to change it · click a face to open that agent</span>
-      </> : <><Bone w={140} h={14} /><Bone w={160} h={14} /><Bone w={130} h={14} /><Bone w={90} h={14} /></>}
+  return <div className="cf-flowbox" data-full={full || undefined}>
+    <div className="cf-toolbar" role="toolbar" aria-label="Flow tools">
+      <div className="cf-legend" aria-hidden="true"><span data-kind="running">Now</span><span data-kind="needs">Needs you</span><span data-kind="waiting">Waiting</span><span data-kind="off">Off</span></div>
+      <span className="cf-grow" />
+      <button type="button" className="cw-btn" data-size="sm" aria-pressed={review} onClick={() => { setReview(!review); setSelection(null); }}>
+        <ScanEye size={15} aria-hidden="true" /> Review{needs ? <span className="ct-badge">{needs}</span> : null}</button>
+      <button type="button" className="cw-btn" data-size="sm" onClick={() => instance.current?.fitView({ padding: 0.12, duration: 300 })}>See everything</button>
+      <button type="button" className="cw-btn" data-size="sm" onClick={tidy}>Tidy up</button>
+      <button type="button" className="cw-btn" data-size="sm" onClick={() => setFull(!full)} aria-label={full ? "Leave full screen" : "Full screen"}>{full ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
     </div>
     {error && <p role="alert" className="sm-alert">{error}</p>}
-    <div className="cf-body" data-solo>
+    <div className="cf-stage">
       {graph ? <div className="cf-canvas" data-testid="crew-canvas">
-        <ReactFlow nodes={graph.nodes} edges={graph.edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} colorMode="dark" fitView fitViewOptions={{ padding: 0.15, maxZoom: 1 }}
-          minZoom={0.3} maxZoom={1.5} nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} proOptions={{ hideAttribution: true }}
-          defaultEdgeOptions={{ type: "plus" }}>
-          <Background gap={24} size={1} color="#3A2A23" />
-          <Controls showInteractive={false} position="bottom-left" />
-        </ReactFlow>
+        <FlowUi.Provider value={ui}>
+          <ReactFlow nodes={nodes} edges={graph.edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} colorMode="dark" onInit={(value) => { instance.current = value; }}
+            fitView fitViewOptions={{ nodes: FIRST_VIEW, padding: 0.18, maxZoom: 1, minZoom: 0.75 }} minZoom={0.25} maxZoom={1.6}
+            onNodesChange={onNodesChange} onNodeDragStop={onDragStop} nodesDraggable nodesConnectable={false} elementsSelectable={false} panOnScroll={false} zoomOnScroll
+            proOptions={{ hideAttribution: true }} defaultEdgeOptions={{ type: "plus" }}>
+            <Background gap={24} size={1} color="#3A2A23" />
+            <Controls showInteractive={false} position="bottom-left" />
+          </ReactFlow>
+        </FlowUi.Provider>
       </div> : <FlowSkeleton />}
+      {graph && selection && <NodePanel ws={ws} base={base} flow={flow} graph={graph} selection={selection} onClose={() => setSelection(null)} onEdit={edit} onChangeRow={setChange}
+        onConnect={onConnect} onConnectCalendar={connectCalendar} onSaved={saved} revision={revision} />}
+      {graph && review && !selection && <ReviewList ws={ws} base={base} feed={feed} onChangeRow={setChange} onSaved={saved} />}
     </div>
-    {dialog?.kind === "calling" && flow && <CallingModal ws={ws} flow={flow} onClose={() => setDialog(null)} onSaved={reload} />}
-    {dialog?.kind === "meeting" && flow && <MeetingModal ws={ws} flow={flow} onClose={() => setDialog(null)} onSaved={reload} onConnectCalendar={connectCalendar} />}
+    {dialog?.kind === "calling" && flow && <CallingModal ws={ws} flow={flow} onClose={() => setDialog(null)} onSaved={saved} />}
+    {dialog?.kind === "meeting" && flow && <MeetingModal ws={ws} flow={flow} onClose={() => setDialog(null)} onSaved={saved} onConnectCalendar={connectCalendar} />}
     {dialog?.kind === "qualify" && flow && <QualifyModal flow={flow} base={base} onClose={() => setDialog(null)} />}
     {dialog?.kind === "sources" && flow && <SourcesModal flow={flow} onClose={() => setDialog(null)} onConnect={(key) => { setDialog(null); onConnect?.(key); }} />}
-    {dialog?.kind === "automation" && <AutomationModal ws={ws} flow={flow} automation={dialog.automation} onClose={() => setDialog(null)} onSaved={reload} />}
-    {(dialog?.kind === "step" || dialog?.kind === "add-step") && <StepModal ws={ws} flow={flow} automation={dialog.automation} step={dialog.step} index={dialog.index ?? 0} onClose={() => setDialog(null)} onSaved={reload} />}
-    {dialog?.kind === "new-automation" && <NewAutomationModal ws={ws} branch={dialog.branch} onClose={() => setDialog(null)} onSaved={reload} />}
+    {dialog?.kind === "automation" && <AutomationModal ws={ws} flow={flow} automation={dialog.automation} onClose={() => setDialog(null)} onSaved={saved} />}
+    {(dialog?.kind === "step" || dialog?.kind === "add-step") && <StepModal ws={ws} flow={flow} automation={dialog.automation} step={dialog.step} index={dialog.index ?? 0} onClose={() => setDialog(null)} onSaved={saved} />}
+    {dialog?.kind === "new-automation" && <NewAutomationModal ws={ws} branch={dialog.branch} onClose={() => setDialog(null)} onSaved={saved} />}
+    {change && <FeedChangeModal ws={ws} flow={flow || { agents: [] }} row={change} onClose={() => setChange(null)} onSaved={saved} />}
   </div>;
 }

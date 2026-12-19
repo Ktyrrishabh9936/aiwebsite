@@ -8,12 +8,13 @@ import { inputToUtc } from "../../lib/timezone";
 import LeadSmsCompose from "../../components/LeadSmsCompose";
 import LeadWhatsAppCompose from "../../components/LeadWhatsAppCompose";
 import LeadTabs from "../../components/LeadTabs";
+import LeadJourney from "../../components/LeadJourney";
 import { LeadLabels, factRows } from "../../components/LeadParts";
 import { dayLabel, leadName, stageTone } from "./Leads";
 import Modal from "../../components/Modal";
 import "../../styles/salesmars.css";
 import "./Leads.css";
-import "./LeadDetail.css";
+import "./LeadDetail.css";
 import { Bone, Tiles, Card } from "../../components/Skeleton";
 
 const unwrap = (data) => data?.lead || data;
@@ -169,6 +170,7 @@ export default function LeadDetail() {
             footer={<><button type="button" className="ld-btn" onClick={() => setPanel("")}>Cancel</button><button type="submit" className="ld-btn" data-kind="primary" disabled={busy === "plan"}>Save follow-up</button></>}><label className="sm-field">What to do<input className="sm-input" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} required /></label>
             <label className="sm-field">When<input className="sm-input" type="datetime-local" value={when} onChange={(event) => setWhen(event.target.value)} required /></label></Modal>}
           <p className="lx-note">AI suggestions are drafts. Nothing is sent until you save or approve it.</p></section>
+        {!trashed && <LeadJourney wsId={wsId} leadId={lead.id || leadId} revision={revision} />}
         <LeadTabs wsId={wsId} base={base} lead={lead} settings={settings} currency={currency} revision={revision} onLead={merge} onSettings={setSettings} onCopyLink={copyLink} />
       </div>
     </div>

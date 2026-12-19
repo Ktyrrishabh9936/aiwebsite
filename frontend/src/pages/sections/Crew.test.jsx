@@ -19,12 +19,12 @@ jest.mock("@xyflow/react", () => ({
     {nodes.map((node) => { const Node = nodeTypes[node.type]; return <div key={node.id} data-node={node.id}><Node id={node.id} data={node.data} /></div>; })}
     {edges.map((edge) => { const Edge = edgeTypes[edge.type]; return <svg key={edge.id} data-edge={edge.id}><Edge id={edge.id} sourceX={0} sourceY={0} targetX={10} targetY={10} data={edge.data} /></svg>; })}{children}</div>,
   Background: () => null, Controls: () => null, Handle: () => null, Position: { Left: "left", Right: "right" },
-  BaseEdge: () => null, EdgeLabelRenderer: ({ children }) => <foreignObject>{children}</foreignObject>, getSmoothStepPath: () => ["", 5, 5] }));
+  BaseEdge: () => null, EdgeLabelRenderer: ({ children }) => <foreignObject>{children}</foreignObject>, getSmoothStepPath: () => ["", 5, 5], applyNodeChanges: (changes, nodes) => nodes }));
 jest.mock("@xyflow/react/dist/style.css", () => ({}), { virtual: true });
 jest.mock("../../lib/api", () => ({ __esModule: true, formatError: (value) => value, default: { get: jest.fn(), post: jest.fn(), put: jest.fn(), patch: jest.fn(), delete: jest.fn() } }));
 jest.mock("../../lib/managerAgent", () => ({ streamAgentChat: jest.fn(), foldAnswer: jest.requireActual("../../lib/managerAgent").foldAnswer }));
 jest.mock("../../lib/googlePicker", () => ({ pickDriveFile: jest.fn(), pickSpreadsheet: jest.fn() }));
-jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
+jest.mock("sonner", () => ({ toast: { error: jest.fn(), success: jest.fn(), message: jest.fn() } }));
 jest.mock("../../components/AiStatus", () => ({ useAiStatus: () => ({ state: "untested", model: { label: "Claude Sonnet 5.5" }, run: jest.fn(() => Promise.resolve()) }) }));
 jest.mock("../../components/VoiceAgentSetup", () => ({ __esModule: true, default: ({ accountTarget }) => <div data-testid="voice-setup" data-slot={accountTarget ? "yes" : "no"} />, canCall: (state) => Boolean(state?.active_type && state.calling_enabled) }));
 jest.mock("../../components/DailyAiSettings", () => {
@@ -85,13 +85,18 @@ test("AI crew: the whole team is on top and each agent opens its own page; no ch
   await act(async () => root.render(<Crew />));
   await flush();
   expect([api.post, api.put, api.patch, api.delete].every((call) => call.mock.calls.length === 0)).toBe(true);
-  expect([...container.querySelectorAll(".ct-team .cr-name")].map((node) => node.textContent)).toEqual(["Sales Strategist", "Calling agent", "Follow-up Agent", "Proposal Chaser", "New agent"]);
+  expect([...container.querySelectorAll(".ct-grid .cr-name")].map((node) => node.textContent)).toEqual(["Sales Strategist", "Calling agent", "Follow-up Agent", "Proposal Chaser", "New agent"]);
   expect(container.querySelector('[data-testid="agent-first_call"]').textContent).toContain("First call · Meera");      // live from the feed
   expect(container.querySelectorAll('[data-testid="agent-custom"]')[1].textContent).toContain("Tell it what to do");
-  expect(container.querySelectorAll(".ct-team .cr-face svg")).toHaveLength(5);
-  expect([...container.querySelectorAll('.ct-tabs [role="tab"]')].map((node) => node.textContent)).toEqual(["Flows", "Activity"]);
+  expect(container.querySelectorAll(".ct-grid .cr-face svg")).toHaveLength(5);
+  // One scrolling page: numbers, team, flow, timeline and activity, all at once.
+  expect([...container.querySelectorAll(".ct-section h2")].map((node) => node.textContent)).toEqual(["Your team", "How every lead is handled", "Timeline", "Activity"]);
+  expect([...container.querySelectorAll(".ct-kpi span")].map((node) => node.textContent)).toEqual(["New leads today", "Calls today", "Happening now", "Coming up · 7 days", "Need you"]);
+  expect(container.querySelector('[data-testid="agent-first_call"] .ct-nums').textContent).toContain("Calls · 7 days6");   // the calling agent's own numbers
+  await act(async () => [...container.querySelectorAll('[data-testid="agent-follow_up"] footer button')].find((node) => node.textContent.includes("Chat")).click());
+  expect(mockNavigate).toHaveBeenLastCalledWith("/app/w/w1/agents/team/a2?tab=chat");
   expect(container.querySelector(".cr-log")).toBeNull();
-  await act(async () => container.querySelector('[data-testid="agent-follow_up"]').click());
+  await act(async () => container.querySelector('[data-testid="agent-follow_up"] .ct-card-hit').click());
   expect(mockNavigate).toHaveBeenCalledWith("/app/w/w1/agents/team/a2");
   // A face on the canvas opens that agent too.
   await act(async () => container.querySelector('[aria-label="Open Rova"]').click());
@@ -104,15 +109,14 @@ test("AI crew: the whole team is on top and each agent opens its own page; no ch
   expect(mockNavigate).toHaveBeenLastCalledWith("/app/w/w1/agents/team/a4");
 });
 
-test("the Activity tab lists every step, filtered by agent, and a waiting step can be moved", async () => {
-  mockSearch = "tab=activity";
+test("the Activity section lists every step, filtered by agent, and a waiting step can be moved", async () => {
   api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-agents") ? TEAM : url.endsWith("/ai-crew/flow") ? FLOW : url.endsWith("/ai-crew/feed") ? FEED : {} }));
   await act(async () => root.render(<Crew />));
   await flush();
-  expect(container.querySelector(".cf-feed").textContent).toContain("Rova · Call again · Arjun");
-  const select = container.querySelector(".ct-filter select");
+  expect(container.querySelector(".ct-activity .cf-feed").textContent).toContain("Rova · Call again · Arjun");
+  const select = container.querySelector("#crew-activity .ct-filter select");
   await act(async () => { select.value = "a2"; select.dispatchEvent(new Event("change", { bubbles: true })); });
-  expect(container.querySelector(".cf-feed").textContent).not.toContain("Arjun");
+  expect(container.querySelector(".ct-activity .cf-feed").textContent).not.toContain("Arjun");
   await act(async () => { select.value = ""; select.dispatchEvent(new Event("change", { bubbles: true })); });
   await act(async () => button("Change").click());
   expect(document.querySelector(".md-box h2").textContent).toBe("Call again · Arjun");
@@ -288,8 +292,11 @@ test("AI crew opens on the flow: every box comes from the real flow, numbers are
   expect(url).toBe("/workspaces/w1/automations/f1");
   expect(body.steps.map((step) => step.id || step.message)).toEqual(["s1", "Quick check-in", "s2"]);
 
-  // Rova's box changes when it calls.
+  // Rova's box opens its side panel; "Change settings" opens the same dialog as before.
   await act(async () => container.querySelector('[aria-label="Rova, calling agent"]').click());
+  expect(container.querySelector('[data-testid="node-panel"] h2').textContent).toBe("Rova calls within 2 min");
+  expect(container.querySelector('[data-testid="box-calling"]').closest("[data-node]").querySelector("[data-selected]")).not.toBeNull();
+  await act(async () => button("Change settings").click());
   expect(document.querySelector(".md-box h2").textContent).toContain("Rova");
   await act(async () => dialogButton("Save").click());
   await flush();
@@ -360,4 +367,83 @@ test("an expired Sarvam sign-in is shown in amber, and the trial agent has no ve
   expect(container.querySelector('[aria-label="Sarvam account"] .va-note[data-tone="warn"]').textContent).toContain("Sign-in expired.");
   expect(container.querySelector('[aria-label="Versions"]')).toBeNull();
   expect(container.querySelector('[aria-label="Test call"]')).not.toBeNull();
+});
+
+test("a box's side panel shows its links, its real yes/no rule (pass mark saves) and the leads that went through it; review mode lists what needs a yes", async () => {
+  const PROFILES = { default_profile_id: "p1", profiles: [{ id: "p1", workspace_id: "w1", created_at: "2026-12-01", product_name: "Web", voice_provider: "sarvam", qualified_threshold: 60, sales_ready_threshold: 85,
+    weights: { product_fit: 25, budget_eligibility: 20, buying_intent: 25, purchase_timeline: 20, decision_readiness: 10 }, mandatory_qualification_criteria: [{ field: "budget", operator: "gte", value: 50000, reason: "" }],
+    disqualification_criteria: [], retry: { max_attempts: 3, retry_rules: [] } }] };
+  const RUNS = { items: [{ lead_id: "l9", lead_name: "Kavya", at: "2026-12-19T09:00:00+00:00", state: "done", text: "No · score 20 · No budget", tone: "bad", agent: "Rova" }] };
+  const feed = { ...FEED, items: [...FEED.items, { id: "action:x1", source: "action", kind: "email", state: "needs_you", at: "2026-12-19T12:00:00+00:00", lead_id: "l3", lead_name: "Ravi", agent: { id: "a2", name: "Ping" }, title: "Email", detail: "Proposal nudge", editable: true }],
+    counts: { ...FEED.counts, needs_you: 1 } };
+  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-agents") ? TEAM : url.endsWith("/ai-crew/flow") ? FLOW : url.endsWith("/ai-crew/feed") ? feed
+    : url.endsWith("/qualification/profiles") ? PROFILES : url.endsWith("/ai-crew/runs") ? RUNS : {} }));
+  await act(async () => root.render(<Crew />));
+  await flush();
+  await act(async () => container.querySelector('[aria-label="Qualified or not"]').click());
+  const panel = () => container.querySelector('[data-testid="node-panel"]');
+  const tab = (name) => [...panel().querySelectorAll('[role="tab"]')].find((node) => node.textContent === name);
+  expect([...panel().querySelectorAll('[role="tab"]')].map((node) => node.textContent)).toEqual(["Overview", "Connections", "Decision", "Runs"]);
+  await act(async () => tab("Connections").click());
+  expect(panel().textContent).toContain("Comes from");
+  expect([...panel().querySelectorAll(".cf-links .cf-link")].map((node) => node.textContent)).toEqual(expect.arrayContaining(["Rova calls within 2 min", "Book a meeting"]));
+  expect(panel().textContent).toContain("Voice agent");
+  await act(async () => tab("Decision").click());
+  await flush();
+  expect(panel().textContent).toContain("Fits what you sell25 pts");
+  expect(panel().textContent).toContain("budget at least 50000");
+  const range = panel().querySelector('input[type="range"]');
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(range, "70"); range.dispatchEvent(new Event("input", { bubbles: true })); });
+  api.put.mockResolvedValue({ data: {} });
+  await act(async () => button("Save pass mark").click());
+  await flush();
+  const [url, body] = api.put.mock.calls[0];
+  expect(url).toBe("/workspaces/w1/crm/qualification/profiles/p1");
+  expect(body).toMatchObject({ qualified_threshold: 70, weights: PROFILES.profiles[0].weights, product_name: "Web" });
+  expect(body).not.toHaveProperty("id");
+  expect(body).not.toHaveProperty("workspace_id");
+  await act(async () => tab("Runs").click());
+  await flush();
+  expect(api.get).toHaveBeenCalledWith("/workspaces/w1/ai-crew/runs", { params: { node: "qualify" } });
+  expect(panel().querySelector(".cf-runs a").getAttribute("href")).toBe("/app/w/w1/leads/l9");
+
+  // Review mode: boxes without work for the owner dim, and the list offers a yes right there.
+  await act(async () => [...container.querySelectorAll(".cf-toolbar button")].find((node) => node.textContent.trim().startsWith("Review")).click());
+  expect(container.querySelector('[data-testid="node-panel"]')).toBeNull();
+  expect(container.querySelector('[data-testid="review-panel"] h2').textContent).toBe("1 waiting for you");
+  expect(container.querySelector('[data-testid="box-qualify"]').getAttribute("data-dim")).toBe("true");
+  api.post.mockResolvedValue({ data: {} });
+  await act(async () => button("Approve").click());
+  await flush();
+  expect(api.post).toHaveBeenCalledWith("/workspaces/w1/ai-ops/actions/x1/approve", {});
+});
+
+test("the timeline puts each step on its agent's row; a drag moves it and a drop on another row hands an AI plan step over", async () => {
+  jest.useFakeTimers({ now: new Date("2026-12-19T06:00:00Z"), doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] });
+  const feed = { ...FEED, items: [FEED.items[1], { id: "action:x2", source: "action", kind: "call", state: "upcoming", at: "2026-12-19T12:00:00+00:00", lead_id: "l4", lead_name: "Kiran", agent: { id: "a1", name: "Rova" }, title: "AI call", detail: "", editable: true }] };
+  api.get.mockImplementation((url) => Promise.resolve({ data: url.endsWith("/ai-agents") ? TEAM : url.endsWith("/ai-crew/flow") ? FLOW : url.endsWith("/ai-crew/feed") ? feed : {} }));
+  try {
+    await act(async () => root.render(<Crew />));
+    await flush();
+    const chart = container.querySelector('[data-testid="crew-timeline"]');
+    expect([...chart.querySelectorAll(".tl-name b")].map((node) => node.textContent)).toEqual(["Rova", "Ping"]);
+    const pills = [...chart.querySelectorAll('[data-row="a1"] .tl-pill')];
+    expect(pills.map((node) => node.textContent)).toEqual(["Arjun", "Kiran"]);
+    // Keyboard / plain click opens the change dialog.
+    await act(async () => pills[0].click());
+    expect(document.querySelector(".md-box h2").textContent).toBe("Call again · Arjun");
+    await act(async () => dialogButton("Cancel").click());
+    // Drag Kiran's call one hour later (72 px = 1 hour on "Today") and drop it on Ping's row.
+    document.elementFromPoint = jest.fn(() => chart.querySelector('[data-row="a2"]'));
+    api.patch.mockResolvedValue({ data: {} });
+    await act(async () => { pills[1].dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 100, clientY: 10 })); });
+    await act(async () => { window.dispatchEvent(new MouseEvent("pointermove", { clientX: 172, clientY: 50 })); });
+    expect(pills[1].getAttribute("data-dragging")).toBe("true");
+    await act(async () => { window.dispatchEvent(new MouseEvent("pointerup", { clientX: 172, clientY: 50 })); });
+    await flush();
+    expect(api.patch).toHaveBeenCalledWith("/workspaces/w1/ai-ops/actions/x2", { scheduled_for: "2026-12-19T13:00:00.000Z", agent_id: "a2" });
+  } finally {
+    delete document.elementFromPoint;
+    jest.useRealTimers();
+  }
 });

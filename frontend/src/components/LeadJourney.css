@@ -1,0 +1,82 @@
+/* A lead's journey: path, chart and list. Lives inside the lead page (.sm). */
+.sm .lj { display: flex; flex-direction: column; gap: 16px; }
+.sm .lj-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 10px; }
+.sm .lj-head h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 700; }
+.sm .lj-head p { margin: 2px 0 0; font-size: 13px; color: var(--sm-text-secondary); }
+.sm .lj-counts { display: flex; flex-wrap: wrap; gap: 6px; }
+.sm .lj-counts span { padding: 3px 10px; border-radius: 999px; background: var(--sm-surface-hover); font-size: 12px; color: var(--sm-text-secondary); }
+.sm .lj-counts [data-state="running"] { color: var(--sm-mars-orange); }
+.sm .lj-counts [data-state="needs_you"] { color: var(--sm-warning); }
+.sm .lj-wait { display: flex; flex-direction: column; gap: 10px; }
+
+/* Path */
+.sm .lj-path { list-style: none; margin: 0; padding: 2px 0 4px; display: flex; overflow-x: auto; scrollbar-width: thin; }
+.sm .lj-path li { position: relative; flex: 1 0 150px; max-width: 240px; display: flex; flex-direction: column; gap: 2px; padding: 12px 14px 12px 24px; margin-right: 22px; border-radius: 12px;
+  background: var(--sm-bg-secondary); border: 1px solid var(--sm-border); box-sizing: border-box; }
+.sm .lj-path li::before { content: ""; position: absolute; left: 10px; top: 18px; width: 7px; height: 7px; border-radius: 50%; background: var(--sm-success); box-sizing: border-box; }
+.sm .lj-path li:not(:last-child)::after { content: "→"; position: absolute; right: -17px; top: 50%; transform: translateY(-50%); color: var(--sm-text-muted); font-size: 13px; }
+.sm .lj-path b { font-size: 13px; line-height: 18px; }
+.sm .lj-path small { font-size: 12px; line-height: 16px; color: var(--sm-text-secondary); overflow-wrap: anywhere; }
+.sm .lj-path li[data-current] { border-color: var(--sm-mars-orange); }
+.sm .lj-path li[data-current]::before { background: var(--sm-mars-orange); box-shadow: 0 0 0 4px color-mix(in srgb, var(--sm-mars-orange) 25%, transparent); }
+.sm .lj-path li[data-next] { border-style: dashed; border-color: var(--sm-info, #6FA8DC); background: transparent; }
+.sm .lj-path li[data-next]::before { background: transparent; border: 2px solid var(--sm-info, #6FA8DC); width: 9px; height: 9px; }
+.sm .lj-path li[data-state="needs_you"] { border-color: var(--sm-warning); }
+.sm .lj-path li[data-tone="bad"]::before { background: var(--sm-error); }
+.sm .lj-path .ld-btn { align-self: flex-start; margin-top: 6px; height: 28px; padding: 0 10px; font-size: 12px; }
+
+/* Chart */
+.sm .lj-chart { position: relative; padding-top: 4px; border-radius: 12px; background: var(--sm-bg-secondary); border: 1px solid var(--sm-border); overflow: hidden; }
+.sm .lj-axis { position: relative; height: 24px; margin-left: 96px; border-bottom: 1px solid var(--sm-border); }
+.sm .lj-axis span { position: absolute; top: 4px; transform: translateX(-50%); font-size: 11px; color: var(--sm-text-muted); white-space: nowrap; }
+.sm .lj-lane { display: flex; align-items: center; height: 38px; border-bottom: 1px solid color-mix(in srgb, var(--sm-border) 60%, transparent); }
+.sm .lj-lane:last-of-type { border-bottom: 0; }
+.sm .lj-lane-name { flex: none; width: 96px; padding: 0 12px; box-sizing: border-box; font-size: 12px; color: var(--sm-text-secondary); }
+.sm .lj-track { position: relative; flex: 1; height: 100%; }
+.sm .lj-grid { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--sm-border) 50%, transparent); }
+.sm .lj-dot { position: absolute; top: 50%; width: 24px; height: 24px; transform: translate(-50%, -50%); border-radius: 50%; border: 2px solid var(--sm-bg-secondary); padding: 0; box-sizing: border-box;
+  display: inline-flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--sm-success) 70%, var(--sm-surface)); color: #0d1a0d; cursor: pointer; z-index: 1; }
+.sm .lj-dot:hover, .sm .lj-dot:focus-visible, .sm .lj-dot[data-picked] { box-shadow: 0 0 0 3px var(--sm-warm-ivory); outline: none; z-index: 2; }
+.sm .lj-dot[data-state="running"] { background: var(--sm-mars-orange); color: var(--sm-on-primary); }
+.sm .lj-dot[data-state="upcoming"] { background: var(--sm-surface); border: 2px dashed var(--sm-info, #6FA8DC); color: var(--sm-info, #6FA8DC); }
+.sm .lj-dot[data-state="needs_you"] { background: var(--sm-warning); color: #1a0d08; }
+.sm .lj-dot[data-state="failed"], .sm .lj-dot[data-tone="bad"] { background: var(--sm-error); color: #fff; }
+.sm .lj-dot[data-state="skipped"] { background: var(--sm-surface-hover); color: var(--sm-text-muted); }
+.sm .lj-now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--sm-error); pointer-events: none; z-index: 3; }
+.sm .lj-now span { position: absolute; top: 3px; left: 4px; padding: 0 5px; border-radius: 5px; background: var(--sm-error); color: #fff; font-size: 10px; font-weight: 700; font-style: normal; }
+
+/* List */
+.sm .lj-list { display: flex; flex-direction: column; gap: 14px; }
+.sm .lj-day h3 { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--sm-text-muted); }
+.sm .lj-day h3[data-planned] { color: var(--sm-info, #6FA8DC); }
+.sm .lj-day ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.sm .lj-day li { position: relative; display: grid; grid-template-columns: 72px 28px minmax(0, 1fr) auto; gap: 10px; align-items: flex-start; padding: 10px 8px; border-radius: 10px; scroll-margin: 80px; }
+.sm .lj-day li:not(:last-child)::after { content: ""; position: absolute; left: 103px; top: 40px; bottom: -8px; width: 2px; background: var(--sm-border); }
+.sm .lj-day li[data-picked] { background: var(--sm-surface-hover); }
+.sm .lj-day time { font-size: 12px; line-height: 28px; color: var(--sm-text-secondary); font-variant-numeric: tabular-nums; }
+.sm .lj-day time small { display: block; line-height: 14px; color: var(--sm-text-muted); }
+.sm .lj-icon { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--sm-success) 22%, var(--sm-surface)); color: var(--sm-warm-ivory); z-index: 1; box-sizing: border-box; }
+.sm .lj-day li[data-state="upcoming"] .lj-icon { background: var(--sm-surface); border: 2px dashed var(--sm-info, #6FA8DC); }
+.sm .lj-day li[data-state="running"] .lj-icon { background: var(--sm-mars-orange); color: var(--sm-on-primary); }
+.sm .lj-day li[data-state="needs_you"] .lj-icon { background: var(--sm-warning); color: #1a0d08; }
+.sm .lj-day li[data-state="failed"] .lj-icon, .sm .lj-day li[data-tone="bad"] .lj-icon { background: color-mix(in srgb, var(--sm-error) 40%, var(--sm-surface)); }
+.sm .lj-day li[data-state="skipped"] { opacity: 0.6; }
+.sm .lj-day p { margin: 0; font-size: 14px; line-height: 20px; }
+.sm .lj-day p b { margin-right: 8px; }
+.sm .lj-agent { display: inline-block; padding: 0 8px; margin-right: 6px; border-radius: 999px; background: var(--sm-surface-hover); font-size: 12px; color: var(--sm-solar-amber); }
+.sm .lj-state { display: inline-block; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid var(--sm-border); color: var(--sm-text-secondary); }
+.sm .lj-state[data-state="needs_you"] { border-color: var(--sm-warning); color: var(--sm-warning); }
+.sm .lj-state[data-state="running"] { border-color: var(--sm-mars-orange); color: var(--sm-mars-orange); }
+.sm .lj-state[data-state="upcoming"] { border-color: var(--sm-info, #6FA8DC); color: var(--sm-info, #6FA8DC); }
+.sm .lj-day .lj-text { color: var(--sm-text-secondary); font-size: 13px; line-height: 19px; overflow-wrap: anywhere; }
+.sm .lj-day .lj-links { display: flex; gap: 12px; font-size: 13px; }
+.sm .lj-links a { color: var(--sm-solar-amber); }
+.sm .lj-actions { display: flex; gap: 6px; }
+.sm .lj-actions .ld-btn { height: 30px; padding: 0 10px; font-size: 12px; }
+@media (max-width: 700px) {
+  .sm .lj-day li { grid-template-columns: 58px 28px minmax(0, 1fr); }
+  .sm .lj-day li:not(:last-child)::after { left: 89px; }
+  .sm .lj-actions { grid-column: 3; }
+  .sm .lj-lane-name { width: 72px; font-size: 11px; }
+  .sm .lj-axis { margin-left: 72px; }
+}

@@ -292,3 +292,55 @@ def test_agent_page_shows_its_jobs_and_work_and_owner_edits_reach_prompts_and_ca
     # Putting a section back to the pre-built text.
     run(crew_feed.save_playbook(db, ws_id, ws, rova_id, crew_feed.PlaybookEdit(section="how", text="")))
     assert "how" not in (next(doc for doc in db.ai_agents.docs if str(doc["_id"]) == rova_id).get("playbook_edits") or {})
+
+
+def test_lead_journey_tells_the_whole_story_with_agents(world):
+    db, ws, ws_id = world
+    run(ensure_agents(db, ws_id))
+    arjun = lead(db, ws_id, "Arjun", source="google_sheet", qualification_status="qualified",
+                 qualification_call={"status": "scheduled", "scheduled_for": at(90), "trigger_mode": "callback", "call_timestamp": at(-20),
+                                     "engine_result": {"qualification_score": 72, "qualification_reason": "Budget fits"}},
+                 lead_notes=[{"id": "n1", "kind": "ai_call", "created_at": at(-20)}, {"id": "n2", "source": "email", "body": "Sent details", "created_at": at(-10)}],
+                 stage_history=[{"from": "new", "to": "ai_qualified", "at": at(-19), "source": "ai_call"}])
+    lead_id = str(arjun["_id"])
+    db.plivo_call_sessions.docs.append({"_id": ObjectId(), "workspace_id": ws_id, "lead_id": lead_id, "status": "completed", "created_at": at(-25),
+                                        "answered_at": at(-24), "engine_result": {"call_outcome": "CONNECTED", "call_summary": "Wants a 2BHK"},
+                                        "crew_agent": {"agent_name": "Rova"}})
+    db.automations.docs.append({"_id": ObjectId(), "workspace_id": ws_id, "name": "Proposal follow-up", "steps": [{"id": "s1", "kind": "email", "label": "Nudge"}]})
+    automation_id = str(db.automations.docs[-1]["_id"])
+    db.automation_runs.docs.append({"_id": "r1", "workspace_id": ws_id, "automation_id": automation_id, "lead_id": lead_id, "step_id": "s1", "kind": "email",
+                                    "run_at": at(60 * 24), "status": "scheduled", "agent_name": "Pitch"})
+    story = run(crew_feed.lead_journey(db, ws_id, ws, lead_id))
+    titles = [row["title"] for row in story["events"]]
+    assert titles[0] == "Lead arrived" and story["events"][0]["text"] == "Google Sheet"
+    assert "AI call · Talked" in titles and "Qualified" in titles and "Moved to Qualified" in titles and "Email" in titles
+    assert titles.count("AI call · Talked") == 1   # the call note is not counted twice
+    callback = next(row for row in story["events"] if row["title"] == "Call back")
+    assert callback["state"] == "upcoming" and callback["editable"] and callback["source"] == "first_call" and callback["agent"] == "Rova"
+    nudge = next(row for row in story["events"] if row["title"] == "Email · Nudge")
+    assert nudge["agent"] == "Pitch" and nudge["node"] == f"step:{automation_id}:s1" and nudge["editable"]
+    assert [row["at"] for row in story["events"]] == sorted(row["at"] for row in story["events"])
+    with pytest.raises(HTTPException):
+        run(crew_feed.lead_journey(db, ws_id, ws, str(ObjectId())))
+
+
+def test_node_runs_list_real_leads_per_box(world):
+    db, ws, ws_id = world
+    run(ensure_agents(db, ws_id))
+    kavya = lead(db, ws_id, "Kavya", qualification_status="not_qualified",
+                 qualification_call={"call_timestamp": at(-5), "engine_result": {"qualification_score": 20, "disqualification_reason": "No budget"}})
+    waiting = lead(db, ws_id, "Ravi", qualification_call={"status": "scheduled", "scheduled_for": at(30)})
+    db.automations.docs.append({"_id": ObjectId(), "workspace_id": ws_id, "name": "A", "steps": [{"id": "s1", "kind": "email"}]})
+    automation_id = str(db.automations.docs[-1]["_id"])
+    db.automation_runs.docs += [
+        {"_id": "a", "workspace_id": ws_id, "automation_id": automation_id, "lead_id": str(kavya["_id"]), "step_id": "s1", "kind": "email", "run_at": at(-60), "finished_at": at(-59), "status": "done", "detail": "Sent"},
+        {"_id": "b", "workspace_id": ws_id, "automation_id": automation_id, "lead_id": str(kavya["_id"]), "step_id": "s1", "kind": "email", "run_at": at(60), "status": "scheduled"}]
+    qualify = run(crew_feed.node_runs(db, ws_id, ws, "qualify"))["items"]
+    assert qualify[0]["lead_name"] == "Kavya" and qualify[0]["text"].startswith("No · score 20") and qualify[0]["tone"] == "bad"
+    calling = run(crew_feed.node_runs(db, ws_id, ws, "calling"))["items"]
+    assert calling[0]["lead_id"] == str(waiting["_id"]) and calling[0]["state"] == "upcoming"
+    step = run(crew_feed.node_runs(db, ws_id, ws, f"step:{automation_id}:s1"))["items"]
+    assert [row["id"] for row in step] == ["b", "a"] and step[0]["editable"] and not step[1].get("editable")
+    assert len(run(crew_feed.node_runs(db, ws_id, ws, "sources"))["items"]) == 2
+    with pytest.raises(HTTPException):
+        run(crew_feed.node_runs(db, ws_id, ws, "nope"))

@@ -273,7 +273,8 @@ export default function WorkspaceLayout() {
   };
   const isBlogEditor = /\/blogs\/[^/]+$/.test(location.pathname);
   // Full-height pages: the page fills the space under the top bar and scrolls inside itself.
-  const isFullHeight = isBlogEditor || /\/agents(\/team\/[^/]+)?\/?$/.test(location.pathname);
+  // AI crew itself is a normal scrolling page; one agent's page (its chat) fills the screen.
+  const isFullHeight = isBlogEditor || /\/agents\/team\/[^/]+\/?$/.test(location.pathname);
 
   if (notFound) return <div className="min-h-screen grid place-items-center text-muted-foreground">Workspace not found. <Link to="/app" className="text-primary ml-1">Back</Link></div>;
   if (!ws || ws.id !== wsId) return <ShellSkeleton />;
